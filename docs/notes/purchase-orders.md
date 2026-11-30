@@ -1,8 +1,22 @@
 # Purchase orders — the reasoning
 
-Governs `app/pos/**`, `lib/po*.js`. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
+Governs what CLAUDE.md's index binds to this file. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
 
-Moved verbatim out of CLAUDE.md — nothing in this file was rewritten. The migration was audited line by line and the result is in the pull request that created this file.
+Its first sections were moved verbatim out of CLAUDE.md — the migration was audited line by line and the result is in the pull request that created this file — and later issues have added to them and corrected them since.
+
+### Modules
+
+Each module this area owns, with what it owns — moved here from CLAUDE.md's Service layer pattern, which keeps only the modules whose rule binds code outside their own area. Why each owns what it does is in the sections below.
+
+- `lib/poItemQty.js` — what leaves an order open: `uninvoicedQty`, `hasUninvoicedQty`, `countsAsOrdered`, and `hasUninvoicedItems` per order.
+- `lib/poListView.js` — the PO list's Status text, its empty states, and both strips above it (#176, #295).
+- `lib/poDocuments.js` — an order's two document lists: the invoices charging it and the deliveries filling it, and `PO_DOCUMENTS_COPY`.
+- `lib/poWithdraw.js` — the PO-withdrawal predicate, both voices of its copy, and the guarded write.
+- `lib/poSend.js` — sending a signed order to the vendor (#281): `PO_SENT_STATUS`, the refusals, and the screen and mail copy. `SIGNED_NOTICE_COPY` (#290) is the mail telling the requester to place it.
+- `lib/poQuotations.js` — the quotations an order's document carries (#40): every one, in `Quotation ID` order, told apart by contents, each turned into pages, and the refusal naming one it cannot append.
+- `lib/poDeliveryAddress.js` — the address an order freezes (#386): read from the request and never from the job.
+- `lib/poUnsigned.js` — `isPOUnsigned` and the signal wherever an order is offered for an invoice (#198). `AWAITING_SIGNATURE_COPY` (#292) is the mail asking the President to sign.
+- `lib/poPickerOptions.js` — which orders one slot's PO dropdown may offer (#242).
 
 ### Purchase order list (#168)
 

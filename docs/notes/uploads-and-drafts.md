@@ -1,8 +1,19 @@
 # Uploads and Draft re-save — the reasoning
 
-Governs `lib/blobIngest.js`, `lib/prDraft.js`, `app/prs/new/**`. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
+Governs what CLAUDE.md's index binds to this file. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
 
-Moved verbatim out of CLAUDE.md — nothing in this file was rewritten. The migration was audited line by line and the result is in the pull request that created this file.
+Its first sections were moved verbatim out of CLAUDE.md — the migration was audited line by line and the result is in the pull request that created this file — and later issues have added to them and corrected them since.
+
+## Modules
+
+Each module this area owns, with what it owns — moved here from CLAUDE.md's Service layer pattern, which keeps only the modules whose rule binds code outside their own area. Why each owns what it does is in the sections below.
+
+- `lib/blobIngest.js` — `confirmIngestThenDelete`.
+- `lib/fileSource.js` — `isOurBlobUrl`, our own store and no other (#438), and `assertOurBlobFiles`, every attachment writer's backstop.
+- `lib/fileLinks.js` — where an uploaded file is reached (#331), and the viewer's words. Pure — `"use client"` files import it.
+- `lib/fileView.js` — how a drawn file is sized, turned and sharpened (#433).
+- `lib/uploadLimit.js` — the one ceiling every user upload is held to (#146): `MAX_UPLOAD_BYTES`, the refusal's words, and the guard every upload form opens its try with.
+- `lib/quotationReuse.js` — `shouldReuseQuotation`: when a re-saved Draft keeps its existing Quotation record, and `planQuotationEntry`, what a save does with each entry (#438), and `detachQuotations`, what a form keeps once its draft is gone (#440).
 
 ## File uploads (Vercel Blob -> Airtable)
 

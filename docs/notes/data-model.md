@@ -1,14 +1,20 @@
 # Data model — the field lists
 
-Governs `lib/airtable/**` (with `airtable-access.md` and `naming.md`), `scripts/import/**`, `scripts/demo/**` and `scripts/tests/verify-*.mjs`, and any change to a field or a table. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the field lists and their link topology are here, and why a field is shaped the way it is stays in the notes file for its area.
+Governs what CLAUDE.md's index binds to this file. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the field lists and their link topology are here, and why a field is shaped the way it is stays in the notes file for its area.
 
-Moved verbatim out of CLAUDE.md, and three lines have changed since. The `PR Signers` entry ended on a colon introducing the list that the CLAUDE.md / docs/notes split had moved to `purchase-requests.md`, and it now points there. Two sentences pointed at CLAUDE.md's index and at its `Editing the Airtable schema` section without naming the file, which held only while they stood in it, and now name it. The migration was audited line by line and the result is in the pull request that created this file.
+Moved verbatim out of CLAUDE.md, and edited since; the first three lines to change are these. The `PR Signers` entry ended on a colon introducing the list that the CLAUDE.md / docs/notes split had moved to `purchase-requests.md`, and it now points there. Two sentences pointed at CLAUDE.md's index and at its `Editing the Airtable schema` section without naming the file, which held only while they stood in it, and now name it. The migration was audited line by line and the result is in the pull request that created this file.
 
 **This list was CLAUDE.md's until the headroom pass after #471, and the audience test is what moved it.** A field is read and written by name in its table's module under `lib/airtable/**`, and every other module takes the object that module maps a record to; a field is made by a script under `scripts/import/**`, and the seeds under `scripts/demo/**` and the credentialed checks write records by field name as well. Those are the paths the index points here. The list was also the part of CLAUDE.md that grew with the app — a paragraph per table, the growth #407 named — so here a new table costs that file nothing.
 
 **Five files outside those paths read or write a field by name, measured when the list moved, and the index does not point them here.** `lib/idSequence.server.js` and `lib/blobIngest.js` take the field's name from their caller, `lib/deliveryAllocation.server.js` reads two links on `Disciplines`, `app/login/confirm/page.js` reads three `Auth Tokens` fields, and `app/prs/[prId]/actions.js` restores one `PR Edit Requests` row. Every other file outside `lib/airtable/` that imports the client destroys rows by id, names a table or takes the lock. None of the five writes a field this list carries a rule for; if another file outside those paths starts reading or writing fields by name, widening the index row is the fix.
 
 **If the Airtable MCP connector is available, prefer querying the live base schema over trusting this document for exact field types — this file can drift, but the rules below stay authoritative.**
+
+## Modules
+
+Each module this area owns, with what it owns — moved here from CLAUDE.md's Service layer pattern, which keeps only the modules whose rule binds code outside their own area. Why each owns what it does is in the sections below.
+
+- `lib/units.js` — `CANONICAL_UNITS`, the JS source of truth for the Unit select list.
 
 ## Editing the schema
 

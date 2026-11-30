@@ -10,19 +10,19 @@ The reasoning behind each area lives under `docs/notes/`, not here. These are in
 
 | Before editing | Read first |
 |---|---|
-| `app/deliveries/**`, `app/invoices/**`, `lib/delivery*.js`, `lib/overage*.js`, `lib/invoice*.js`, `lib/variance.js` | `docs/notes/deliveries-and-invoices.md` |
+| `app/deliveries/**`, `app/invoices/**`, `lib/delivery*.js`, `lib/overage*.js`, `lib/invoice*.js`, `lib/variance.js`, `lib/directPurchase*.js` | `docs/notes/deliveries-and-invoices.md` |
 | `app/pos/**`, `lib/po*.js` | `docs/notes/purchase-orders.md` |
-| `app/prs/**`, `lib/prSigning.js`, `lib/prDraft.js` | `docs/notes/purchase-requests.md` |
-| `app/materials/**`, `app/prices/**`, `lib/material*.js`, `lib/gcRequest*.js` | `docs/notes/materials.md` |
+| `app/prs/**`, `lib/prSigning.js`, `lib/prDraft.js`, `lib/prItemMerge.js`, `lib/prKind.js`, `lib/prWait.js`, `lib/editLogFields.js`, `lib/rollbackReport.js`, `lib/closedJob.js` | `docs/notes/purchase-requests.md` |
+| `app/materials/**`, `app/prices/**`, `lib/material*.js`, `lib/gcRequest*.js`, `lib/typedText.js` | `docs/notes/materials.md` |
 | `lib/listFilters.js`, `app/components/ListFilterBar.js` | `docs/notes/deliveries-and-invoices.md` |
-| `app/addresses/**`, `lib/address*.js` | `docs/notes/addresses.md` |
-| `app/(assets)/**`, `lib/asset*.js` | `docs/notes/tools.md` |
-| `app/designValues.css`, `app/globals.css`, `app/layout.js`, `app/components/Icon.js` | `docs/notes/design-system.md` |
+| `app/addresses/**`, `lib/address*.js`, `lib/jobAddresses.js` | `docs/notes/addresses.md` |
+| `app/(assets)/**`, `lib/asset*.js`, `lib/xlsxWorkbook.js` | `docs/notes/tools.md` |
+| `app/designValues.css`, `app/globals.css`, `app/layout.js`, `app/faces/**`, `app/components/**`, `lib/avatar.js`, `lib/navigation.js` | `docs/notes/design-system.md` |
 | `lib/airtable/**`, `lib/airtableBase.js`, `lib/deployment.js`, `lib/airtableFormula.js`, `lib/airtableOps.js`, `lib/airtableBatch.js`, `lib/airtablePace.js` | `docs/notes/airtable-access.md` **and** `docs/notes/naming.md` |
-| `lib/airtable/**`, `scripts/import/**`, `scripts/demo/**`, `scripts/tests/verify-*.mjs`, adding or changing a field or a table | `docs/notes/data-model.md` |
+| `lib/airtable/**`, `scripts/import/**`, `scripts/demo/**`, `scripts/tests/verify-*.mjs`, `lib/units.js`, adding or changing a field or a table | `docs/notes/data-model.md` |
 | `lib/idSequence*.js` | `docs/notes/id-generation.md` |
-| `lib/auth.js`, `lib/authz*.js`, `lib/signInLimit.js`, `lib/prVisibility.js`, `lib/invoiceVisibility.js`, `lib/siteManager.js`, `app/login/**`, `app/api/**` | `docs/notes/authorization.md` |
-| `lib/blobIngest.js`, `lib/prDraft.js`, `app/prs/new/**`, `lib/file*.js`, `app/components/File*.js`, `app/components/PdfPages.js` | `docs/notes/uploads-and-drafts.md` |
+| `lib/auth*.js`, `lib/user*.js`, `lib/companyEmail.js`, `lib/crossOrigin.js`, `lib/cookieLifetime.js`, `lib/accountStatus.js`, `lib/loginDestination.js`, `lib/signInLimit.js`, `lib/prVisibility.js`, `lib/invoiceVisibility.js`, `lib/siteManager.js`, `app/login/**`, `app/api/**` | `docs/notes/authorization.md` |
+| `lib/blobIngest.js`, `lib/prDraft.js`, `app/prs/new/**`, `lib/file*.js`, `app/components/File*.js`, `app/components/PdfPages.js`, `lib/uploadLimit.js`, `lib/quotationReuse.js` | `docs/notes/uploads-and-drafts.md` |
 | `scripts/**`, `eslint.config.mjs` | `docs/notes/verification.md` |
 | renaming a field, a screen word or an identifier | `docs/notes/naming.md` |
 | what a screen carries, or adding or removing a page | `docs/briefs/README.md` |
@@ -41,7 +41,7 @@ The reasoning behind each area lives under `docs/notes/`, not here. These are in
 - **Derivation, evidence, measurements, alternatives weighed, what an earlier pass got wrong** → the `docs/notes/` file for the area. No size limit there.
 - **Why one module exists, and the constraints on editing it** → that module's own file header.
 - A new **field** → the Data model list in `docs/notes/data-model.md`: name, type, link topology. Its rationale goes to the area notes file.
-- A new **module** → one line in Service layer pattern, `path — what it owns`.
+- A new **module** → one line, `path — what it owns`, in the `Modules` list of its area's notes file, whose index row takes the path when no glob there reaches it. A module whose rule binds code outside its own area takes its line in Service layer pattern instead.
 - **What a screen carries, the distinctions it must show, and a word locked on it** → `docs/briefs/`, one file per page (#260), and a page that became a dialog keeps its own (#456). A page added, removed or given new content updates its brief in the SAME COMMIT; `offline/screen-briefs.mjs` fails on a page with no brief and on a tone the shared brief does not list. **A screen a design file draws keeps in its brief only what the drawing does not, naming a sentence by its constant's key and a frame by its id (#620).**
 - **Every string a screen can render** → nowhere. `scripts/screen-strings.mjs` produces the list on demand (#288), and `docs/briefs/strings/` records only what it CANNOT produce and what no reader can reach.
 - **No phase, milestone or branch status, ever.** What has merged is in the git history and in the tracker, and a document that restates it goes stale without anyone noticing.
@@ -73,125 +73,31 @@ What that boundary implies keeps coming up: a decision made before a PR exists c
 
 ## Service layer pattern
 
-One module per rule, and **one rule, one implementation** — see below. Each entry is the path and what it owns; why it owns it is in the `docs/notes/` file for its area.
+One module per rule, and **one rule, one implementation** — see below. The lines here are the modules whose rule binds code outside their own area. **Every other module is a line in the `Modules` list that opens the notes file the index binds its path to** — the path and what it owns, with why further down that file — so a judgment's owner is looked for there before a second is written.
 
-- `lib/airtable/client.js` — the shared connection, the table names, the batched readers, the batched create and `withKeyLock()`. Throws at module load without its base's key.
-- `lib/airtableBase.js` — which base a run reaches (#534), and the live base's id, written nowhere else.
-- `lib/deployment.js` — whether a run is the production deployment (#633) or a preview, and the test deployment's branch, whose production build stops (#681): the one reading of `VERCEL_ENV`.
 - `lib/mailRedirect.js` — where a mail goes outside production (#633): all but a sign-in to `EMAIL_REDIRECT_TO`, or nowhere. **`lib/email.js:deliver` is the one send and asks it first.**
-- `lib/airtable/{table}.js` — one file per table, plain async functions.
-- `lib/airtableOps.js` — the Airtable operation counter and its attribution scope. Server-only; a forbidden root for client bundles.
-- `lib/airtableFormula.js` — `formulaString`, the one escape for an interpolated value, and the whole-formula builders.
-- `lib/airtableBatch.js` — rows created ten to a request, one request at a time, a failed request read back by its minted ids before it is counted (#470). Pure; `client.js:createRecords` gives it the base.
-- `lib/airtablePace.js` — five Airtable requests a second at most, for a caller sending many (#553).
-- `lib/idSequence.js` — the daily ID families and the child relations; `lib/idSequence.server.js`, all ID generation: the lock, the query and the create.
-- `lib/productName.js` — the product's name. Not the company's legal name, which is `lib/poPdf.js:HYE_BUYER_NAME`.
 - `lib/userName.js` — the name a screen prints for a user (#381). **A name field is read nowhere else.**
-- `lib/avatar.js` — an avatar's pair, from the address (0q, #690), and the addresses this device signed in with; `app/components/Avatar.js` draws every avatar.
-- `lib/userJobs.js` — who is asked for their jobs at sign-in (#554), the step's address, what a choice keeps, and its words.
-- `lib/closedJob.js` — whether a job is closed (#488), the jobs a new choice offers, the one a record already names kept, and every word.
-- `lib/authTokenState.js` — whether a sign-in row can still be used, by link or code (#471), the TTL, every word either says, and the email carrying both (#473).
-- `lib/companyEmail.js` — the company's address as the sign-in field takes it and the server admits it (#473).
-- `lib/signInLimit.js` — how often a sign-in email may be asked for (#148): the ceilings, `Resend email`'s rest, the mailbox and the IP a request counts against, and the judgment.
-- `app/login/askForEmail.js` — the one request all four sign-in controls ask for an email with (#148), and its three answers.
-- `lib/crossOrigin.js` — the login-CSRF refusal every sign-in POST makes.
-- `lib/cookieLifetime.js` — each sealed cookie's lifetime, one value for its seal and its cookie. A session lasts 30 days from sign-in and is never extended.
-- `lib/accountStatus.js` — whether a `Users` row may hold a session (#491), and the sealed finding a page hands `GET /api/auth/deactivated` to end one.
-- `lib/loginDestination.js` — where a signed-out reader was headed (#373), and where a reader with nowhere to go lands (#542).
 - `lib/openScreens.js` — whether the materials screens are open: on every build but production's (#542, #631), the one switch `next.config.mjs` sets at build and the rail reads. **No page, link or action asks it.**
-- `lib/units.js` — `CANONICAL_UNITS`, the JS source of truth for the Unit select list.
-- `lib/editLogFields.js` — the labels a `PR Edit Log` row can be about. No call site may pass `createEditLogEntry` a string literal.
 - `lib/variance.js` — variance checks and their acceptance, `VARIANCE_COPY` (#179, #648) and the cent rule (#254, #308, #405); `lib/variance.server.js`, its reads and writes. **Nothing writes a quantity or a currency figure into an item, a document total, or either side of the totals comparison without asking them.**
-- `lib/typedText.js` — typed text: `normalizeItemText` (trim, collapse internal whitespace, case untouched), the key two are compared by, `capitalizeWords` (#538), and a query's match tokens (#325).
-- `lib/prItemMerge.js` — identical PR item rows are one item on save (#170), and `PR_ITEM_MERGE_COPY`.
-- `lib/rollbackReport.js` — what a failed rollback in the signing chain reports (#188).
-- `lib/materialCategory.js` — a category's composed label and the walk that narrows to one (#354, #355, #367), plus the `Category`+`Item Name` pair no call site may spell apart. **Nothing here writes a label.**
-- `lib/airtable/materialCategories.js` — the catalog's three reads (#355, #356) and its one write (#368). **A duplicate leaf code throws rather than letting a row win.**
-- `lib/materialCategoryCreation.js` — adding a path to the catalog (#368): the 900 block, the resolve-or-mint, the drafted name and every word the screen says.
-- `lib/addressCreation.js` — creating an address (#384): the label key, the refusals and every word the screen says.
-- `lib/jobAddresses.js` — the addresses a job uses (#384), and so where a delivery may stand (#680).
 - `lib/addressChoice.js` — how a form asks where material goes, on both screens that ask (#385, #387). **A request stores an ADDRESS and not a choice.**
-- `lib/materialIdentity.js` — what makes two ordered items the same material (#356, #629), and `itemLabel`, the one line any screen names an item by (#629). The lock key, the cache's grouping key and `getMaterialByKey`'s values come from here; `.server.js` finds or makes a catalog-named item's material (#694).
-- `lib/materialsCache.js` — the three writes a generated PO makes to the item axis, and the per-entry best-effort loop.
-- `lib/assetStatus.js` — the assets axis's two closed vocabularies and the eight maps over them (#334, #335, #362, #363, #531, #569, #582, #598), the seventh whether any screen shows an asset — and so whether its details may be written (#612) — and the eighth whether a loan moves it. No call site passes `createAssetLogEntry` a string literal.
-- `lib/assetJob.js` — the job an `Asset Log` row is filed against (#363), who records on an item: a site manager on its job (`recordsOn`, #597), the jobs a list offers (`listedJobs`, #598), the one assignment used without asking (#458), and the picker's words.
-- `lib/assetCategory.js` — the asset categories a registration picks from (#507): their six levels (#514), the type, the name's formula, which rows a registration may pick and the walk to one, the `Asset Category Groups` row each type and category is (#528), the one reading of a row, its type and category through `Category Group` (`catalogFieldsOf`, #539), how many items stand under a row (`itemCountOf`, #582), and the catalog's words. **Only the catalog's page writes an `Asset Categories` row (#527).**
-- `lib/assetRegistration.js` — registering assets (#338): the ceiling, what the dialog opens with and may submit (#456), a landing's account (#449), and every word a registration says.
-- `lib/assetView.js` — what one asset's page shows (#340), and every word it says.
-- `lib/assetRoutes.js` — every address on the assets axis (#348), the code a label prints (#411), which search names an id (#541), and what `sort` says (#540). **That code and the printed path's segment are one string.**
-- `lib/assetLabelQR.js` — the QR symbol an asset's label carries (#351).
-- `lib/assetLabelPage.js` — the page an asset's label prints as (#353, #467).
-- `lib/assetTransition.js` — what a person may record against an asset (#362, #363, #531): the press, the menu's acts, a loan's two and where each row goes (`rowJob`, #598), which asks first (#458), the refusals, and every word it says.
-- `lib/assetOfficeActs.js` — what the office may do to an asset whose history holds its `Created` entry alone (#583): the condition, the jobs, a Save's two writes, a deletion's and its landing (#582), a half-done one, and every word. **A deleted asset is a status, and no read of `Assets` hands one back.**
-- `lib/assetNote.js` — an item's note (#533): what a typed one keeps, a press's answers in order, and every word. **No event: it appends no `Asset Log` row.**
-- `lib/assetSerial.js` — an item's serial number (#601): what a typed one keeps, the key two are compared by, which item of its kind holds one, and every word. No event either.
-- `lib/assetListView.js` — the two asset list screens (#339), the app's first paging, which assets a label run is for (#443), the one job they stand on (#509, #520) or all of them (#548), every job open to every reader (#593), what the category list's band narrows by (#520), an item it finds by its id (#541) or serial number (#601) at any job (#599), what a list offers a site manager to record (#597), a job's own items on loan elsewhere (#598), a kind's two empties (#612), the order each stands in (#540), and their own words.
-- `app/(assets)/PageNotFound.js` — 1h's `Page not found`, for a kind no row carries and an address no route answers (#617).
-- `lib/assetStatusMemory.js` — each asset's status, printed id, latest event and serial number (#601) as a server keeps them between list views (#560, #541, #540): one question to the base about what changed per view, a minute's overlap, ten minutes' bound. **No write clears it.**
-- `lib/assetListExport.js` — the list as an Excel file (#553): the press, handed its reads, its sheets and its words. It narrows nothing itself.
-- `lib/xlsxWorkbook.js` — an `.xlsx` written whole (#553): text cells are words, a formula's first character `quotePrefix`'d. Server-only.
-- `lib/assetCatalog.js` — the office's catalog page (#527): every row, that band with a toggle, what an add or an edit may save, its order (#540), and its words.
-- `lib/materialPriceView.js` — the view rules for `/prices` and `/prices/[materialId]`: row ordering, the lowest-price mark, the quantity caveat, and `MATERIAL_SEARCH_COPY` (#357); `lib/materialPriceView.server.js`, their two queries and the per-row identifier gate.
-- `lib/materialStock.js` — a job's material stock (#675): computed from its deliveries and `Material Log`, never stored; who reads and records it, an issue's and a count edit's refusals (#678), a delete's shortfall, and every word; `lib/materialStock.server.js`, its reads, the issue and the count edit, each read again after its write. `lib/gcRequest.js` — a job's requests to GC (#693), counted as ordered: what each has left, its cancel and every word, and a GC-furnished delivery (#694), `isGcFurnished` its one reading; `.server.js`, its reads and two writes.
-- `lib/materialTransit.js` — material sent between addresses (#677): what is in transit, from a Sent row and the rows settling it, who acts, every refusal and word; `lib/materialTransit.server.js`, the four writes, each read again after. **A `Written off` row moves no address's stock.**
-- `lib/poItemQty.js` — what leaves an order open: `uninvoicedQty`, `hasUninvoicedQty`, `countsAsOrdered`, and `hasUninvoicedItems` per order.
-- `lib/poListView.js` — the PO list's Status text, its empty states, and both strips above it (#176, #295).
 - `lib/listFilters.js` — what the four document lists filter by (#324), search by (#325) and page by (#326), and every word the bar and the foot say. **`LIST_PAGE_SIZE` is the one place a page size lives and no screen reads it** — the cut is after the gate and after the bar, so the read stays whole. **A closed set a list renders is a filter when the document or its item rows hold it, and a strip's subject when it lies along a wait.** **A box searches a row's id, second name, vendor and job; `/invoices` trades the last two for its orders' and deliveries' ids (#649).**
-- `lib/poDocuments.js` — an order's two document lists: the invoices charging it and the deliveries filling it, and `PO_DOCUMENTS_COPY`.
-- `lib/poWithdraw.js` — the PO-withdrawal predicate, both voices of its copy, and the guarded write.
-- `lib/poSend.js` — sending a signed order to the vendor (#281): `PO_SENT_STATUS`, the refusals, and the screen and mail copy. `SIGNED_NOTICE_COPY` (#290) is the mail telling the requester to place it.
-- `lib/poQuotations.js` — the quotations an order's document carries (#40): every one, in `Quotation ID` order, told apart by contents, each turned into pages, and the refusal naming one it cannot append.
-- `lib/poDeliveryAddress.js` — the address an order freezes (#386): read from the request and never from the job.
-- `lib/poUnsigned.js` — `isPOUnsigned` and the signal wherever an order is offered for an invoice (#198). `AWAITING_SIGNATURE_COPY` (#292) is the mail asking the President to sign.
-- `lib/poPickerOptions.js` — which orders one slot's PO dropdown may offer (#242).
-- `lib/blobIngest.js` — `confirmIngestThenDelete`.
-- `lib/fileSource.js` — `isOurBlobUrl`, our own store and no other (#438), and `assertOurBlobFiles`, every attachment writer's backstop.
-- `lib/fileLinks.js` — where an uploaded file is reached (#331), and the viewer's words. Pure — `"use client"` files import it.
-- `lib/fileView.js` — how a drawn file is sized, turned and sharpened (#433).
-- `lib/uploadLimit.js` — the one ceiling every user upload is held to (#146): `MAX_UPLOAD_BYTES`, the refusal's words, and the guard every upload form opens its try with.
-- `lib/quotationReuse.js` — `shouldReuseQuotation`: when a re-saved Draft keeps its existing Quotation record, and `planQuotationEntry`, what a save does with each entry (#438), and `detachQuotations`, what a form keeps once its draft is gone (#440).
-- `lib/directPurchase.js` — the way out of an invoice with no order (#272): the one predicate the modal and the action share, and `DIRECT_PURCHASE_COPY`; `lib/directPurchase.server.js`, the strip's rows and the Draft a site raises from one.
-- `lib/prKind.js` — which of three kinds a request is (#272), the mark for each and the signer's sentence.
-- `lib/prWait.js` — a record waiting for a request: `WAIT_STAGE`, and the listed-against-offered split both strips above `/prs` obey (#272).
-- `lib/deliveryAllocation.js` — the allocation rule (`planDelivery`), narrowed by the address unless an order is named (#679), its replay (`recomputeOverDelivery`), `ALLOCATION_COPY`, and the dropdown helpers the form imports; `lib/deliveryAllocation.server.js`, the walk that finds ordered items.
 - `lib/deliveryAddress.js` — where a delivery arrived (#387): the default, a recorded one's correction (#680) and whether an order ships elsewhere (#679); `lib/deliveryAddress.server.js`, its reads and writes. **A job's address defaults `/prs/new` and nothing else, and a delivery's moves only by that correction, refused below zero.**
-- `lib/deliveryLog.js` — a delivery's activity (#680): `Delivery Log`'s events and its page's words.
-- `lib/deliveryLink.js` — an item a delivery records with no order and its link to one (#277), and every word; `.server.js`, the link's reads and writes.
 - `lib/deliveryStatus.js` — delivered against invoiced against ordered: the judgment, `STATUS_COPY`, the list filters, the worklist order. All three order-scope summaries live here (#311), and `AWAITING_DELIVERY_DAYS` (#263). **Invoices and deliveries meet only through the ordered items both name (#640)**: one side's total fills the other's rows oldest first in entry order (`fillOldestFirst`). **A screen showing an invoice never compares `Due Date` to today (#316)** — `invoicePayment` hands back the verdict and its day count. `lib/deliveryStatus.server.js` holds the two batched walks through `PO Items`.
-- `lib/deliveryAccess.js` — `canAccessJobDeliveries`, the one Job-scope rule for deliveries.
-- `lib/deliveryDelete.js` — the delete predicate, the three voices of the confirmation, and the guarded write.
-- `lib/overage.js` — the overage request's judgment, the quotation-supplying invoice, and `OVERAGE_COPY` (#217, #219, #265); `lib/overage.server.js`, its reads and writes: the facts, the Draft it creates, and the apply step (#217).
-- `lib/invoiceJob.js` — the job an invoice charges for (#314): one judgment, walked from the orders it charges, **taking no reader** so two readers cannot see two values on one row.
-- `lib/invoiceItemFold.js` — `foldInvoiceItems`: a split invoice item reads as one row again.
-- `lib/invoiceItemsMissing.js` — an invoice holding no item rows (#330): the predicate and the one sentence its screen and `updateInvoiceAction` share. **The create path's refusal is a DIFFERENT fact and keeps its own words.**
-- `lib/invoiceSpread.js` — an item as the vendor wrote it, spread over its orders by `fillOrderedItems` and read back (#660); `lib/invoiceSpread.server.js`, its read.
-- `lib/invoiceDeliveryEntries.js` — the invoice detail's delivery table (#241, #640), one row per folded item.
 - `lib/prRequester.js` — who raised a request, and whether a write may take it as the reader's own draft (#440). **Nothing else reads `Requester` off a request.**
-- `lib/prVisibility.js` — `canViewPR`, the one row-visibility rule for a PR.
 - `lib/invoiceVisibility.js` — `seesEveryInvoice` and `getVisibleInvoiceIds`, the walk that reaches `canViewPR` from an invoice. Credentialed. **`seesEveryInvoice` answers only whether the walk can be skipped (#309): payment carries no gate.**
-- `lib/siteManager.js` — `isSiteManager`, who records what happens to an asset (#506), and the one reading of `Is Site Manager`.
-- `lib/authzWrap.js` — the guard-wrapper factories. Nothing here imports `next/*`.
 - `app/designValues.css` — the design's values under conventional names, in rem (#462). **A screen taking its look from the design reads a name, never the value — Tailwind's own for the weights, the breakpoints, the blur and the full radius.**
-- `app/faces/` — the design's faces, a module each (#473), applied by the root layout alone (#258).
 - `app/components/Icon.js` — every mark the design draws from Lucide, its shapes at the release the design draws from and the one frame and line they share (#502). **The one module that draws an icon; a status dot is not one.** **A call names its mark's kind, which is its ink, and colors nothing (#614).**
 - `app/components/modalStyles.js` — `MODAL_BACKDROP` / `MODAL_CARD`, the styling of every modal not on `DialogFrame.js`, all on screens the design has not drawn (#258). **Anything that opens over the page — modal or not — opens from the keyboard, closes on `Escape` as well as by its opener, and hands focus back to that opener, or to the page's heading when nothing opened it (#459) or the opener went with it (#458) or is hidden; one its page stops drawing closes (#495). A press on the opener closes it in Safari too, focus left where the press puts it (`useOpenerPress`, #607). A menu draws the focus it moves on opening as `focus-visible` under a mouse, and under a finger only once a key opened or walked it, a row shaded there while held (#501, #578).**
 - `app/components/DialogFrame.js` — the frame a dialog on the assets axis opens in (#456), and below the phone's edge Tools 0a's sheet for one marked so (#458), and the search a dialog is built around, at 480 (#520); `lib/dialogFrame.js`, its word and when focus fell. **A submission in flight is the frame's `busy`, handed to all it holds (#469): its submit works, the rest lock, nothing is disabled, and focus never falls out of a dialog left open.**
-- `app/components/movedFocus.js` — focus the app moves by itself, drawn for the keyboard alone (#607), and the control a press began on: a dialog's opener where Safari gives a pressed button no focus.
 - `app/components/Controls.js`, `Menu.js` — 0a's controls, the list a field opens (#456), the menu a button opens (#478), and 0n's filter chip, a list's search and 0l's chips (#520), and 1l's toggle chip and segmented row (#527); `lib/controls.js`, their keys and words, which list a typed value shows (#555), and what a button is under a busy form (#469). **A control that acts takes the hand from `app/globals.css`'s one rule, on every screen, and one that does not says so with `disabled` or `aria-disabled` (#501).** **A list shades an option only once a key moves to it, and a refused press takes focus to the first field it refuses (`useRefusalFocus`, #522).** **A field a press can type into takes 16 under `pointer: coarse` (#568).** **A field's × is `FieldClear`, and a press on what a sheet offers takes `keepFocus` (#605) — on a phone every typed field's, at a desk a search's alone (#607).**
-- `app/components/Rail.js`, `RailAccount.js`, `Breadcrumb.js` — the rail, its account (#478) and the column a screen scrolls in, which hands focus to the heading when the control holding it goes (#519), and the bar above a record's title (#460); `lib/navigation.js`, the sections, which one an address is in, what the account says, and their words. **The root layout calls the rail, beside every screen but the sign-in steps (#258).**
 - `app/components/UndrawnPage.js` — the box a screen the design has not drawn stands in: the measure its page held, and the mark keeping #519 off it (#258). **No page spells a width.**
 - `app/components/TopBar.js`, `BottomBar.js`, `Tooltip.js`, `Toast.js`, `Space.js`, `Dot.js`, `ActivityTrail.js` — a phone's top and foot bars (#463, #473) — **the one thing setting the root's overscroll, only while drawn (#568)** — 0k's tooltip and toast, a space held at a design width, 0e's dot, 0o's Activity marks.
-- `app/components/keyboardViewport.js` — `KEYBOARD_VIEWPORT`, what every screen drawing the foot bar asks of a phone's keyboard (#495), held by `offline/keyboard-viewport.mjs`, and how far a keyboard covers the page, and when (#568).
-- `app/components/useKeyboardCover.js` — that cover read from the browser, for the foot bar and a sheet alike (#568).
 - `app/components/sheetHold.js` — what holds an open phone sheet and the page behind it still (#579). **A sheet reads its height and foot once the page is held, then only as the width changes or the keyboard comes or goes; while one is open the page's scroll is `pageScroll`'s, the document having none.**
-- `app/components/sheetDrag.js` — what closes a phone sheet by its handle (#580): a tap on it and a drag down, judged from the touch. **A sheet that draws a handle is dragged, and its handle is the close a screen reader reaches.**
 - `app/components/ListFrame.js`, `ListTable.js`, `scrollLane.js` — a list's frame and parts (#463), a list on Fill's (#538), and the bar every lane draws. **A row is its own stacking context, so nothing in it rises over the column head (#501).** **Whatever scrolls at a desk on the design's axes draws that bar, since no DOM reading shows a scrollbar (#555).**
 - `app/components/listTableWidth.js` — `LIST_TABLE_CLASS`, the width the list tables are held to (#183). **A table on a different page shell declares its own and is not a stale copy.**
 - `app/components/FileFrame.js` — how an uploaded file is drawn, and what is said when it cannot be (#331, #422, #433). **A screen showing a file calls it; a second frame or `<img>` for one is a duplication.**
 - `app/components/PdfPages.js` — a PDF's pages, drawn by the app (#433). **The one module that draws a page, and the only one that loads PDF.js.**
 - `app/components/Instant.js` — a stored instant, drawn in the reader's own zone (#374) in the design's notation (#463). **A time renders in the reader's zone and names none; the one surface with no reader — the order document — names the zone it used.** No Server Component may format one.
-- `app/components/CategoryPicker.js` — the four-level category control, on both screens that reach an item (#367). No state and no sentence of its own.
-- `app/components/DeliveryStatusMarks.js` — `StatusChip` / `QualifierMarker`. Presentational only; the semantic tone comes from `lib/deliveryStatus.js`.
 - `AIRTABLE_API_KEY` is server-side only and never in the client bundle.
 
 A service-layer function with no caller is verified by nothing — `upsertMaterial` sat unused from Phase 0 to #18 carrying three defects. **An export nothing outside its own file imports now fails a check (#182).**
@@ -251,12 +157,10 @@ Read `docs/notes/uploads-and-drafts.md` before changing an upload path or `persi
 
 ## Auth (lib/auth.js, lib/session.js, lib/email.js, lib/authz.js)
 
-- A magic link, or the code beside it in the same email, restricted to the company email domain. `requestMagicLink()` domain-checks, holds the mailbox and the IP to their ceilings (#148), then emails both; **a code works only in the browser that asked (#471)**, and `consumeAuthToken` and `consumeAuthCode` spend the one row under one `withKeyLock` key. New signups always land as plain Employee (`Is Admin: false`) and **with no name** — `requireUser()` sends a nameless reader to `/login/name` (#381), then one with no job who is neither Admin nor President to `/login/jobs` (#554); promotion is a manual Airtable edit.
-- **Every sign-in POST refuses a cross-origin submission** — `Origin` against `Host`, and absence fails open.
-- `lib/session.js`: iron-session, payload `{ userId }`. `getCurrentUser()` treats a missing Users record as logged-out and re-throws real Airtable errors. `getActiveUser()` also treats `Status: Inactive` as logged-out; `requireUser()` ends such a session, and `/login` says why once the address is proven (#491).
-- Env vars: `SESSION_SECRET`, `RESEND_API_KEY`, `ALLOWED_EMAIL_DOMAIN`, `EMAIL_FROM` (optional). Fail-fast at module load; set in Vercel too. **`lib/auth.js` alone reads `ALLOWED_EMAIL_DOMAIN`**; a screen showing the domain is handed its export (#473).
-- **There is no user-creation screen.** A Users record appears as a side effect of a first magic-link sign-in and in no other way. `Assigned Jobs` has two writers, `lib/airtable/users.js`'s additive `addAssignedJob` and `assignFirstJobs`, which writes only a row holding none (#554).
-- The product is named in one place, `lib/productName.js`. `offline/product-name.mjs` fails on any superseded name under `app/` or `lib/`, and on `PRODUCT_NAME`'s value appearing as a literal outside its own module.
+- How a sign-in works — the link and the code, the session, the cross-origin refusal and the environment variables — is `docs/notes/authorization.md`'s, under `Auth`.
+- New signups always land as plain Employee (`Is Admin: false`) and **with no name** — `requireUser()` sends a nameless reader to `/login/name` (#381), then one with no job who is neither Admin nor President to `/login/jobs` (#554); promotion is a manual Airtable edit.
+- **There is no user-creation screen.** A Users record appears as a side effect of a first sign-in, by link or by code, and in no other way. `Assigned Jobs` has two writers, `lib/airtable/users.js`'s additive `addAssignedJob` and `assignFirstJobs`, which writes only a row holding none (#554).
+- The product is named in one place, `lib/productName.js` — not the company's legal name, which is `lib/poPdf.js:HYE_BUYER_NAME`. `offline/product-name.mjs` fails on any superseded name under `app/` or `lib/`, and on `PRODUCT_NAME`'s value appearing as a literal outside its own module.
 
 ## Route protection (lib/authz.js)
 

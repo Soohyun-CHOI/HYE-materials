@@ -1,8 +1,22 @@
 # Design system — the reasoning
 
-Governs `app/designValues.css` and `app/globals.css`. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
+Governs what CLAUDE.md's index binds to this file. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
 
 What the tools axis owes these names is in `tools.md`, and how the check reads a class is in the header of `offline/design-values.mjs`. **Write a name here as its variable, never as a utility class**: Tailwind scans this file for class names, and a class spelled in it is built into every page's stylesheet.
+
+## Modules
+
+Each module this area owns, with what it owns — moved here from CLAUDE.md's Service layer pattern, which keeps only the modules whose rule binds code outside their own area. Why each owns what it does is in the sections below.
+
+- `lib/avatar.js` — an avatar's pair, from the address (0q, #690), and the addresses this device signed in with; `app/components/Avatar.js` draws every avatar.
+- `app/faces/` — the design's faces, a module each (#473), applied by the root layout alone (#258).
+- `app/components/movedFocus.js` — focus the app moves by itself, drawn for the keyboard alone (#607), and the control a press began on: a dialog's opener where Safari gives a pressed button no focus.
+- `app/components/Rail.js`, `RailAccount.js`, `Breadcrumb.js` — the rail, its account (#478) and the column a screen scrolls in, which hands focus to the heading when the control holding it goes (#519), and the bar above a record's title (#460); `lib/navigation.js`, the sections, which one an address is in, what the account says, and their words. **The root layout calls the rail, beside every screen but the sign-in steps (#258).**
+- `app/components/keyboardViewport.js` — `KEYBOARD_VIEWPORT`, what every screen drawing the foot bar asks of a phone's keyboard (#495), held by `offline/keyboard-viewport.mjs`, and how far a keyboard covers the page, and when (#568).
+- `app/components/useKeyboardCover.js` — that cover read from the browser, for the foot bar and a sheet alike (#568).
+- `app/components/sheetDrag.js` — what closes a phone sheet by its handle (#580): a tap on it and a drag down, judged from the touch. **A sheet that draws a handle is dragged, and its handle is the close a screen reader reaches.**
+- `app/components/CategoryPicker.js` — the four-level category control, on both screens that reach an item (#367). No state and no sentence of its own.
+- `app/components/DeliveryStatusMarks.js` — `StatusChip` / `QualifierMarker`. Presentational only; the semantic tone comes from `lib/deliveryStatus.js`.
 
 ## The design's values, declared once (#462)
 

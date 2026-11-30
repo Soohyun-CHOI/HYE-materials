@@ -1,8 +1,22 @@
 # Airtable access — the reasoning
 
-Governs `lib/airtable/**`, `lib/airtableBase.js`, `lib/airtableFormula.js`, `lib/airtableOps.js`, `lib/airtableBatch.js`, `lib/airtablePace.js`. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
+Governs what CLAUDE.md's index binds to this file. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
 
-Moved verbatim out of CLAUDE.md — nothing in this file was rewritten. The migration was audited line by line and the result is in the pull request that created this file.
+Its first sections were moved verbatim out of CLAUDE.md — the migration was audited line by line and the result is in the pull request that created this file — and later issues have added to them and corrected them since.
+
+### Modules
+
+Each module this area owns, with what it owns — moved here from CLAUDE.md's Service layer pattern, which keeps only the modules whose rule binds code outside their own area. Why each owns what it does is in the sections below.
+
+- `lib/airtable/client.js` — the shared connection, the table names, the batched readers, the batched create and `withKeyLock()`. Throws at module load without its base's key.
+- `lib/airtableBase.js` — which base a run reaches (#534), and the live base's id, written nowhere else.
+- `lib/deployment.js` — whether a run is the production deployment (#633) or a preview, and the test deployment's branch, whose production build stops (#681): the one reading of `VERCEL_ENV`.
+- `lib/airtable/{table}.js` — one file per table, plain async functions.
+- `lib/airtableOps.js` — the Airtable operation counter and its attribution scope. Server-only; a forbidden root for client bundles.
+- `lib/airtableFormula.js` — `formulaString`, the one escape for an interpolated value, and the whole-formula builders.
+- `lib/airtableBatch.js` — rows created ten to a request, one request at a time, a failed request read back by its minted ids before it is counted (#470). Pure; `client.js:createRecords` gives it the base.
+- `lib/airtablePace.js` — five Airtable requests a second at most, for a caller sending many (#553).
+- `lib/airtable/materialCategories.js` — the catalog's three reads (#355, #356) and its one write (#368). **A duplicate leaf code throws rather than letting a row win.**
 
 ### Which base a run reaches (#534)
 

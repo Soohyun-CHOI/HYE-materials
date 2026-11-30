@@ -1,4 +1,4 @@
-// Every path CLAUDE.md names exists (#575).
+// Every path CLAUDE.md and the notes' module lists name exists (#575).
 //
 // CLAUDE.md states the rules about the code as it stands and names the files that hold them: a
 // module in the service layer list, the check that enforces a rule, the notes file to read first.
@@ -6,7 +6,13 @@
 // #575 found the notes listing `lib/airtable/tools.js` among the lock's callers after #507 had
 // deleted it, and naming scripts at the addresses #572 had moved them from.
 //
-// CLAUDE.md ALONE, AND THE NOTES ARE LEFT OUT ON A MEASUREMENT. CLAUDE.md carries no history by
+// THE NOTES' MODULE LISTS ARE HELD AS CLAUDE.md IS. CLAUDE.md's service layer list held a line per
+// module until the file neared its ceiling; it keeps the modules whose rule binds code outside
+// their area, and every other line moved, unchanged, into the notes file the index binds its path
+// to, under a `Modules` heading. Each such line names a module as it stands and is no record, so it
+// is read here as it was while it stood in CLAUDE.md: from that heading to the next one.
+//
+// THE REST OF THE NOTES IS LEFT OUT ON A MEASUREMENT. CLAUDE.md carries no history by
 // its own rule ("No phase, milestone or branch status, ever"), so every path in it is a present
 // one: on the tree #575 began from, all 177 distinct paths in it resolved and none needed telling
 // apart. The notes are where history goes. Of the 1,369 paths in them rooted at a top-level
@@ -29,11 +35,11 @@
 //
 // EXIT CODES, per `docs/notes/verification.md`: 0 all clear, 1 something failed.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { repoPath } from "./_ast.mjs";
 import { isMain, standalone } from "./_harness.mjs";
 
-export const title = "Every path CLAUDE.md names exists (#575)";
+export const title = "Every path CLAUDE.md and the notes' module lists name exists (#575)";
 
 const ROOTED = /^(app|lib|scripts|docs|public|components|\.github)\//;
 const PATTERN = /[*{<…]/;
@@ -52,6 +58,15 @@ export function pathOf(span) {
     if (/^offline\/[\w.-]+\.mjs$/.test(path)) return { span, path: `scripts/tests/${path}`, binding };
     if (/^[a-z-]+\.md$/.test(path)) return { span, path: `docs/notes/${path}`, binding };
     return null;
+}
+
+/** A notes file's module list: the lines under its `Modules` heading, up to the next heading. Null with none. */
+export function moduleListOf(text) {
+    const lines = text.replace(/\r\n/g, "\n").split("\n");
+    const at = lines.findIndex((l) => /^#{2,3} Modules$/.test(l));
+    if (at === -1) return null;
+    const end = lines.findIndex((l, i) => i > at && /^#{1,6} /.test(l));
+    return lines.slice(at + 1, end === -1 ? lines.length : end).join("\n");
 }
 
 /** What is wrong with each named path: a file that is not there, or a binding not in it. */
@@ -90,7 +105,7 @@ export function run({ check, assert, log }) {
     log("");
     log("anti-vacuity — the spans were really read:");
     for (const [kind, count] of Object.entries(kinds)) assert(`  CLAUDE.md names at least one path of the kind ${kind}`, count > 0);
-    for (const known of ["lib/airtable/client.js", "offline/notes-index.mjs", "naming.md", "lib/poPdf.js:HYE_BUYER_NAME"]) {
+    for (const known of ["lib/airtableOps.js", "offline/notes-index.mjs", "naming.md", "lib/poPdf.js:HYE_BUYER_NAME"]) {
         assert(`  the parse found ${known}`, unique.some((n) => n.span === known));
     }
     check("  every `lib/ in the text begins a span the parse read", spans.filter((s) => s.startsWith("lib/")).length, claude.split("`lib/").length - 1);
@@ -98,6 +113,31 @@ export function run({ check, assert, log }) {
     log("");
     log("every path CLAUDE.md names exists, and every binding it names is in its file:");
     check("  findings", findingsOf(unique).join("; ") || "none", "none");
+
+    // The module lists, read the same way. Each finding names its notes file.
+    const notesDir = "docs/notes";
+    const lists = readdirSync(repoPath(notesDir))
+        .filter((f) => f.endsWith(".md"))
+        .sort()
+        .map((file) => ({ file, list: moduleListOf(readFileSync(repoPath(`${notesDir}/${file}`), "utf8")) }))
+        .filter(({ list }) => list !== null);
+    const listed = lists.flatMap(({ file, list }) => [...new Map(spansOf(list).map(pathOf).filter(Boolean).map((n) => [n.span, { ...n, file }])).values()]);
+    log("");
+    log(`${lists.length} notes files carry a module list, naming ${listed.length} distinct paths between them`);
+
+    // ANTI-VACUITY, as above: the lists have to be seen to be found and read, every list to name a
+    // path, and the count of one prefix held against a count made without the span pattern.
+    log("");
+    log("anti-vacuity — the module lists were really read:");
+    assert("  at least one notes file carries a module list", lists.length > 0);
+    check("  module lists naming no path", lists.filter(({ file }) => !listed.some((n) => n.file === file)).map(({ file }) => file).join(", ") || "none", "none");
+    assert("  the parse found lib/airtable/client.js in airtable-access.md's", listed.some((n) => n.span === "lib/airtable/client.js" && n.file === "airtable-access.md"));
+    const listText = lists.map(({ list }) => list).join("\n");
+    check("  every `lib/ in the lists begins a span the parse read", spansOf(listText).filter((s) => s.startsWith("lib/")).length, listText.split("`lib/").length - 1);
+
+    log("");
+    log("every path a module list names exists, and every binding it names is in its file:");
+    check("  findings", listed.flatMap((n) => findingsOf([n]).map((f) => `${n.file}: ${f}`)).join("; ") || "none", "none");
 
     // The predicates on planted spans, so a check that passes is one that could have failed.
     log("");
@@ -114,6 +154,10 @@ export function run({ check, assert, log }) {
     check("  a binding met only inside a longer word is found", findingsOf([pathOf("lib/idSequence.server.js:mintDaily")]).join("; "), "lib/idSequence.server.js:mintDaily: lib/idSequence.server.js has no mintDaily");
     check("  a binding in its file passes", findingsOf([pathOf("lib/idSequence.server.js:mintDailyIds")]).join("; "), "");
     check("  a directory passes", findingsOf([pathOf("app/(assets)/")]).join("; "), "");
+    const planted = "# T\n\nIntro `lib/intro.js`.\n\n### Modules\n\n- `lib/a.js` — x\r\n\n### Next\n\n- `lib/b.js` — y\n";
+    check("  a module list runs from its heading to the next", moduleListOf(planted), "\n- `lib/a.js` — x\n");
+    check("  a file with no Modules heading has no list", moduleListOf("# T\n\n### Modulesque\n\n- `lib/a.js` — x\n"), null);
+    check("  a list ending the file runs to its end", moduleListOf("## Modules\n- `lib/a.js` — x"), "- `lib/a.js` — x");
 }
 
 if (isMain(import.meta.url)) standalone(title, run);
