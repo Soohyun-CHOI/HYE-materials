@@ -112,13 +112,17 @@ const SHOWS = [
     ["lib/poPdf.js", "the order's job, printed on its document"],
 ];
 
-/** The five writes that read the job they are about to name, each before its first write. */
+/**
+ * The five writes that read the job they are about to name, each before its first write. #694 — a
+ * delivery's and a request's first write is the material its catalog items name, made by
+ * `lib/materialIdentity.server.js:materialsNamedInCatalog` before the delivery or the request row.
+ */
 const WRITES = [
-    ["app/deliveries/new/actions.js", "createDeliveryAction", "createDelivery"],
+    ["app/deliveries/new/actions.js", "createDeliveryAction", "materialsNamedInCatalog"],
     ["app/invoices/new/actions.js", "createDirectPurchaseHandler", "createDirectPurchase"],
     ["app/admin/disciplines/new/actions.js", null, "createDiscipline"],
     ["app/prs/new/actions.js", "jobRefusal", null],
-    ["lib/gcRequest.server.js", "recordGcRequest", "upsertMaterial"],
+    ["lib/gcRequest.server.js", "recordGcRequest", "materialsNamedInCatalog"],
 ];
 
 /** The files under `app/` and `lib/` (not `lib/airtable/`) that import a reader of the jobs. */

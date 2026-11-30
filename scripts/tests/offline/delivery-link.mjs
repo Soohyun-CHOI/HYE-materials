@@ -103,7 +103,7 @@ function noOrderItem({ id = "recItem", qty = 24, material = PIPE } = {}) {
 
 const sum = (rows) => rows.reduce((n, r) => n + (r.qty || 0), 0);
 
-export function run({ check, log }) {
+export function run({ check, assert, log }) {
     log("the words are the design's (2a, 2b):");
     check("  the list's mark", NO_ORDER_COPY.mark, "No order, office to check");
     check("  the Order cell", NO_ORDER_COPY.orderCell, "No order");
@@ -285,6 +285,17 @@ export function run({ check, log }) {
     check("  the link itself is written inside the lock", Boolean(writes[0]) && insideCallTo(link, writes[0], "withKeyLock"), true);
     check("  and the take-back outside it, after the rows that failed", Boolean(writes[1]) && !insideCallTo(link, writes[1], "withKeyLock"), true);
     check("  the activity row is written outside the lock", Boolean(logWrite) && !insideCallTo(link, logWrite, "withKeyLock"), true);
+
+    // #694 found it: the action refuses a vendor the candidates' names do not hold, and a job with
+    // no discipline — so no order — returned none, so every vendor was refused on such a job.
+    log("");
+    log("every vendor is a delivery's, on a job with no order too:");
+    const candidates = parseFile("lib/deliveryAllocation.server.js");
+    const walkFn = resolveFunction(candidates.ast, "getDeliveryCandidates");
+    const early = walkFn ? candidates.source.slice(walkFn.start, walkFn.end).replace(/\r\n/g, "\n") : "";
+    const noDiscipline = early.slice(early.indexOf("if (disciplineIds.length === 0)"), early.indexOf("findByRecordIds(TABLES.DISCIPLINES"));
+    check("  a job with no discipline still hands over every vendor's name", /vendorNameById: new Map\(\(await getAllVendors\(\)\)\.map\(\(v\) => \[v\.id, v\.vendorName\]\)\)/.test(noDiscipline), true);
+    assert("  the early return was found", noDiscipline.startsWith("if (disciplineIds.length === 0)"));
 }
 
 if (isMain(import.meta.url)) await standalone(title, run);

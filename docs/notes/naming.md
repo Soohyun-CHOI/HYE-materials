@@ -201,3 +201,16 @@ Moved verbatim out of CLAUDE.md — nothing in this file was rewritten. The migr
 - **`GC Request Code` IS SAID `GC request #`**, the pair `Vendor Invoice Code` and `Vendor Invoice #` already are: a `Code` is a number another party gave, and `X ID` is one this app mints (`GC Request Log ID`).
 - **WHAT IS LEFT IS `not yet received`**, #677's words for what has not come; `received` is what the GC-furnished deliveries filled (#694), and no screen says `arrive`.
 - **IDENTIFIERS**: `gcRequest…` for a request (`gcRequestsOf`, `gcRequestRefusal`, `recordGcRequest`, `GC_REQUEST_COPY`, `gcRequestPath`), `gcCancelRefusal` and `recordGcRequestCancel` for its cancel, `countsAsRequested` beside `countsAsOrdered`, and on a material's fold `poOrdered` and `gcRequested`, the two halves of `ordered` that `PO 80 + requested from GC 40` says.
+
+### A GC-furnished delivery's words (#694)
+
+- **`GC-furnished` IS THE SCREEN'S WORD, SOO'S**, on the form's choice, the list's filter and the place a vendor's name stands — the list's `Vendor` cell and the delivery's `Vendor` line, gray — and after a material's activity row: `Delivered 25 FT · GC-furnished`. `GC` is the general contractor, never spelled out (#693).
+- **`GC Furnished` IS THE FIELD, A CHECKBOX AND SO A PARTICIPLE**, the convention `Over Delivered` follows; the screen word takes the hyphen the field name drops, as `Over-delivered` does.
+- **NO NEW WORD FOR A STATE THE APP ALREADY NAMES.** An item on a GC-furnished delivery names no order, and its `Order` cell says `No order`, #277's word, because that is true; it is not `No order, office to check`, since nobody is asked to link it. What a request has received from such deliveries is `received`, and what is left `not yet received` (#693).
+- **IDENTIFIERS**: `isGcFurnished`, the one reading of the field; `gcFurnishedByMaterial`, what a job's GC-furnished deliveries hold of each material; `GC_FURNISHED_COPY`; `gcCancelStands`, beside `gcCancelRefusal`; and `fromGc`, the answer on a screen's row and the list filter's row key, `gc` its parameter. The catalog's find-or-make is `materialsNamedInCatalog`, named for what its callers have — an item named through the catalog — rather than for #694.
+
+### A packing list photo's words when there is none (#700)
+
+- **`none`**, on the delivery's page and its edit page, the word `PO on packing list` already says of a packing list naming no PO.
+- **`Attach a packing list photo` / `Attach photo` / `Attaching…`** where none is held, beside the edit page's `Replace the packing list photo` / `Replace photo` / `Replacing…` for one that is: the same form and write, named for what it does to this record. The write keeps its name, `replaceDeliveryPhoto`, since it is the field's one second writer whichever it does.
+- **`Packing list photo (optional)`**, `(optional)` set lighter inside the label as `Notes (optional)` is.

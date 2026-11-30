@@ -29,6 +29,7 @@ import { canDeleteDelivery, resolveDeleteCopy } from "@/lib/deliveryDelete";
 import { describeOveragePreview, tieBreakLabel } from "@/lib/overage";
 import { getOverageContext } from "@/lib/overage.server";
 import { LINK_COPY, NO_ORDER_COPY, itemsWithoutOrder } from "@/lib/deliveryLink";
+import { GC_FURNISHED_COPY, isGcFurnished } from "@/lib/gcRequest";
 import { readLinkChoices } from "@/lib/deliveryLink.server";
 import DeleteDeliveryButton from "./DeleteDeliveryButton";
 import LinkOrderDialog from "./LinkOrderDialog";
@@ -125,7 +126,11 @@ async function renderDeliveryDetailPage({ params }) {
     // be linked to, read only for an Admin on a delivery holding one, so every other page
     // reads what it did. The ship-to labels come from the whole address table, which such a
     // page reads in place of its one address — one operation either way.
-    const withoutOrder = itemsWithoutOrder(items);
+    //
+    // #694 — A GC-FURNISHED DELIVERY HOLDS NONE THAT WAITS: no order stands behind what the GC
+    // furnished, so it draws no line for the office and offers no link.
+    const fromGc = isGcFurnished(delivery);
+    const withoutOrder = itemsWithoutOrder(items, delivery);
     const offersLink = user.isAdmin && withoutOrder.length > 0;
 
     // #679 — THE ORDERS THIS DELIVERY FILLS THAT SHIP ELSEWHERE, off the orders just read and the
@@ -432,8 +437,11 @@ async function renderDeliveryDetailPage({ params }) {
                     <span className="text-zinc-500">Job:</span>{" "}
                     {job ? `${job.jobCode} — ${job.jobName}` : "—"}
                 </p>
+                {/* #694 — where no vendor delivered, the GC did: the word stands where the
+                    vendor's name would, gray, as the list's `Vendor` column says it. */}
                 <p>
-                    <span className="text-zinc-500">Vendor:</span> {vendor?.vendorName ?? "—"}
+                    <span className="text-zinc-500">Vendor:</span>{" "}
+                    {fromGc ? <span className="text-zinc-500">{GC_FURNISHED_COPY.mark}</span> : vendor?.vendorName ?? "—"}
                 </p>
                 <p>
                     <span className="text-zinc-500">Received Date:</span>{" "}
@@ -452,19 +460,22 @@ async function renderDeliveryDetailPage({ params }) {
                     <span className="text-zinc-500">{ADDRESS_CHOICE_COPY.label}:</span>{" "}
                     {deliveryAddress?.addressLabel || "—"}
                 </p>
-                <p>
-                    <span className="text-zinc-500">PO on packing list:</span>{" "}
-                    {packingListPO?.[0] ? (
-                        <Link
-                            href={`/pos/${encodeURIComponent(packingListPO[0].poId)}`}
-                            className="underline"
-                        >
-                            {packingListPO[0].poId}
-                        </Link>
-                    ) : (
-                        "none"
-                    )}
-                </p>
+                {/* #694 — not on a GC-furnished delivery, which no order stands behind. */}
+                {!fromGc && (
+                    <p>
+                        <span className="text-zinc-500">PO on packing list:</span>{" "}
+                        {packingListPO?.[0] ? (
+                            <Link
+                                href={`/pos/${encodeURIComponent(packingListPO[0].poId)}`}
+                                className="underline"
+                            >
+                                {packingListPO[0].poId}
+                            </Link>
+                        ) : (
+                            "none"
+                        )}
+                    </p>
+                )}
                 {/* #210's `Invoices:` line stood here — the invoices paired with this
                     delivery, with `attach one from Edit` when there were none — and went
                     with the pairing (#640). Which invoices charge what this delivery
@@ -479,6 +490,12 @@ async function renderDeliveryDetailPage({ params }) {
                         </span>
                     )}
                 </p>
+                {/* #700 — A DELIVERY RECORDED WITHOUT A PHOTO SAYS `none`, as the line above it
+                    says of a packing list naming no PO: a fact of the record, and not the amber
+                    sentence telling the reader to reload that stood here while a photo was
+                    required and its absence could only mean one still on its way. A photo is on the record from its create — its attachment
+                    id is what #140's clean-up polls by — so only seeded deliveries met that
+                    sentence. One is attached on Edit. */}
                 <p>
                     <span className="text-zinc-500">Packing list:</span>{" "}
                     {photo ? (
@@ -491,9 +508,7 @@ async function renderDeliveryDetailPage({ params }) {
                             {photo.filename || "Open"}
                         </FileViewer>
                     ) : (
-                        <span className="text-amber-700">
-                            not attached — if it was just uploaded, reload in a moment
-                        </span>
+                        "none"
                     )}
                 </p>
                 {delivery.notes && (
@@ -599,11 +614,15 @@ async function renderDeliveryDetailPage({ params }) {
                     recorded wholly with no order leaves it out. #679 — it said `oldest order
                     first` alone, which a delivery skipping an older order shipped elsewhere made
                     false. */}
+                {/* #694 — a GC-furnished delivery's rows were allocated by nothing, and it has no
+                    vendor or PO to edit. */}
                 <p className="mt-2 text-xs text-zinc-500">
-                    {withoutOrder.length < items.length &&
+                    {!fromGc &&
+                        withoutOrder.length < items.length &&
                         "The app allocated these rows — to the order named, or else oldest order first among those shipping to this address, skipping ones already fully delivered. "}
-                    The item, the quantity, the vendor and the PO cannot be edited; correcting one
-                    means deleting this delivery and entering it again.
+                    {fromGc
+                        ? "The item and the quantity cannot be edited; correcting one means deleting this delivery and entering it again."
+                        : "The item, the quantity, the vendor and the PO cannot be edited; correcting one means deleting this delivery and entering it again."}
                 </p>
             </div>
 

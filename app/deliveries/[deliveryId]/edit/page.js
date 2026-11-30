@@ -12,6 +12,7 @@ import { closedJobRefusal } from "@/lib/closedJob";
 import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { correctionOptions } from "@/lib/deliveryAddress";
 import { isAddressOnJob } from "@/lib/jobAddresses";
+import { GC_FURNISHED_COPY, isGcFurnished } from "@/lib/gcRequest";
 import AddressCorrectionForm from "./AddressCorrectionForm";
 import DeliveryEditForm from "./DeliveryEditForm";
 import { withOpsLabel } from "@/lib/airtableOps";
@@ -45,6 +46,12 @@ export const metadata = { title: "Edit Delivery" };
  * stock, so it has its own refusals and its own row on the delivery's activity. It is
  * offered while the job is open, as recording a delivery is, and costs the page one
  * read, the address table, which holds the current address's label too.
+ *
+ * #700 — A DELIVERY RECORDED WITHOUT A PHOTO SAYS `none` HERE, and its photo form attaches one
+ * where it would replace one: the same action and the same write, worded for what it does.
+ *
+ * #694 — A GC-FURNISHED DELIVERY SAYS SO WHERE THE VENDOR WOULD STAND, as its own page does, and
+ * the line under the facts names no vendor or PO, of which it has none.
  */
 // Labeled for #190 by #224, the sweep across every entry point that opened no
 // scope. An outer wrapper, so the page's own logic keeps its indentation, and
@@ -79,6 +86,7 @@ async function renderEditDeliveryPage({ params }) {
     ]);
 
     const photo = delivery.packingListFile?.[0] ?? null;
+    const fromGc = isGcFurnished(delivery);
     const standingAddressId = delivery.deliveryAddress?.[0] ?? "";
     const standingAddress = addresses.find((address) => address.id === standingAddressId) ?? null;
     const closed = closedJobRefusal(job);
@@ -101,7 +109,8 @@ async function renderEditDeliveryPage({ params }) {
                     {job ? `${job.jobCode} — ${job.jobName}` : "—"}
                 </p>
                 <p>
-                    <span className="text-zinc-500">Vendor:</span> {vendor?.vendorName ?? "—"}
+                    <span className="text-zinc-500">Vendor:</span>{" "}
+                    {fromGc ? <span className="text-zinc-500">{GC_FURNISHED_COPY.mark}</span> : vendor?.vendorName ?? "—"}
                 </p>
                 <p>
                     <span className="text-zinc-500">{ADDRESS_CHOICE_COPY.label}:</span>{" "}
@@ -119,21 +128,24 @@ async function renderEditDeliveryPage({ params }) {
                             {photo.filename || "Open"}
                         </FileViewer>
                     ) : (
-                        "not attached"
+                        "none"
                     )}
                 </p>
             </div>
 
             <p className="mt-4 rounded border border-zinc-200 px-3 py-2 text-xs text-zinc-600">
                 Only the received date, the note, the packing list photo and the delivery address
-                can be changed. The item, the quantity, the vendor and the PO are fixed — correcting
-                one of those means deleting this delivery and entering it again.
+                can be changed.{" "}
+                {fromGc
+                    ? "The item and the quantity are fixed — correcting one of those means deleting this delivery and entering it again."
+                    : "The item, the quantity, the vendor and the PO are fixed — correcting one of those means deleting this delivery and entering it again."}
             </p>
 
             <DeliveryEditForm
                 deliveryId={delivery.deliveryId}
                 receivedDate={delivery.receivedDate || ""}
                 notes={delivery.notes || ""}
+                hasPhoto={Boolean(photo)}
             />
 
             {/* #680 — the address, offered while the job is open; a closed job says so where

@@ -55,8 +55,8 @@ import { AWAITING_INVOICE_COPY } from "@/lib/deliveryStatus";
 // which is the reason #166 took the `beyond order` tag off this list.
 //
 // The Delivery ID does link, to the delivery — the packing list photo is there
-// and looking at it is a real per-row action rather than a duplicate of a control
-// the page already has.
+// where one was attached (#700), and looking at the delivery is a real per-row
+// action rather than a duplicate of a control the page already has.
 
 export default function AwaitingInvoiceStrip({ rows }) {
     if (!rows || rows.length === 0) return null;

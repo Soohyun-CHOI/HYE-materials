@@ -337,5 +337,6 @@ there, and the form should not read as though they did.
 
 **A quotation is required, and that is the workflow rather than a validation
 choice.** The vendor and the prices were settled before this form opened, and the
-quotation is the evidence. The same requirement appears on the delivery form as
-the packing list photo.
+quotation is the evidence. The delivery form's packing list photo is not the same
+requirement and is optional (#700): a delivery is recorded from material on the
+ground, which can come with no packing list.

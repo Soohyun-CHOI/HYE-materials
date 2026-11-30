@@ -9,7 +9,8 @@ reader is assigned to, or everything for the office.
 What has been delivered on my jobs, and has it been invoiced yet? A site staffer opens it
 to confirm a delivery they recorded; the office opens it to see what is waiting on
 a vendor — and, since #277, what was recorded with no order and waits on the office
-to link it to one.
+to link it to one. Since #694 it also holds what the GC furnished under the contract,
+delivered with no vendor and no order.
 
 ## What it always carries
 
@@ -20,12 +21,18 @@ list is and how it is ordered, not a state.
 **action.** A `Record a delivery` link beside the heading.
 
 **action — a filter bar,** the same component all four document lists carry
-(#324). Seven controls: a search box reading `Search by Delivery ID, vendor or job`
+(#324). Eight controls: a search box reading `Search by Delivery ID, vendor or job`
 (#325); a job picker and a vendor picker, each taking several at once and each
 searchable; a `Recorded by me` checkbox; an `Over-delivered` checkbox; since #277
-a `No order, office to check` checkbox (`?noorder=1`), the design's words; and since
-#679 a `Delivered elsewhere` checkbox (`?elsewhere=1`). There is
+a `No order, office to check` checkbox (`?noorder=1`), the design's words; since
+#679 a `Delivered elsewhere` checkbox (`?elsewhere=1`); and since #694 a
+`GC-furnished` checkbox (`?gc=1`). There is
 no date range, and the ordering is always newest first and cannot be changed.
+
+**`GC-furnished` is a filter for the same reason (#694):** the delivery holds the
+fact itself — no degrees, no end, nobody waiting on it. A GC-furnished delivery is
+never `No order, office to check`, though its items name no order: nobody is asked to
+link what the GC furnished.
 
 **`Delivered elsewhere` is a filter for the same reason (#679):** the delivery's own
 address against where the orders its own rows fill ship — a state with no degrees and
@@ -61,6 +68,12 @@ the bar.
 
 **evidence — the table, six columns.** Delivery, Vendor, Received, Delivered,
 Invoiced, Job.
+
+**A GC-furnished delivery's `Vendor` cell says `GC-furnished`, in gray (#694).** No
+vendor delivered it; the GC did, and the cell is where a GC's own name will stand. Its
+`Delivered` cell carries no tag for it, its `Invoiced` cell reads `—` as any delivery
+holding no item on an order does, and the vendor picker does not offer it while the
+search box finds it by the word.
 
 **`Delivered` is a folded summary, not a quantity.** The cell carries the first
 item's label with its quantity and unit, and — when the delivery had more than one
@@ -137,7 +150,7 @@ checkbox alone; it is on all four lists now.
 
 **When there are no rows at all:** one of three sentences, the same three-way
 distinction all four document lists draw. `No deliveries recorded yet. Record one
-as material is delivered — the packing list photo is what makes it a record.`
+as material is delivered.`
 when the base holds none. `No deliveries to show. You see a delivery when it is on
 a job you are assigned to. An Admin can add you to a job in Airtable.` when some
 exist but none is in this reader's scope — the app's only screen that tells a
@@ -145,10 +158,10 @@ reader how to get access, and it names Airtable because there is no
 user-administration screen. `No deliveries match these filters.` when the reader
 filtered them out.
 
-The first sentence is doing teaching rather than reporting: it states the one rule
-of the feature — that the photo is what makes a delivery a record — at the moment
-a reader has nothing else to look at. An empty state that only said "no
-deliveries" would lose that.
+The first sentence is doing teaching rather than reporting: it says when a delivery
+is recorded, at the moment a reader has nothing else to look at. It said too that
+the packing list photo is what makes a delivery a record, and #700 made that false:
+a delivery is recorded with or without one.
 
 **Until #324 that first sentence was shown to the wrong reader.** A site staffer
 whose jobs happened to hold no delivery was told none had been recorded, on a base

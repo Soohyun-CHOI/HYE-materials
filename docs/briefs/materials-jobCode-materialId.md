@@ -47,7 +47,11 @@ that no longer matches what is there?
   for it if one was given, who recorded it, and how much was requested, canceled,
   received and is not yet received — and under each, **Cancel request**: how much of
   what is not yet received to cancel, all of it unless fewer are typed, on a closed job
-  too. A cancel that leaves none of the material's requests counting lands on the
+  too. **What was received is what the job's GC-furnished deliveries hold of the
+  material**, filling its requests oldest first — by the day the GC was asked, then the
+  order recorded — each up to what it still asks for; a cancel may take only what is not
+  yet received, and a request received in full leaves the list. What a GC-furnished
+  delivery brings beyond the requests, or with none, is stock and nothing more. A cancel that leaves none of the material's requests counting lands on the
   job's list, where the material is no longer a row unless something else names it.
 - **A material that was sent or received** carries `Received`, `Sent` and
   `In transit` in the stock table as well, as the job's list does.
@@ -85,8 +89,8 @@ that no longer matches what is there?
 - **A count below zero** is shown as it is, as on the list, and an edit to 0 or more
   puts it right.
 - **Activity**, once there is a row, newest first by the day it happened: each
-  delivery of the material as `Delivered` and its quantity, naming the delivery and
-  linking to it; each issue as `Issued`; each send as `Sent`, naming where it went;
+  delivery of the material as `Delivered` and its quantity, `· GC-furnished` after it
+  for one the GC furnished, naming the delivery and linking to it; each issue as `Issued`; each send as `Sent`, naming where it went;
   each receipt as `Received`, naming where it came from and the day it was sent; each
   cancel as `Send canceled` and each write-off as `Written off`, naming the day the
   send left and where it was going; each count edit as `Count edited`, the count before
@@ -117,8 +121,9 @@ that no longer matches what is there?
   or received any from one — 14 for a material on `26-DEMO-01` never sent, measured
   with #678 — and a count edit costs it nothing more; and one more once the job has a
   request to GC — 11 for a material on `26-DEMO-08`, only ordered and requested.
-  Recording a cancel costs 7 — the session, the job and its requests before the write
-  and again after it, the id and the row; a refusal for the quantity 4, for who 1. Recording an issue costs 11: the
+  Recording a cancel costs 9 — the session, the job and its requests before the write
+  and again after it, the job's deliveries and the GC-furnished ones' items once, the
+  id and the row; a refusal for the quantity 6, for who 1. Recording an issue costs 11: the
   session, the stock read before the write and again after it, the id and the row; a
   refusal for the stock, 6 or 7. Recording a send costs 13 — the issue's reads, and
   the jobs and addresses where it goes — a receipt 6, a cancel and a write-off 7; a

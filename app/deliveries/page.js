@@ -7,6 +7,7 @@ import { getAllVendors } from "@/lib/airtable/vendors";
 import { accessibleJobs as jobsFor } from "@/lib/deliveryAccess";
 import { summarizeDelivery } from "@/lib/deliveryAllocation";
 import { holdsItemWithoutOrder } from "@/lib/deliveryLink";
+import { GC_FURNISHED_COPY, isGcFurnished } from "@/lib/gcRequest";
 import { deliveredElsewhere } from "@/lib/deliveryAddress";
 import { getDeliveryInvoicing } from "@/lib/deliveryStatus.server";
 import { describeDeliveryColumn } from "@/lib/deliveryStatus";
@@ -121,6 +122,9 @@ async function renderDeliveriesListPage({ searchParams }) {
             const items = (itemsByDelivery.get(d.id) || []).sort((a, b) =>
                 (a.deliveryItemId || "").localeCompare(b.deliveryItemId || "")
             );
+            // #694 — a GC-furnished delivery names no vendor: the GC furnished it, and the row says
+            // so where a vendor's name stands, gray, which the search box reads as it reads a name.
+            const fromGc = isGcFurnished(d);
             return {
                 deliveryId: d.deliveryId,
                 receivedDate: d.receivedDate || "",
@@ -132,7 +136,8 @@ async function renderDeliveriesListPage({ searchParams }) {
                 // reading the strings the columns show; nobody can type one.
                 jobName: jobById.get(d.job?.[0])?.jobName ?? null,
                 vendorId: d.vendor?.[0] ?? null,
-                vendorName: vendorNameById.get(d.vendor?.[0]) ?? "Unknown vendor",
+                vendorName: fromGc ? GC_FURNISHED_COPY.mark : vendorNameById.get(d.vendor?.[0]) ?? "Unknown vendor",
+                fromGc,
                 // #324 — `Recorded By` is the axis this document has, and #382 gave
                 // `Invoices` the same field, so all four lists carry a reader's-own
                 // toggle now and the two that read a recorder say one word.
@@ -143,7 +148,8 @@ async function renderDeliveriesListPage({ searchParams }) {
                 // #277 — an item recorded with no order, waiting for the office to link it. The
                 // `Invoiced` cell draws a dash for a delivery holding no item on an order, since
                 // `getDeliveryInvoicing` judges nothing of what nothing can yet invoice.
-                holdsItemWithoutOrder: holdsItemWithoutOrder(items),
+                // #694 — never on a GC-furnished delivery, whose items name no order and wait on nobody.
+                holdsItemWithoutOrder: holdsItemWithoutOrder(items, d),
                 // #679 — an order it fills ships somewhere other than where it stands: the
                 // delivery's page names which, and the list marks and filters by it.
                 deliveredElsewhere:

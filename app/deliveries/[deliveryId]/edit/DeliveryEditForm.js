@@ -21,11 +21,15 @@ import { replaceDeliveryPhotoAction, updateDeliveryAction } from "../actions";
  * issued returns success while silently emptying the field once it has expired. Here
  * the photo is written only by the action that received a fresh upload, and
  * replaceDeliveryPhoto refuses anything that is not one of our own Blob urls.
+ *
+ * #700 — A DELIVERY RECORDED WITHOUT A PHOTO ATTACHES ONE HERE. The same form, action and
+ * write as a replacement, worded for what it does to this record: `hasPhoto` says which.
  */
 export default function DeliveryEditForm({
     deliveryId,
     receivedDate,
     notes,
+    hasPhoto,
 }) {
     const [detailsState, saveDetails, savingDetails] = useActionState(updateDeliveryAction, {});
     const [photoState, savePhoto, savingPhoto] = useActionState(replaceDeliveryPhotoAction, {});
@@ -96,7 +100,7 @@ export default function DeliveryEditForm({
                 <input type="hidden" name="packingListFilename" value={photo.filename || ""} />
                 <div>
                     <label htmlFor="replacePhoto" className="block text-sm font-medium">
-                        Replace the packing list photo
+                        {hasPhoto ? "Replace the packing list photo" : "Attach a packing list photo"}
                     </label>
                     <input
                         id="replacePhoto"
@@ -122,7 +126,7 @@ export default function DeliveryEditForm({
                     disabled={savingPhoto || photo.status !== "done"}
                     className="rounded border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50"
                 >
-                    {savingPhoto ? "Replacing…" : "Replace photo"}
+                    {hasPhoto ? (savingPhoto ? "Replacing…" : "Replace photo") : savingPhoto ? "Attaching…" : "Attach photo"}
                 </button>
             </form>
         </div>

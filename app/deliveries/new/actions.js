@@ -20,11 +20,11 @@ import { getJobByRecordId } from "@/lib/airtable/jobs";
 import { describePlan, itemOptionLabel, planDelivery } from "@/lib/deliveryAllocation";
 import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { closedJobRefusal } from "@/lib/closedJob";
-import { getCategoriesByLeafCode } from "@/lib/airtable/materialCategories";
-import { upsertMaterial } from "@/lib/airtable/materials";
 import { NO_ORDER_COPY, linkRefusalText, noOrderItemLack } from "@/lib/deliveryLink";
-import { CATEGORY_PICKER_COPY, categoryItemFields } from "@/lib/materialCategory";
-import { materialIdentityKey, materialIdentityParts } from "@/lib/materialIdentity";
+import { GC_FURNISHED_COPY } from "@/lib/gcRequest";
+import { CATEGORY_PICKER_COPY } from "@/lib/materialCategory";
+import { materialIdentityKey } from "@/lib/materialIdentity";
+import { materialsNamedInCatalog } from "@/lib/materialIdentity.server";
 
 /** What a quantity that is not a positive number is told, for either kind of item. */
 const QTY_MISSING = "Every item needs how much was delivered.";
@@ -54,6 +54,14 @@ function itemLabelFor(orderedItems, materialRecordId) {
  * ordered item, and one more for any quantity no order could absorb — and since #277
  * one per material recorded with no order, which names no ordered item at all.
  *
+ * A GC-FURNISHED DELIVERY (#694) is the last kind alone: no vendor, no PO, every item
+ * named through the catalog, nothing planned — so the job's orders are not read. Its
+ * quantity is stock at the address as any delivery's is, and it fills the job's requests
+ * to GC, which are read off the deliveries rather than written here (`lib/gcRequest.js`).
+ *
+ * THE PHOTO IS OPTIONAL SINCE #700. A url, when one comes, is still held to our own Blob
+ * store before anything is written.
+ *
  * THE ALLOCATION IS RE-RUN HERE FROM A FRESH READ. The form draws a preview with
  * the same planDelivery, but a Server Action is directly callable and a PO can be
  * withdrawn, or another delivery recorded against the same ordered item, while the form
@@ -77,6 +85,7 @@ export async function createDeliveryAction(prevState, formData) {
         const user = await requireUser();
 
         const jobRecordId = formData.get("jobRecordId");
+        const gcFurnished = formData.get("gcFurnished") === "1";
         const vendorRecordId = formData.get("vendorRecordId");
         // One packing list usually lists several items, so the form submits an array
         // the way the invoice form does — [{ materialRecordId, qty }], and since #277
@@ -96,7 +105,13 @@ export async function createDeliveryAction(prevState, formData) {
         if (!canAccessJobDeliveries(user, jobRecordId)) {
             return { error: "You can only record deliveries on a job you are assigned to." };
         }
-        if (!vendorRecordId) return { error: "Select the vendor who delivered." };
+        // #694 — material the GC furnishes comes from no vendor of ours and on no order. The form
+        // sends neither on such a delivery, so either here is a call it did not make.
+        if (gcFurnished) {
+            if (vendorRecordId || poIdTyped) return { error: GC_FURNISHED_COPY.refusals["vendor-or-order"] };
+        } else if (!vendorRecordId) {
+            return { error: "Select the vendor who delivered." };
+        }
         if (!receivedDate) return { error: "Received Date is required." };
         // #387 — REQUIRED, AND THIS ACTION RE-DERIVES NOTHING. What arrives is an
         // address id; what is owed is a refusal when it is missing and a check that
@@ -110,6 +125,7 @@ export async function createDeliveryAction(prevState, formData) {
         if (submittedItems.length === 0) return { error: "Add at least one item." };
 
         for (const row of submittedItems) {
+            if (gcFurnished && !row.noOrder) return { error: GC_FURNISHED_COPY.refusals["not-from-catalog"] };
             if (row.noOrder) {
                 const lack = noOrderItemLack(row);
                 if (lack === "category") return { error: CATEGORY_PICKER_COPY.incomplete.text };
@@ -157,18 +173,15 @@ export async function createDeliveryAction(prevState, formData) {
             wantedByMaterial.set(row.materialRecordId, { qty: (prev?.qty || 0) + Number(row.qty), orderChoice });
         }
 
-        // Required, like the invoice file and unlike a Quotation: a delivery is a
-        // claim that material was delivered and this is the evidence. The submit button is
-        // disabled client-side until the upload finishes, but a Server Action is
-        // callable directly regardless of what the page rendered.
-        if (!fileUrl) return { error: "Attach a photo of the packing list." };
-        // Issue #438 — the photo this form uploaded, which is a url on our Blob
-        // store, and nothing else: Airtable fetches and keeps whatever an attachment
-        // url points at, and here it keeps it as the evidence a delivery happened.
-        // Before the PO read and the create, so a call turned away writes nothing;
-        // the reader is told what they can act on and the real reason is logged —
-        // createDirectPurchaseAction's shape.
-        if (!isOurBlobUrl(fileUrl)) {
+        // #700 — OPTIONAL. It was required, like the invoice file, as the evidence a delivery
+        // happened; material can come with no packing list, or before anyone can photograph it,
+        // and a delivery is recorded either way — one can be attached later on its edit screen.
+        // Issue #438 — a url that does come is the photo this form uploaded, a url on our Blob
+        // store, and nothing else: Airtable fetches and keeps whatever an attachment url points
+        // at. Before the PO read and the create, so a call turned away writes nothing; the reader
+        // is told what they can act on, in the sentence a missing photo got until #700, and the
+        // real reason is logged — createDirectPurchaseAction's shape.
+        if (fileUrl && !isOurBlobUrl(fileUrl)) {
             console.error("createDeliveryAction refused a packing list url that is not on our Blob store");
             return { error: "Attach a photo of the packing list." };
         }
@@ -200,10 +213,11 @@ export async function createDeliveryAction(prevState, formData) {
         // action reads anyway, so it costs nothing.
         const closed = closedJobRefusal(job);
         if (closed) return { error: closed };
-        const candidates = await getDeliveryCandidates([job]);
+        // #694 — a GC-furnished delivery plans nothing, so it reads no order and no vendor.
+        const candidates = gcFurnished ? null : await getDeliveryCandidates([job]);
         // #277 — the vendor is any vendor now, picked from the whole table rather than from
         // the job's orders, so it has to name one: the same read hands every vendor's name.
-        if (!candidates.vendorNameById.has(vendorRecordId)) return { error: "Select the vendor who delivered." };
+        if (candidates && !candidates.vendorNameById.has(vendorRecordId)) return { error: "Select the vendor who delivered." };
 
         // #387 — the id has to name a row, checked against the same whole-table read
         // the form's picker was built from. #680 — and the row has to be one of the
@@ -291,27 +305,14 @@ export async function createDeliveryAction(prevState, formData) {
         // delivery, so a refusal here writes no delivery; a material made for a delivery that
         // then fails stays, as an identity row does (`lib/materialsCache.js`). The frozen
         // copies are the category's item name and the size, maker and unit as the material
-        // stores them.
+        // stores them. #694 — the sequence is `lib/materialIdentity.server.js`'s, the one a
+        // request to GC names its material by too, and every item of a GC-furnished delivery
+        // takes it.
         const noOrderEntries = new Map();
         if (noOrderByKey.size > 0) {
-            const byCode = await getCategoriesByLeafCode([...noOrderByKey.values()].map(({ row }) => row.categoryCode));
-            for (const [key, { row, qty }] of noOrderByKey) {
-                const category = byCode.get(row.categoryCode);
-                if (!category) return { error: CATEGORY_PICKER_COPY.incomplete.text };
-                const parts = materialIdentityParts(row);
-                // The pair a category writes onto an item, through the one expression
-                // both request screens use (#367): its record id and its item name.
-                const { categoryRecordId, itemName } = categoryItemFields(category);
-                const material = await upsertMaterial({ categoryRecordId, ...parts });
-                noOrderEntries.set(key, {
-                    materialRecordId: material.id,
-                    itemName: itemName ?? "",
-                    size: parts.size,
-                    maker: parts.maker,
-                    unit: parts.unit,
-                    qty,
-                });
-            }
+            const named = await materialsNamedInCatalog([...noOrderByKey.values()].map(({ row }) => row));
+            if (named.missing !== undefined) return { error: CATEGORY_PICKER_COPY.incomplete.text };
+            for (const [key, { qty }] of noOrderByKey) noOrderEntries.set(key, { ...named.materials.get(key), qty });
         }
 
         let delivery;
@@ -331,7 +332,9 @@ export async function createDeliveryAction(prevState, formData) {
                 receivedDate,
                 recordedByUserId: user.id,
                 notes,
-                file: [{ url: fileUrl, filename: fileName || undefined }],
+                // #700 — none when none was attached.
+                file: fileUrl ? [{ url: fileUrl, filename: fileName || undefined }] : [],
+                gcFurnished,
             });
 
             // Items in the order they were entered, and each item's slices in
@@ -419,18 +422,21 @@ export async function createDeliveryAction(prevState, formData) {
         // the same url from the still-open form. Scheduled with after() rather than
         // awaited so the recorder is not held for ~1s of polling, and so the cleanup
         // does not depend on sitting above the redirect() below.
-        after(() =>
-            confirmIngestThenDelete([
-                {
-                    table: TABLES.DELIVERIES,
-                    recordId: delivery.id,
-                    field: "Packing List File",
-                    blobUrl: fileUrl,
-                    attachmentId: delivery.packingListFile?.[0]?.id,
-                    label: `packing list ${delivery.deliveryId}`,
-                },
-            ])
-        );
+        // #700 — and only when a photo came: a delivery recorded without one uploaded nothing.
+        if (fileUrl) {
+            after(() =>
+                confirmIngestThenDelete([
+                    {
+                        table: TABLES.DELIVERIES,
+                        recordId: delivery.id,
+                        field: "Packing List File",
+                        blobUrl: fileUrl,
+                        attachmentId: delivery.packingListFile?.[0]?.id,
+                        label: `packing list ${delivery.deliveryId}`,
+                    },
+                ])
+            );
+        }
 
         redirect(`/deliveries/${encodeURIComponent(delivery.deliveryId)}`);
     });

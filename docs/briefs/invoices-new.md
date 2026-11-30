@@ -421,9 +421,11 @@ every page because the reader is copying from all of them. A redesign that gives
 pane a header is adding a second thing that names the file — the file section
 already does, just to its left.
 
-**A file is required, as the packing list photo is on the delivery form.** In both
-cases the document is what makes the record a record. **The direct purchase takes
-the same file for the same reason** — it is the whole evidence that a purchase
+**A file is required: the invoice is entered from the vendor's document**, so the
+document is what makes the record a record. The delivery form's packing list photo is
+not the same rule and is optional (#700): a delivery is recorded from material on the
+ground, which can come with no packing list. **The direct purchase takes the same file
+as this form for the same reason** — it is the whole evidence that a purchase
 happened — and it is the one thing the modal will not proceed without.
 
 **The direct purchase leaves this screen and lands on the purchase request list.**

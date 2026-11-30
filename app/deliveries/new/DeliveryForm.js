@@ -24,6 +24,7 @@ import {
     describeDeliveredElsewhere,
 } from "@/lib/deliveryAddress";
 import { LINK_COPY, NO_ORDER_COPY, noOrderItemNaming, orderedMaterialKeys } from "@/lib/deliveryLink";
+import { GC_FURNISHED_COPY } from "@/lib/gcRequest";
 import { addressesOnJob } from "@/lib/jobAddresses";
 import { CANONICAL_UNITS } from "@/lib/units";
 
@@ -83,6 +84,17 @@ const NO_ORDER_ROW = { ...EMPTY_ROW, mode: "noOrder" };
  * SENT FROM `onSubmit` IN A TRANSITION SINCE #277, not as the form's `action`: React 19's form
  * action resets controlled choices when it returns (#675), and a refusal would have emptied
  * every row's category and unit.
+ *
+ * A GC-FURNISHED DELIVERY (#694) IS CHOSEN UNDER THE JOB. Material the GC furnishes comes from no
+ * vendor of ours and on no order, so the choice takes the PO number and the vendor off the form and
+ * makes every row one named through the catalog, as an item recorded with no order is — with none
+ * of that item's sentences, since nobody is asked to link it. It goes into stock where it was
+ * delivered and fills the job's requests to GC (`lib/gcRequest.js`).
+ *
+ * THE PHOTO IS OPTIONAL (#700). Material can come with no packing list, or before anyone can
+ * photograph one, and a delivery is recorded either way; one can be attached later on its edit
+ * screen. The button waits only while a photo is uploading, so a delivery is never recorded
+ * without the photo its recorder is attaching.
  */
 export default function DeliveryForm({
     jobs,
@@ -95,6 +107,7 @@ export default function DeliveryForm({
     // A single accessible job is preselected: making someone choose from a list of
     // one is a step with no decision in it.
     const [jobRecordId, setJobRecordId] = useState(jobs.length === 1 ? jobs[0].id : "");
+    const [gcFurnished, setGcFurnished] = useState(false);
     const [hasPoNumber, setHasPoNumber] = useState(false);
     const [poId, setPoId] = useState("");
     const [vendorId, setVendorId] = useState("");
@@ -170,7 +183,9 @@ export default function DeliveryForm({
     // #277 — a vendor whose orders on the job list nothing records every item with no order,
     // so a row there is that kind whatever it was made as. Before a vendor is picked a row is
     // the list's, which says to pick one.
-    const modeOf = (row) => (effectiveVendorId && itemOptions.length === 0 ? "noOrder" : row.mode);
+    // #694 — on a GC-furnished delivery every row is named through the catalog.
+    const modeOf = (row) => (gcFurnished || (effectiveVendorId && itemOptions.length === 0) ? "noOrder" : row.mode);
+    const emptyRow = () => ({ ...(gcFurnished ? NO_ORDER_ROW : EMPTY_ROW) });
 
     // #387 — WHERE IT WAS DELIVERED, DEFAULTED FROM THE ORDERS STILL AWAITING ITS ITEMS. The rule
     // itself is `lib/deliveryAddress.js`, so this component decides nothing — it renders the answer
@@ -249,7 +264,7 @@ export default function DeliveryForm({
     // #277 — THE CATALOG, READ ONCE THE FIRST ROW IS RECORDED WITH NO ORDER. Every material's key
     // comes with it, so the row can say the design's first sentence only where no order on the
     // job, from any vendor, holds the item.
-    const needsCatalog = Boolean(effectiveVendorId) && rows.some((row) => modeOf(row) === "noOrder");
+    const needsCatalog = (gcFurnished || Boolean(effectiveVendorId)) && rows.some((row) => modeOf(row) === "noOrder");
     const [catalog, setCatalog] = useState({ status: "idle", categories: [], keyById: new Map() });
     useEffect(() => {
         if (!needsCatalog || catalog.status !== "idle") return;
@@ -287,11 +302,24 @@ export default function DeliveryForm({
         setVendorId("");
         setPoId("");
         setHasPoNumber(false);
-        setRows([{ ...EMPTY_ROW }]);
+        setRows([emptyRow()]);
         // #387 — a pick made under the old job survives nothing else here and must
         // not survive this either: the picker holds that JOB's addresses alone (#680),
         // and the default comes from orders the new job does not have.
         setPickedAddressId("");
+    }
+
+    /**
+     * #694 — a GC-furnished delivery has no vendor and no PO number, so the choice clears both and
+     * starts the rows again as catalog rows, or as the vendor's list once it is cleared. A picked
+     * address is one of the job's whichever way, so it stays.
+     */
+    function pickGcFurnished(checked) {
+        setGcFurnished(checked);
+        setVendorId("");
+        setPoId("");
+        setHasPoNumber(false);
+        setRows([{ ...(checked ? NO_ORDER_ROW : EMPTY_ROW) }]);
     }
 
     function pickVendor(id) {
@@ -311,7 +339,7 @@ export default function DeliveryForm({
     function addRow() {
         // #277 — once every item the vendor's orders list is on a row, the next one is recorded
         // with no order.
-        setRows((prev) => [...prev, { ...(allItemsClaimed ? NO_ORDER_ROW : EMPTY_ROW) }]);
+        setRows((prev) => [...prev, { ...(gcFurnished || allItemsClaimed ? NO_ORDER_ROW : EMPTY_ROW) }]);
     }
     function recordWithoutOrder(index) {
         setRows((prev) => prev.map((r, i) => (i === index ? { ...NO_ORDER_ROW, qty: r.qty } : r)));
@@ -365,8 +393,10 @@ export default function DeliveryForm({
         };
     });
     const filledRows = sentRows.filter((r) => r.filled).map((r) => r.sent);
+    // #694 — a GC-furnished delivery's rows are catalog rows too, and its button is still `Record
+    // delivery`: nothing on it is recorded without an order it should have had.
     const everyRowWithoutOrder =
-        filledRows.length > 0 && sentRows.filter((r) => r.filled).every((r) => r.sent.noOrder || r.withoutOrder);
+        !gcFurnished && filledRows.length > 0 && sentRows.filter((r) => r.filled).every((r) => r.sent.noOrder || r.withoutOrder);
     // NO REFUSAL BRANCH HERE, and that is measured rather than assumed (#165).
     // This form cannot produce one: with a PO in use the item options are built
     // from that PO's OWN ordered items (see itemOptions above), and both the
@@ -379,13 +409,16 @@ export default function DeliveryForm({
     // it draws as the choice it asks for (`plansByMaterial`).
     const canSubmit =
         !pending &&
-        photo.status === "done" &&
+        // #700 — the photo is optional, so only one still uploading holds the button: a delivery is
+        // not recorded without the photo its recorder is attaching. One that failed is no photo.
+        photo.status !== "uploading" &&
         Boolean(jobRecordId) &&
-        Boolean(effectiveVendorId) &&
+        // #694 — a GC-furnished delivery names no vendor.
+        (gcFurnished || Boolean(effectiveVendorId)) &&
         filledRows.length > 0 &&
         filledRows.length === sentRows.filter((r) => r.begun).length &&
         Boolean(receivedDate) &&
-        // #387 — required, like the date and the photo beside it. The action refuses
+        // #387 — required, like the date beside it. The action refuses
         // a missing one regardless, because a Server Action is callable whatever
         // this rendered; disabling here is what stops a recorder reaching that
         // refusal by way of a full form.
@@ -404,8 +437,9 @@ export default function DeliveryForm({
     return (
         <form onSubmit={submit} className="mt-6 space-y-6">
             <input type="hidden" name="jobRecordId" value={jobRecordId} />
-            <input type="hidden" name="vendorRecordId" value={effectiveVendorId} />
-            <input type="hidden" name="poId" value={usingPo ? poId.trim() : ""} />
+            <input type="hidden" name="gcFurnished" value={gcFurnished ? "1" : ""} />
+            <input type="hidden" name="vendorRecordId" value={gcFurnished ? "" : effectiveVendorId} />
+            <input type="hidden" name="poId" value={!gcFurnished && usingPo ? poId.trim() : ""} />
             <input type="hidden" name="itemsJson" value={JSON.stringify(filledRows)} />
             <input type="hidden" name="packingListUrl" value={photo.url || ""} />
             <input type="hidden" name="packingListFilename" value={photo.filename || ""} />
@@ -443,63 +477,81 @@ export default function DeliveryForm({
                 )}
             </div>
 
-            {/* --- Optional PO number ------------------------------------------- */}
+            {/* --- GC-furnished (#694) ------------------------------------------- */}
             <div className="rounded border border-zinc-200 p-4">
                 <label className="flex items-center gap-2 text-sm">
                     <input
                         type="checkbox"
-                        checked={hasPoNumber}
+                        checked={gcFurnished}
                         disabled={!jobRecordId}
-                        onChange={(e) => {
-                            setHasPoNumber(e.target.checked);
-                            setRows([{ ...EMPTY_ROW }]);
-                            // The PO fixes the vendor and narrows the items, so a PO
-                            // cleared here takes its number with it: a <select> holding
-                            // a value that matches no option renders blank and loses it
-                            // silently — the same trap the item rows guard against.
-                            if (!e.target.checked) setPoId("");
-                        }}
+                        onChange={(e) => pickGcFurnished(e.target.checked)}
                     />
-                    The packing list shows a PO number
+                    {GC_FURNISHED_COPY.mark}
                 </label>
-
-                {hasPoNumber && (
-                    <div className="mt-3">
-                        <label htmlFor="poIdInput" className="block text-sm font-medium">
-                            PO number
-                        </label>
-                        <input
-                            id="poIdInput"
-                            value={poId}
-                            onChange={(e) => {
-                                setPoId(e.target.value);
-                                setRows([{ ...EMPTY_ROW }]);
-                                }}
-                            placeholder="HYE-PO-YYMMDD-##"
-                            className={inputClass}
-                        />
-                        {poId.trim() && matchedPoItems.length === 0 && (
-                            <p className="mt-2 text-sm text-amber-700">
-                                No purchase order {poId.trim()} on{" "}
-                                {selectedJob?.jobCode ?? "this job"}. Check the number on the packing
-                                list, or clear this box and pick the vendor instead.
-                            </p>
-                        )}
-                        {matchedPoItems.length > 0 && (
-                            <p className="mt-2 text-sm text-zinc-600">
-                                Vendor:{" "}
-                                <span className="font-medium">
-                                    {vendorNames[poFixedVendorId] ?? "Unknown vendor"}
-                                </span>{" "}
-                                — taken from {poId.trim()}, so it cannot disagree with the order.
-                            </p>
-                        )}
-                    </div>
+                {selectedJob && (
+                    <p className="mt-2 text-xs text-zinc-500">{GC_FURNISHED_COPY.hint(selectedJob.jobCode)}</p>
                 )}
             </div>
 
-            {/* --- Vendor (only when no PO fixes it) ---------------------------- */}
-            {!usingPo && (
+            {/* --- Optional PO number, which a GC-furnished delivery has none of -- */}
+            {!gcFurnished && (
+                <div className="rounded border border-zinc-200 p-4">
+                    <label className="flex items-center gap-2 text-sm">
+                        <input
+                            type="checkbox"
+                            checked={hasPoNumber}
+                            disabled={!jobRecordId}
+                            onChange={(e) => {
+                                setHasPoNumber(e.target.checked);
+                                setRows([{ ...EMPTY_ROW }]);
+                                // The PO fixes the vendor and narrows the items, so a PO
+                                // cleared here takes its number with it: a <select> holding
+                                // a value that matches no option renders blank and loses it
+                                // silently — the same trap the item rows guard against.
+                                if (!e.target.checked) setPoId("");
+                            }}
+                        />
+                        The packing list shows a PO number
+                    </label>
+
+                    {hasPoNumber && (
+                        <div className="mt-3">
+                            <label htmlFor="poIdInput" className="block text-sm font-medium">
+                                PO number
+                            </label>
+                            <input
+                                id="poIdInput"
+                                value={poId}
+                                onChange={(e) => {
+                                    setPoId(e.target.value);
+                                    setRows([{ ...EMPTY_ROW }]);
+                                    }}
+                                placeholder="HYE-PO-YYMMDD-##"
+                                className={inputClass}
+                            />
+                            {poId.trim() && matchedPoItems.length === 0 && (
+                                <p className="mt-2 text-sm text-amber-700">
+                                    No purchase order {poId.trim()} on{" "}
+                                    {selectedJob?.jobCode ?? "this job"}. Check the number on the packing
+                                    list, or clear this box and pick the vendor instead.
+                                </p>
+                            )}
+                            {matchedPoItems.length > 0 && (
+                                <p className="mt-2 text-sm text-zinc-600">
+                                    Vendor:{" "}
+                                    <span className="font-medium">
+                                        {vendorNames[poFixedVendorId] ?? "Unknown vendor"}
+                                    </span>{" "}
+                                    — taken from {poId.trim()}, so it cannot disagree with the order.
+                                </p>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* --- Vendor (only when no PO fixes it, and none on a GC-furnished delivery) */}
+            {!usingPo && !gcFurnished && (
                 <div>
                     <label htmlFor="vendorSelect" className="block text-sm font-medium">
                         Vendor who delivered
@@ -532,11 +584,12 @@ export default function DeliveryForm({
                 <div className="flex items-baseline justify-between">
                     <h2 className="text-sm font-medium">Items on the packing list</h2>
                     {/* #277 — open whenever a vendor is picked: once the vendor's orders are all
-                        on rows, the next item is recorded with no order. */}
+                        on rows, the next item is recorded with no order. #694 — and on a
+                        GC-furnished delivery once the job is, every row a catalog row. */}
                     <button
                         type="button"
                         onClick={addRow}
-                        disabled={!effectiveVendorId}
+                        disabled={gcFurnished ? !jobRecordId : !effectiveVendorId}
                         className="text-sm underline disabled:opacity-50"
                     >
                         + Add item
@@ -616,7 +669,9 @@ export default function DeliveryForm({
                                             </button>
                                         </div>
                                     </div>
-                                    {naming.sentence && (
+                                    {/* #694 — not on a GC-furnished delivery: its item waits for no
+                                        office and no order is expected to hold it. */}
+                                    {naming.sentence && !gcFurnished && (
                                         <p className="mt-2 text-xs text-amber-700">{naming.sentence}</p>
                                     )}
                                 </div>
@@ -852,10 +907,13 @@ export default function DeliveryForm({
                     an item is recorded with no order now, and the office links it. */}
                 {/* #679 — `and asks…`: where only an order shipping elsewhere could take an item,
                     the recorder chooses, and the sentence said the app always did. */}
+                {/* #694 — a GC-furnished delivery's items belong to no order, so its first
+                    sentence is not said there. */}
                 <p className="mt-1 text-xs text-zinc-500">
-                    The app decides which order each item belongs to, and asks when only an order
-                    shipping elsewhere could take it. Correcting an item or a quantity later means
-                    deleting this delivery and entering it again.
+                    {!gcFurnished &&
+                        "The app decides which order each item belongs to, and asks when only an order shipping elsewhere could take it. "}
+                    Correcting an item or a quantity later means deleting this delivery and entering
+                    it again.
                 </p>
             </div>
 
@@ -957,8 +1015,10 @@ export default function DeliveryForm({
             <input type="hidden" name="deliveryAddressId" value={chosenAddressId} />
 
             <div>
+                {/* #700 — optional, said as `Notes` says it: a delivery is recorded with or
+                    without one, and one can be attached later on its edit screen. */}
                 <label htmlFor="photoInput" className="block text-sm font-medium">
-                    Packing list photo
+                    Packing list photo <span className="font-normal text-zinc-500">(optional)</span>
                 </label>
                 <input
                     id="photoInput"

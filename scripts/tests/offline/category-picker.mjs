@@ -45,7 +45,10 @@ export const title = "Category picker — one control on every item screen (#367
 
 const COMPONENT = "app/components/CategoryPicker.js";
 const FORMS = ["app/prs/new/PRForm.js", "app/prs/[prId]/EditAndContinueForm.js", "app/deliveries/new/DeliveryForm.js"];
-const ACTIONS = ["app/prs/new/actions.js", "app/prs/[prId]/actions.js", "app/deliveries/new/actions.js"];
+// #694 — a delivery's catalog items, and a request to GC's, are named through
+// `lib/materialIdentity.server.js` since that issue gave the sequence one home, so
+// it is that file, not `app/deliveries/new/actions.js`, that writes the pair.
+const ACTIONS = ["app/prs/new/actions.js", "app/prs/[prId]/actions.js", "lib/materialIdentity.server.js"];
 
 const FULL = ["01", "0101", "0101001", "0101001001"];
 
