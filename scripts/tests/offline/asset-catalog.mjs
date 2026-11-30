@@ -40,6 +40,7 @@ import {
     shownName,
 } from "../../../lib/assetCatalog.js";
 import { ASSET_TYPE_VALUES } from "../../../lib/assetCategory.js";
+import { ASSET_LIST_FACETS, facetScrolls } from "../../../lib/assetListView.js";
 import { REPO_ROOT, callsTo, listJsFiles, parseFile, parseSource, repoPath, toPosix, walk } from "./_ast.mjs";
 import { isMain, standalone } from "./_harness.mjs";
 import { importersOf } from "./asset-category.mjs";
@@ -320,12 +321,21 @@ export function run({ check, assert, log }) {
             `${handed("level2", "everyCategory")} ${handed("level3", "everyName")}`,
             "true true"
         );
-        // Every list a band chip opens is a lane of its own at the Menu's one height: 1a's since the
-        // files of 2026-10-23 (#566), and 1l's at 1a's height and shape since those of 2026-11-13,
-        // where it stood at 340 and scrolled its padded box (#555, #617, #656).
+        // A list a chip opens is a lane of its own at the Menu's one height where its options can
+        // grow past seven (Invoices 0a.43, #696): 1a's since the files of 2026-10-23 (#566), 1l's at
+        // 1a's height and shape since those of 2026-11-13, where it stood at 340 and scrolled its
+        // padded box (#555, #617, #656), and the registration's category since #696. A type's two
+        // are a fixed short list, and the band's were lanes too until #696.
         const chipLanes = (file) =>
-            (parseFile(file).source.match(/<FilterChip\b[\s\S]*?\/>/g) ?? []).map((chip) => (/\slane\s/.test(chip) ? "lane" : /\slane=/.test(chip) ? "lane=" : "none")).join(", ");
-        check("the catalog's band hands its chips the Menu's lane, and the category list's band its two", `${chipLanes(LIST)} | ${chipLanes(CATEGORY_LIST)}`, "lane | lane, lane");
+            (parseFile(file).source.match(/<FilterChip\b[\s\S]*?\/>/g) ?? [])
+                .map((chip) => (/\slane\s/.test(chip) ? "lane" : /\slane=\{facetScrolls\(facet\)\}/.test(chip) ? "by facet" : /\slane=/.test(chip) ? "lane=" : "none"))
+                .join(", ");
+        check(
+            "a chip's list scrolls where its options can grow past seven: the bands' by facet and the jobs', the registration's category and not its type (0a.43, #696)",
+            `${chipLanes(LIST)} | ${chipLanes(CATEGORY_LIST)} | ${chipLanes("app/(assets)/asset-categories/RegistrationDialog.js")}`,
+            "by facet | by facet, lane | none, lane"
+        );
+        check("  a category's list scrolls and a type's does not", ASSET_LIST_FACETS.map((facet) => `${facet} ${facetScrolls(facet)}`).join(", "), "level1 false, level2 true");
     }
     log("");
 
@@ -858,9 +868,9 @@ export function run({ check, assert, log }) {
         "true true true"
     );
     check(
-        "  and its least width is an action menu's 152 with its room and its Edge, and at least its opener (Invoices 0a.19, #670)",
-        /if \(look === "end"\) list\.style\.minWidth = `max\(var\(--min-width-button-list\), \$\{box\.width\}px\)`;/.test(menuSource) &&
-            /end: "mx-0 w-max min-w-button-list /.test(menuSource),
+        "  and its widths are an action menu's, 152 to 280 with its room and its Edge, and at least its opener (Invoices 0a.19, #670, #696)",
+        /if \(look === "end"\) list\.style\.minWidth = `max\(var\(--min-width-menu\), \$\{box\.width\}px\)`;/.test(menuSource) &&
+            /end: "mx-0 w-max min-w-menu max-w-menu /.test(menuSource),
         true
     );
     // WHAT A NEW ENTRY OPENS ON IS 1l's: the first type, nothing typed — and no class, whose first

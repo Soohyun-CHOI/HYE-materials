@@ -9,7 +9,7 @@ import { ListHeader, Pager, TABLE_HEAD_FILL, TABLE_ROW_FILL, TABLE_ROW_LINK } fr
 import { useTooltip } from "@/app/components/Tooltip";
 import { FILTER_BAR_COPY } from "@/lib/listFilters";
 import { ASSET_CATALOG_COPY as COPY, filterCatalogRows } from "@/lib/assetCatalog";
-import { ASSET_LIST_COPY, ASSET_LIST_FACETS, pageOfAssetCategories, pagerPosition, readAssetListFilters } from "@/lib/assetListView";
+import { ASSET_LIST_COPY, ASSET_LIST_FACETS, facetScrolls, pageOfAssetCategories, pagerPosition, readAssetListFilters } from "@/lib/assetListView";
 import { ASSET_CATEGORIES_PATH, LIST_SORTS, assetCatalogPath } from "@/lib/assetRoutes";
 import SortChoice from "../SortChoice";
 import { EntryDialog, RemoveDialog } from "./CatalogDialogs";
@@ -167,9 +167,10 @@ export default function CatalogList({ rows, groups }) {
                     band={
                         <>
                             <SearchField label={COPY.searchLabel} value={typed} onChange={search} clearLabel={COPY.clearSearch} />
-                            {/* 1l draws each chip's list as a lane of its own, as 1a does, at the
-                                one height (`Menu`'s `lane`, #555, #656): the catalog offers every
-                                category its groups hold. */}
+                            {/* A chip whose options can grow past seven draws its list as a lane of
+                                its own, at the one height (`Menu`'s `lane`, #555, #656, Invoices
+                                0a.43): the catalog offers every category its groups hold. The two
+                                types are a fixed short list and do not scroll (#696). */}
                             {ASSET_LIST_FACETS.map((facet) => (
                                 <FilterChip
                                     key={facet}
@@ -179,7 +180,7 @@ export default function CatalogList({ rows, groups }) {
                                     onChange={(values) => write({ ...reading.held, [facet]: values })}
                                     clearLabel={ASSET_LIST_COPY.clearFacet[facet]}
                                     several={ASSET_LIST_COPY.selectedCount}
-                                    lane
+                                    lane={facetScrolls(facet)}
                                 />
                             ))}
                             <ToggleChip

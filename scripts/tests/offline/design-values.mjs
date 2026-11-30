@@ -210,7 +210,9 @@ const VALUES = [
     // 1l's pill fading in at the first choice and an option's ink changing (#659).
     ["--transition-duration-segmented-fade", "120ms", null],
     ["--ease-segmented", "cubic-bezier(0.2, 0, 0, 1)", null],
-    ["--min-width-menu", "8.75rem", null],
+    // Every menu and every list not from a field, 152 to 280 with its room and its Edge (Invoices
+    // 0a.19, 0a.30, 0a.31): one least width since the files of 2026-11-30 (#696).
+    ["--min-width-menu", "9.5rem", null],
     ["--max-width-menu", "17.5rem", null],
     // The most a list drawn as a lane stands before it scrolls in it — 1a's band lists (#566) and,
     // since the files of 2026-11-13, 1l's band and dialog lists at the same height (#555, #656).
@@ -234,13 +236,11 @@ const VALUES = [
     ["--spacing-ghost-inset-x", "0.625rem", null],
     // 1a's head and band as the files of 2026-10-23 draw them (#566): `Catalog`, faced behind its
     // book, and the job's chip at the band's start behind its pin, with the list it opens — each
-    // inset before a leading mark a side room less the trim since #670, and the list a button
-    // opens at least 0a.29's 152, the record's menu with it.
+    // inset before a leading mark a side room less the trim since #670.
     ["--spacing-faced-inset-left", "calc(var(--spacing-control-lg-inset-x) - var(--spacing-leading-icon-trim))", null],
     ["--spacing-job-chip-inset-left", "calc(var(--spacing-control-inset-x) - var(--spacing-leading-icon-trim))", null],
     ["--spacing-job-chip-inset-right", "0.5rem", null],
     ["--size-job-chip-chevron", "0.75rem", null],
-    ["--min-width-button-list", "9.5rem", null],
     // The sort on 1a, 1d and 1l (#540): its room either side of its mark and its chevron, the
     // chevron, and the room its list's options keep for the check.
     ["--spacing-sort-inset-left", "calc(var(--spacing-control-inset-x) - var(--spacing-leading-icon-trim))", null],
@@ -533,7 +533,7 @@ const VALUES = [
     ["--transition-duration-breadcrumb-title", "160ms", null],
     // 0n · Record page
     ["--spacing-record-header-stack", "1.5rem", null],
-    ["--spacing-breadcrumb-stack", "0.875rem", null],
+    ["--spacing-breadcrumb-stack", "0.5rem", null],
     // 0n's list header, one line (#505).
     ["--spacing-list-header-inset-top", "2rem", null],
     ["--spacing-list-header-inset-bottom", "1.125rem", null],

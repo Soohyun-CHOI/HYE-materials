@@ -2771,6 +2771,14 @@ A job is closed while its `Closed Date` holds a day (`lib/closedJob.js`; the fie
 
 **THE BASES.** One sign-in token on the test base: `soo@` through `/login` with the code the email carried, read off the `Auth Tokens` row; for the avatar, that row's token, already spent, opened the confirmation step, which reads it and writes nothing. Nothing else was written: the registration dialog was opened, filled and closed, and the sign-in steps were drawn on `s.localhost` with the page's `fetch` answering the request. The live base was not reached.
 
+## The files of 2026-11-30: the title 8 under the bar, the chips' lists and the rail's head (#696)
+
+**WHAT THE SENDINGS CHANGED ON THIS AXIS.** The Tools files of the Design artifact's versions 1796066494-905a and 1796068904-6a52, read against the app as `design-system.md` (#696) says, move five things here. **A kind's and an item's title** (1c, 1d, 1e, 1f, 1f2, 1g, 1g2) stands 8 under the breadcrumb bar where it stood 14, and all under it 6 higher. **The catalog's head** (1l) starts 6 under the bar, so its title stands 8 under it and its two buttons center on the title's line; it started 14 under, the title at 16. **A filter chip's list** — the band's `Type`, `Category` and `Job` on 1a and 1l, and the registration's `Type` and `Category` (1b) — fits its options, 152 to 280 whatever the chip, on the chip's left edge, or on its right end where the left would carry it past the dialog or the screen; the registration's two stood against their chips' right ends from #520, and every chip's list held 140. The registration's `Category` list scrolls in a lane as the band's do, and the band's `Type` lists, two fixed options, no longer do. **The breadcrumb's `Job` level and the sort** open lists at least 152 and their own width, the level's 140 until now. **The rail's toggle** stands 4 higher, its center on the bar's, with the sections where they were.
+
+**WHAT A BROWSER SHOWED** is in `design-system.md` (#696): every shape above beside its frame at 1440 and the phone's screens at 373 × 810 under touch, `main`'s element for element, and the views' operations as on `main`.
+
+**THE BASES.** One sign-in token on the test base: `soo@` through `/login` with the code the email carried, read off the `Auth Tokens` row. Nothing else was written: the registration dialog was opened, its chips' lists opened and closed, and closed with nothing registered. The live base was not reached.
+
 ## Three tables, and what each is for
 
 `Tools` is the KIND. `Tool Items` is the object. `Tool Log` is the history.

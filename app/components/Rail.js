@@ -252,7 +252,11 @@ export default function Rail({ account, children }) {
                     }}
                     className="group absolute inset-y-0 left-0 z-20 flex w-rail flex-col overflow-hidden bg-white p-rail-inset font-ui transition-[width] duration-rail ease-rail after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-divider data-expanded:w-rail-expanded max-xl:data-expanded:shadow-drawer xl:relative xl:h-full"
                 >
-                    <div className="flex shrink-0 items-center gap-[calc(var(--spacing-nav-gap)-(var(--height-control)-var(--size-icon))/2)]">
+                    {/* The head stands 4 above the rail's 12, so the toggle's center meets the
+                        breadcrumb bar's, and gives the 4 back under it, so the sections keep their
+                        place (Invoices 0m.4, #696): the 12 less half of what the bar is taller. The
+                        expanded wordmark moves with it. */}
+                    <div className="-mt-[calc(var(--spacing-rail-inset)-(var(--height-breadcrumb)-var(--height-control))/2)] mb-[calc(var(--spacing-rail-inset)-(var(--height-breadcrumb)-var(--height-control))/2)] flex shrink-0 items-center gap-[calc(var(--spacing-nav-gap)-(var(--height-control)-var(--size-icon))/2)]">
                         <button
                             ref={toggleRef}
                             type="button"

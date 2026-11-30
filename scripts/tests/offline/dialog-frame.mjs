@@ -543,14 +543,17 @@ export function run({ check, assert, log }) {
             "false"
         );
         // #656 — every list drawn as a lane is marked so and nothing more: 1l's dialog's two fields and
-        // its band chips, and 1a's band's two chips, each at the Menu's one height, none handing a
-        // height or `gutter` of its own, which 1l's three handed from #617.
+        // its band chips, and 1a's band's chips, each at the Menu's one height, none handing a height
+        // or `gutter` of its own, which 1l's three handed from #617. A band marks a facet's chip by
+        // whether its options can grow past seven (0a.43, #696); `asset-catalog.mjs` holds which chips
+        // are lanes, 1b's category among them.
         const laneCallers = (file) => {
             const source = parseFile(file).source;
-            return `${(source.match(/^\s+lane\s*$/gm) ?? []).length}/${(source.match(/\blane=|^\s+gutter\b/gm) ?? []).length}`;
+            const marks = (source.match(/^\s+lane\s*$|\blane=\{facetScrolls\(facet\)\}/gm) ?? []).length;
+            return `${marks}/${(source.match(/\blane=(?!\{facetScrolls\(facet\)\})|^\s+gutter\b/gm) ?? []).length}`;
         };
         check(
-            "the lists drawn as lanes are marked so, at the one height, and none hands a height or gutter of its own (#656)",
+            "the lists drawn as lanes are marked so, a band's by facet (0a.43, #696), at the one height, and none hands a height or gutter of its own (#656)",
             ["app/(assets)/asset-catalog/CatalogDialogs.js", "app/(assets)/asset-catalog/CatalogList.js", "app/(assets)/asset-categories/AssetCategoryList.js"].map(laneCallers).join(" "),
             "2/0 1/0 2/0"
         );
@@ -726,18 +729,20 @@ export function run({ check, assert, log }) {
             /<Button type="submit" busyLabel=\{COPY\.working\} holdWidthOf=\{COPY\.submit\(99\)\}>/.test(sourceOf("app/(assets)/asset-categories/RegistrationDialog.js")),
             true
         );
-        // A RECORD'S MENU TAKES 0a's WIDTHS (1f, 1j): at a desk at least an action menu's 152 with its
-        // room and its Edge counted (Invoices 0a.19, #670), and a list a field or a filter chip opens
-        // holds 140 with both counted (1a).
+        // A RECORD'S MENU TAKES 0a's WIDTHS (1f, 1j): at a desk an action menu's 152 to 280 with its
+        // room and its Edge counted (Invoices 0a.19, #670; the 280 inside them until #696), the same
+        // two every list not from a field takes since #696.
         const menuLook = constantOf(MENU, "MENU_LOOK");
         check(
-            "a record's menu is 152 at a desk and 234 on a phone, measured outside, and a list stays 140",
+            "a record's menu is 152 to 280 at a desk and 234 on a phone, measured outside, as a chip's list is (#696)",
             [
-                /record:\s*"ml-0 w-max min-w-button-list /.test(menuLook),
+                /record:\s*"ml-0 w-max min-w-menu max-w-menu /.test(menuLook),
+                /end: "mx-0 w-max min-w-menu max-w-menu /.test(menuLook),
+                !menuLook.includes("--max-width-menu"),
                 menuLook.includes("max-sm:w-[calc(var(--width-mobile-menu)+2px)]"),
                 /fit === "field" \? "" : "w-max min-w-menu max-w-menu"/.test(menuFn),
             ].join(" "),
-            "true true true"
+            "true true true true true"
         );
         const sheetChip = fnSource(CONTROLS, "SheetChip");
         check(
@@ -994,7 +999,7 @@ export function run({ check, assert, log }) {
     // ONE TAKING ONE VALUE IS `Choice`'s PATTERN TO THE LETTER (#520), 1b's type and category: its
     // list checks the value held and draws no box, a pick chooses and closes, leaving chooses what
     // is under visual focus (above), it opens on the value held, and holding one it says the value
-    // alone — and its list opens where its caller says, at the end of a row.
+    // alone — and its list opens on whichever side of its chip it fits (0a.33, #696, below).
     check(
         "  and one taking one value checks it, chooses and closes, and says the value alone (#520)",
         [
@@ -1003,9 +1008,8 @@ export function run({ check, assert, log }) {
             /case "closeSelect":\s*choose\(active\);\s*setOpen\(false\);/.test(chipSource),
             /const opening = \(\) => \(single \? chosen :/.test(chipSource),
             /\{!single && <span className="text-foreground-subtle">\{label\}<\/span>\}/.test(chipSource),
-            /fit=\{fit\}/.test(chipSource),
         ].join(" "),
-        "true true true true true true"
+        "true true true true true"
     );
     const searchSource = sourceOfFunction("SearchField");
     check(
@@ -1251,9 +1255,11 @@ export function run({ check, assert, log }) {
         ].join(" "),
         "true true"
     );
-    // A LIST A CHIP OR A BREADCRUMB LEVEL OPENS IS SIZED THE MENU'S WAY (#519): 140 to 280 by its
-    // longest option, from the control's left — the job's chip at least 160 and as wide as it
-    // since #566, where its list stood against its right end — and 32 rows under both. And the two
+    // A LIST A CHIP OR A BREADCRUMB LEVEL OPENS IS SIZED THE MENU'S WAY (#519): 152 to 280 by its
+    // longest option since the files of 2026-11-30 (#696), 140 until then; a picker holding a value —
+    // the job's chip, the level and the sort — never narrower than itself (Invoices 0a.30), and a
+    // filter chip's whatever the chip (0a.31); from the control's left, the job's chip's since #566,
+    // where its list stood against its right end — and 32 rows under them. And the two
     // looks that open them: the job's chip, 1a's 32 behind a pin, 8 before the pin and 8 on its
     // 12 chevron's side, its words at 13 and 500 (#566, #670), as wide as it holds with no face or
     // border and moved out so the pin stands on the band's edge (0b.16, #690); and the level, the
@@ -1268,17 +1274,48 @@ export function run({ check, assert, log }) {
     const crumbLook = choiceFrames.slice(choiceFrames.indexOf("crumb:"), choiceFrames.indexOf("sort:"));
     const sortLook = choiceFrames.slice(choiceFrames.indexOf("sort:"));
     check(
-        "a list a chip or a level opens is 140 to 280, from the control's start, the job's at least 152 and its chip (Invoices 0a.29, #670), 32 rows under both",
+        "a list a chip, the sort or a level opens is 152 to 280, a picker's never narrower than it, a filter chip's whatever the chip (Invoices 0a.30, 0a.31, #696), 32 rows under them",
         [
             /fit === "field" \? "" : "w-max min-w-menu max-w-menu"/.test(fieldListSource),
-            /if \(fit === "end"\) \{\s*list\.style\.left = "auto";\s*list\.style\.right = `\$\{document\.documentElement\.clientWidth - box\.right\}px`;\s*list\.style\.minWidth = `max\(var\(--min-width-menu\), \$\{box\.width\}px\)`;/.test(fieldListSource),
-            /if \(minWidth\) list\.style\.minWidth = `max\(\$\{minWidth\}, \$\{box\.width\}px\)`;/.test(fieldListSource),
+            /if \(picker\) list\.style\.minWidth = `max\(var\(--min-width-menu\), \$\{box\.width\}px\)`;/.test(fieldListSource),
+            (fieldListSource.match(/minWidth/g) ?? []).length === 1,
             /rows === "sm" \? "h-control" : "h-control-lg"/.test(fieldListSource),
             /fit=\{look === "field" \? "field" : look === "sort" \? "end" : "start"\}/.test(choiceLooks) &&
-                /minWidth=\{look === "chip" \? "var\(--min-width-button-list\)" : undefined\}/.test(choiceLooks) &&
+                /picker=\{look !== "field"\}/.test(choiceLooks) &&
                 /rows=\{look === "field" \? "lg" : "sm"\}/.test(choiceLooks),
+            (() => {
+                const { ast, source } = parseFile(CONTROLS);
+                const chip = functionNamed(ast, "FilterChip");
+                return Boolean(chip) && /<Menu\b/.test(source.slice(chip.start, chip.end)) && !/picker/.test(source.slice(chip.start, chip.end));
+            })(),
         ].join(" "),
-        "true true true true true"
+        "true true true true true true"
+    );
+    // A FILTER CHIP'S LIST OPENS FROM THE CHIP'S LEFT EDGE, OR FROM ITS RIGHT END WHERE THAT WOULD
+    // CARRY IT PAST THE DIALOG OR THE SCREEN HOLDING IT (Invoices 0a.32, 0a.33, #696): judged from
+    // the list's own width once it shows, never a side fixed per chip — 1b's two were set against
+    // their right ends until then.
+    const sideOf = (menuFn, chipFn) =>
+        [
+            /if \(!list\.matches\(":popover-open"\)\) list\.showPopover\(\);\s*place\(\);/.test(menuFn),
+            /const edge = field\.closest\("dialog"\)\?\.getBoundingClientRect\(\)\.right \?\? page;\s*const fromEnd = fit === "end" \|\| \(fit === "chip" && box\.left \+ list\.offsetWidth > edge\);\s*if \(fromEnd\) \{\s*list\.style\.left = "auto";\s*list\.style\.right = `\$\{page - box\.right\}px`;\s*\} else \{\s*list\.style\.right = "auto";\s*list\.style\.left = `\$\{box\.left\}px`;\s*if \(fit === "field"\) list\.style\.width = `\$\{box\.width\}px`;\s*\}\s*list\.toggleAttribute\("data-from-end", fromEnd\);/.test(
+                menuFn
+            ),
+            /fit="chip"/.test(chipFn) && !/\bfit\b(?!="chip")/.test(chipFn.replace(/fit="chip"/g, "")),
+        ].join(" ");
+    const filterChipFn = (() => {
+        const { ast, source } = parseFile(CONTROLS);
+        const chip = functionNamed(ast, "FilterChip");
+        return chip ? source.slice(chip.start, chip.end) : "";
+    })();
+    check("a filter chip's list stands on its left edge, or on its right end where that would pass the dialog or the screen, judged as it shows (0a.33, #696)", sideOf(fieldListSource, filterChipFn), "true true true");
+    check(
+        "  and a list placed before it shows, a side fixed for every list, and a chip handed a side are seen",
+        sideOf(
+            'place();\nif (!list.matches(":popover-open")) list.showPopover();\nconst fromEnd = fit === "end";',
+            'export function FilterChip({ fit = "start" }) { return <Menu fit={fit} />; }'
+        ),
+        "false false false"
     );
     check(
         "  the chip: 32 and as wide as it holds, a chip's 10 less the trim before its pin and 8 on its chevron's side, 6 apart, at 13 and 500 with no face or border, Field under the pointer and held while open, moved out by its inset and its border's 1 (#566, #670, Invoices 0b.16, #690)",
@@ -1373,8 +1410,8 @@ export function run({ check, assert, log }) {
     const entrance = (source, others) =>
         [
             /const MENU_ENTRANCE = "motion-safe:open:animate-menu";/.test(source),
-            /const MENU_FROM = \{\s*"below start": "origin-top-left",\s*"below end": "origin-top-right",\s*"above start": "origin-bottom-left",\s*"above end": "origin-bottom-right",\s*\};/.test(source),
-            /role="listbox"[\s\S]*?\$\{MENU_ENTRANCE\} \$\{menuFrom\(false, fit === "end"\)\}/.test(source),
+            /const MENU_FROM = \{\s*"below start": "origin-top-left",\s*"below end": "origin-top-right",\s*"below either": "origin-top-left data-from-end:origin-top-right",\s*"above start": "origin-bottom-left",\s*"above end": "origin-bottom-right",\s*\};/.test(source),
+            /role="listbox"[\s\S]*?\$\{MENU_ENTRANCE\} \$\{menuFrom\(false, fit === "chip" \? "either" : fit === "end"\)\}/.test(source),
             /role="menu"[\s\S]*?\$\{MENU_ENTRANCE\} \$\{menuFrom\(placement !== "below", look === "record" \|\| look === "end"\)\}/.test(source),
             (source.match(/\$\{MENU_ENTRANCE\}/g) ?? []).length === 2 &&
                 !/animate-menu|origin-/.test(
@@ -1391,7 +1428,7 @@ export function run({ check, assert, log }) {
         .map((abs) => ({ path: toPosix(abs).slice(toPosix(REPO_ROOT).length + 1), source: readFileSync(abs, "utf8") }))
         .filter(({ path }) => path !== MENU);
     check(
-        "every menu and list grows in from 0.98 at the corner by its opener in one class, at once with reduced motion, and no other file draws one (#659)",
+        "every menu and list grows in from 0.98 at the corner by its opener in one class — a chip's from whichever end it opened on (#696) — at once with reduced motion, and no other file draws one (#659)",
         entrance(menuSource, elsewhere),
         "true ; true ; true ; true ; true ;  ; "
     );
