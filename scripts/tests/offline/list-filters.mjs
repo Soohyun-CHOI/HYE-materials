@@ -116,6 +116,9 @@ const SETTLED = {
         ["vendor", CONTROL.picker],
         ["mine", CONTROL.toggle],
         ["over", CONTROL.toggle],
+        // #277 — an item recorded with no order: an empty `PO Item` on the delivery's own
+        // item rows, so a state the rule makes a filter, as `over` is.
+        ["noorder", CONTROL.toggle],
     ],
     "/invoices": [
         ["q", CONTROL.search],

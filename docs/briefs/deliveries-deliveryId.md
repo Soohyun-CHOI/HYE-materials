@@ -63,16 +63,16 @@ charging it and the deliveries filling it.
 One row per material and order: a stored row is one allocated slice, so an
 delivery that filled an order and then exceeded it is two slices, and this table
 folds them back into one row because what is real there is the split rather than
-two deliveries. **An order cell with nothing behind it read `not against any
-order` until #278** and is empty now: allocation attaches every row it writes
-(#165, measured at 0 unattached rows), so the only way to reach that cell is to
-empty the link in Airtable, and the one person who can do that is the one person
-who would have read the words.
+two deliveries. **An order cell with nothing behind it reads `No order` (#277)**, the
+design's word for an item recorded with no order. It read `not against any order`
+until #278, which emptied it while the only way to reach it was a link emptied in
+Airtable; #277 made the state the app's own, and a hand-emptied link reads the same.
 
 **evidence — the allocation caveat under the table.** That the app allocated the
 rows oldest order first, skipping ones already fully delivered, and that the
 item, quantity, vendor and order cannot be edited. Always present, because it
-describes how every row above it came to be.
+describes how every row above it came to be — but its first sentence is left out of
+a delivery recorded wholly with no order (#277), which the app allocated nothing of.
 
 **action.** An `Edit` link beside the heading, and a link back to the list.
 
@@ -99,6 +99,39 @@ order is a problem too. The purchase order detail prints this same mark, in this
 same color, on its own folded row; the red `(over)` on that screen is a different
 scope and says *the ordered item is over*, counting every delivery. The
 distinction is by scope, not by screen.
+
+**When an item was recorded with no order (#277):** an amber block per item, under
+the headline block and any over-delivery banner, saying the design's 2b sentence in
+the past tense — `Recorded without an order. The {qty} {unit} went into stock at
+{address}` — naming the item once the delivery holds more than one, as the banners
+above do. **The design says `are in stock`, and the app does not**: an issue or a send
+from the address afterwards would make the present false, while what the delivery did
+stays true (`design-copy-findings.md`). To the office the sentence goes on `; link it
+to the order it belongs to`, and under it stands `Link to an order`; a reader who may
+not link reads the fact alone, since naming an act a reader cannot take is worse than
+silence (#206). Where no order on the job, from any vendor, holds the item yet, the
+office reads `No order on {job} has {item}.` in place of the control.
+
+**`Link to an order` opens the design's dialog (2b) on the frame every dialog the
+design draws opens in:** the delivery, the item and its quantity under the title; a
+choice headed `Orders on {job} that have {item}`, offering every order on the job from
+this delivery's vendor holding the material, oldest first, each with what is
+undelivered on it, its vendor and where it ships; `Cancel` and `Link order`. An order
+delivered in full is offered with `0 … undelivered`, as the entry form keeps such an
+item listed. **Linking is the delivery's own allocation narrowed to that order**:
+what fits fills what is undelivered, and what does not is an over-delivered row on the
+same order, so the screen draws it as any over-delivery — the tag, the banner, the
+`(N over)` mark and the overage block. The item's material and the delivery's address
+do not change, so the stock does not move. The page then reads five operations more for
+an Admin on a delivery holding such an item — the job's orders — and nothing more for
+anyone else (`docs/notes/deliveries-and-invoices.md` has every figure).
+
+**What the dialog says of a refusal**, above its actions: `Pick the order this delivery
+belongs to.` under the choice when none is picked, and `Something went wrong linking
+this delivery. Please try again.` A page drawn before the item was linked, or before
+its order left the choice, refreshes as it refuses (#378) — and since the redrawn page
+holds no item to link, the dialog closes with it, so what the reader then sees is the
+item on its order and the `Activity` line saying who linked it.
 
 **When an over-delivery can have a request raised for it:** a
 bordered block per case, directly under the banner that reported the excess,
@@ -129,10 +162,10 @@ more than one invoice`, `more is invoiced than was delivered` and four more are
 all *answers*, and a missing button is not. So the block is present in both
 states and only the control is conditional.
 
-**The one exception is silent, and it is deliberate (#278).** A row whose order
-link was emptied in Airtable cannot be corrected and gets no sentence: the block
-is absent and so is the button. Every other refusal has a reader who did not
-cause it; this one does not.
+**The one exception is silent, and it is deliberate (#278).** A row naming no order
+gets no overage block: there is no order for a request to correct. Since #277 that row
+is the app's own — an item recorded with no order — and the block above it says so and
+offers the office its link; a link emptied by hand in Airtable reads the same.
 
 **When more than one invoice could have supplied the quotation:** one further
 sentence saying which was quoted and what it was chosen over. **The `!` marker
@@ -147,12 +180,13 @@ sentence. The copy arrives in parts so the link can be rendered, and the same
 sentence flattened is what the server returns as a refusal — so the two cannot
 diverge.
 
-**When the delivery's address has been corrected:** `Activity`, under the
-`Recorded against` table, newest first — one line per correction naming the
-address it moved from and the one it moved to, then who made it and when, in the
-reader's own zone (`DELIVERY_ACTIVITY_COPY`). Absent on a delivery never
-corrected: its recording is the `Recorded by` line above, and a heading over
-nothing would say that twice. **A correction is not a movement of material**, and
+**When the delivery's address has been corrected, or an item linked to an order:**
+`Activity`, under the `Recorded against` table, newest first — one line per correction
+naming the address it moved from and the one it moved to, and since #277 one per link,
+`Linked to {PO} · {item}` (the design's verb; the stored event keeps #680's `Order
+attached`), then who made it and when, in the reader's own zone
+(`DELIVERY_ACTIVITY_COPY`). Absent on a delivery with neither: its recording is the
+`Recorded by` line above, and a heading over nothing would say that twice. **A correction is not a movement of material**, and
 a design should not draw it as one — material that really moved between a job's
 addresses is #677's sending and receiving.
 
@@ -162,10 +196,11 @@ addresses is #677's sending and receiving.
 saying to reload in a moment if it was just uploaded. This is the one place the
 app admits an upload is still in flight.
 
-**Four actions land here and none of them says so.** Recording the delivery,
-editing it, replacing the packing list photo and correcting its address all finish
-on this screen, and each one is visible on it: the record, the edited facts, the
-new photo, the new address with its line under `Activity`. Attaching and
+**Five actions land here and none of them says so.** Recording the delivery,
+editing it, replacing the packing list photo, correcting its address and linking an
+item to an order (#277) all finish on this screen, and each one is visible on it: the
+record, the edited facts, the new photo, the new address and the item's order, each of
+the last two with its line under `Activity`. Attaching and
 detaching an invoice were two more until #640. This carried a green line for each until #321 — see `_shared.md`, "The
 arrival is the confirmation".
 

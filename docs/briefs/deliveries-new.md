@@ -11,6 +11,12 @@ make a **judgment while the reader watches**: the app decides which order each i
 belongs to, and shows that decision before it is saved. Half the screen is that
 preview.
 
+**An item no order has is recorded with no order (#277)** — nothing in the app ordered
+it, or nothing on the job from the vendor that delivered it. It still counts as stock
+at the address it was delivered to, and it waits on the deliveries list as
+`No order, office to check` until the office links it to an order. The words for it
+are the design's (Materials 2a).
+
 Two facts shape everything about it. The reader is transcribing a **paper packing
 list at the point the material is delivered**, which is site work and not desk work —
 though which devices that means in practice is not something this repository
@@ -39,12 +45,24 @@ year every other document writes.
 
 **action — the vendor,** a dropdown **only when no order number was given**. An
 order fixes its vendor, so the field disappears rather than being pre-filled and
-locked.
+locked. **It offers every vendor (#277)**, where it offered the vendors of the job's
+orders: material can come from a vendor no order on the job names, and is recorded
+with no order. Choosing one costs nothing, since the page already read every vendor's
+name with the orders.
 
 **action — `Items on the packing list`,** a repeating row: the material chosen from
 a dropdown, and a quantity. An add-row control sits beside the heading and is
-disabled when there is no vendor, no candidate material, or every candidate has
-already been claimed by a row.
+disabled until a vendor is chosen; once every material the vendor's orders list is
+on a row, a new row is one recorded with no order.
+
+**action — `Record without an order` (#277),** under each row that picks from the
+vendor's orders, turning that row into one that names its material through the
+catalog: the request form's four category levels, then `Size`, `Maker`, `Unit` and
+`Qty`. Where the vendor's orders on the job list nothing, every row is that kind from
+the start. The catalog and every material's identity are read when the first such row
+appears, never as the page loads — 10 operations, the catalog's 777 rows being 8 — so
+a delivery recorded against its orders costs what it did. An item recorded with no
+order needs a unit, since an ordered item with none has no material to link to.
 
 **An option names the material** by its item name and size, the maker after a
 comma where its order named one, and the unit in parentheses — two makers' versions
@@ -58,9 +76,10 @@ made with the order's state visible rather than after it.
 because both describe how the list itself was built:
 
 - that the list holds only materials from purchase orders on this job for this
-  vendor; that something ordered from a different vendor is its own delivery; and
-  that an order placed before the app recorded deliveries will not appear at all —
-  keep the packing list and tell the office.
+  vendor, and that something ordered from a different vendor is its own delivery.
+  It also said an order placed before the app recorded deliveries would not appear,
+  and to keep the packing list and tell the office; #277 records such an item with
+  no order, so that clause went.
 - that the app decides which order each item belongs to, and that correcting an
   item or a quantity later means deleting the delivery and entering it again.
 
@@ -103,7 +122,8 @@ weight, and the placeholder `Damage, a partial pallet, who signed for it…` —
 examples that tell the reader what the field is for better than a label could.
 
 **action — the submit button,** whose label is `Record delivery`, or `Recording…`
-while saving.
+while saving — and `Record without an order`, the design's, when every item is one
+recorded with no order (#277).
 
 ## What it carries only sometimes
 
@@ -115,9 +135,19 @@ packing list is the fact and the app records it.
 
 **When the app can plan the allocation:** a preview under the first row for each
 material, separated by a rule, listing one line per order the quantity will be
-split across — the order's ID, or `Not against any order` — with an amber
-`over-delivered` beside any row that exceeds. This is the app showing its work
-before the reader commits.
+split across — the order's ID — with an amber `over-delivered` beside any row that
+exceeds. This is the app showing its work before the reader commits.
+
+**When a row recorded with no order names its item (#277):** the design's sentence
+under it in amber, `No order on {job} has {item}. It goes into stock and shows in
+Deliveries for the office to check`. **Its first sentence is said only where it is
+true**: where an order on the job, from any vendor, holds the same material, the row
+says the second sentence alone. Whether one does is judged on the material's identity
+— category, size, maker and unit — which the catalog read hands the form for every
+material, so the form and the material the save finds or makes cannot disagree.
+
+**When the catalog cannot be read:** `The catalog could not be read. Reload the page
+to try again.` in red under the row's category.
 
 **When nothing on the job orders that item from that vendor:** the refusal
 `Nothing on this job orders this item from this vendor, so there is no order to
@@ -177,8 +207,14 @@ recognize the second from the first.
 **The photo requirement matches the quotation on the request form and the file on
 the invoice form.** In all three the document is what makes the record a record.
 
-**`Not against any order` is the same phrase** the delivery detail's table uses for
-the same state.
+**`No order` is the delivery detail's word for an item recorded with no order
+(#277).** The preview said `Not against any order` for a planned row naming no order,
+which allocation has not produced since #165, and the detail's table had stopped
+saying it in #278; the phrase went from the preview with #277.
+
+**What the form's sentence says will happen is what the list then shows:** the item
+shows in Deliveries for the office to check, and the deliveries list marks it, and
+filters by it, as `No order, office to check`.
 
 **`Delivery address` is the request form's own word**, and so is the placeholder —
 one question about one table, asked on two forms. The two refusals are shared too,

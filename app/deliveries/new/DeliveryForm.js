@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { startTransition, useActionState, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { upload } from "@vercel/blob/client";
+import CategoryPicker from "@/app/components/CategoryPicker";
 import { refuseOversizeUpload } from "@/lib/uploadLimit";
 import { createDeliveryAction } from "./actions";
 import {
@@ -14,7 +15,9 @@ import {
 } from "@/lib/deliveryAllocation";
 import { ADDRESS_CHOICE_COPY } from "@/lib/addressChoice";
 import { DELIVERY_ADDRESS_COPY, addAddressPath, deliveryAddressDefault } from "@/lib/deliveryAddress";
+import { NO_ORDER_COPY, noOrderItemNaming, orderedMaterialKeys } from "@/lib/deliveryLink";
 import { addressesOnJob } from "@/lib/jobAddresses";
+import { CANONICAL_UNITS } from "@/lib/units";
 
 // EVERY IMPORT HERE MUST BE CLIENT-SAFE. lib/deliveryAllocation.js imports only
 // lib/poItemQty.js, which imports nothing, so neither reaches lib/airtable/. That
@@ -26,7 +29,11 @@ import { addressesOnJob } from "@/lib/jobAddresses";
 // this side" was not a defense.
 // scripts/tests/offline/client-import-safety.mjs now fails on any such import.
 
-const EMPTY_ROW = { materialRecordId: "", qty: "" };
+// #277 — A ROW IS ONE OF TWO KINDS. `order` picks a material from the vendor's orders on the job,
+// as every row did; `noOrder` names one through the catalog, as `/prs/new` names an item, and is
+// recorded with no order for the office to link (`lib/deliveryLink.js`).
+const EMPTY_ROW = { mode: "order", materialRecordId: "", qty: "", codes: ["", "", "", ""], size: "", maker: "", unit: "" };
+const NO_ORDER_ROW = { ...EMPTY_ROW, mode: "noOrder" };
 
 /**
  * One page: a header that narrows, then a repeating list of items (#162).
@@ -54,6 +61,17 @@ const EMPTY_ROW = { materialRecordId: "", qty: "" };
  * and #231 replaced it with a computed pairing it previewed; invoices and deliveries
  * meet only through the ordered items both name now, so recording a delivery says
  * nothing about any invoice and the three-way match reads the two on their own.
+ *
+ * AN ITEM NO ORDER HAS IS RECORDED WITH NO ORDER (#277). The vendor is any vendor, since
+ * material can come from one no order on the job names, and a row the vendor's orders do
+ * not list is named through the catalog after `Record without an order` — or from the start
+ * where the vendor has no order on the job. The catalog and every material's key are read
+ * when the first such row appears (`GET /api/deliveries/catalog`), so a delivery recorded
+ * against its orders costs what it did.
+ *
+ * SENT FROM `onSubmit` IN A TRANSITION SINCE #277, not as the form's `action`: React 19's form
+ * action resets controlled choices when it returns (#675), and a refusal would have emptied
+ * every row's category and unit.
  */
 export default function DeliveryForm({
     jobs,
@@ -92,12 +110,16 @@ export default function DeliveryForm({
         [orderedItems, jobRecordId]
     );
 
-    const vendors = useMemo(() => {
-        const ids = new Set(jobOrderedItems.map((item) => item.vendorRecordId).filter(Boolean));
-        return [...ids]
-            .map((id) => ({ id, vendorName: vendorNames[id] ?? "Unknown vendor" }))
-            .sort((a, b) => a.vendorName.localeCompare(b.vendorName));
-    }, [jobOrderedItems, vendorNames]);
+    // #277 — EVERY VENDOR, where this offered the vendors of the job's orders: material from a
+    // vendor no order on the job names is recorded with no order now. The names were already
+    // all here, read with the ordered items (`getDeliveryCandidates`), so this costs nothing.
+    const vendors = useMemo(
+        () =>
+            Object.entries(vendorNames)
+                .map(([id, vendorName]) => ({ id, vendorName: vendorName ?? "Unknown vendor" }))
+                .sort((a, b) => a.vendorName.localeCompare(b.vendorName)),
+        [vendorNames]
+    );
 
     // A typed PO number fixes the vendor, resolved from the ordered items the page
     // already sent — no round trip. An unrecognized number leaves the vendor
@@ -134,12 +156,17 @@ export default function DeliveryForm({
      * grouping stays, mirroring the action, which sums duplicates because a Server
      * Action is callable regardless of what this form rendered.
      */
+    // #277 — a vendor whose orders on the job list nothing records every item with no order,
+    // so a row there is that kind whatever it was made as. Before a vendor is picked a row is
+    // the list's, which says to pick one.
+    const modeOf = (row) => (effectiveVendorId && itemOptions.length === 0 ? "noOrder" : row.mode);
+
     const plansByMaterial = useMemo(() => {
         if (!effectiveVendorId) return new Map();
         const wanted = new Map();
         for (const row of rows) {
             const q = Number(row.qty);
-            if (!row.materialRecordId || !Number.isFinite(q) || q <= 0) continue;
+            if (row.mode !== "order" || !row.materialRecordId || !Number.isFinite(q) || q <= 0) continue;
             wanted.set(row.materialRecordId, (wanted.get(row.materialRecordId) || 0) + q);
         }
         const out = new Map();
@@ -162,9 +189,42 @@ export default function DeliveryForm({
     // add an unfillable row is disabled rather than left to produce one.
     const allItemsClaimed =
         itemOptions.length > 0 &&
-        new Set(rows.map((r) => r.materialRecordId).filter(Boolean)).size >= itemOptions.length;
+        new Set(rows.filter((r) => r.mode === "order").map((r) => r.materialRecordId).filter(Boolean)).size >=
+            itemOptions.length;
 
-    const vendorHasNoItems = Boolean(effectiveVendorId) && itemOptions.length === 0;
+    // #277 — THE CATALOG, READ ONCE THE FIRST ROW IS RECORDED WITH NO ORDER. Every material's key
+    // comes with it, so the row can say the design's first sentence only where no order on the
+    // job, from any vendor, holds the item.
+    const needsCatalog = Boolean(effectiveVendorId) && rows.some((row) => modeOf(row) === "noOrder");
+    const [catalog, setCatalog] = useState({ status: "idle", categories: [], keyById: new Map() });
+    useEffect(() => {
+        if (!needsCatalog || catalog.status !== "idle") return;
+        setCatalog((prev) => ({ ...prev, status: "loading" }));
+        fetch("/api/deliveries/catalog")
+            .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+            .then(({ categories, materials }) =>
+                setCatalog({ status: "ready", categories, keyById: new Map(materials.map((m) => [m.id, m.key])) })
+            )
+            .catch(() => setCatalog({ status: "error", categories: [], keyById: new Map() }));
+    }, [needsCatalog, catalog.status]);
+    const orderedKeys = useMemo(
+        () => orderedMaterialKeys(jobOrderedItems, catalog.keyById),
+        [jobOrderedItems, catalog.keyById]
+    );
+
+    /** What a row recorded with no order holds: its leaf code, its sentence and what it lacks. */
+    function noOrderNaming(row) {
+        return noOrderItemNaming({
+            categories: catalog.categories,
+            codes: row.codes,
+            size: row.size,
+            maker: row.maker,
+            unit: row.unit,
+            qty: row.qty,
+            jobCode: selectedJob?.jobCode ?? "",
+            orderedKeys,
+        });
+    }
 
     function pickJob(id) {
         setJobRecordId(id);
@@ -193,7 +253,12 @@ export default function DeliveryForm({
         setRows((prev) => prev.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
     }
     function addRow() {
-        setRows((prev) => [...prev, { ...EMPTY_ROW }]);
+        // #277 — once every item the vendor's orders list is on a row, the next one is recorded
+        // with no order.
+        setRows((prev) => [...prev, { ...(allItemsClaimed ? NO_ORDER_ROW : EMPTY_ROW) }]);
+    }
+    function recordWithoutOrder(index) {
+        setRows((prev) => prev.map((r, i) => (i === index ? { ...NO_ORDER_ROW, qty: r.qty } : r)));
     }
     function removeRow(index) {
         setRows((prev) => (prev.length === 1 ? prev : prev.filter((_, i) => i !== index)));
@@ -239,7 +304,26 @@ export default function DeliveryForm({
     const chosenAddressId = pickedAddressId || addressDefault.addressId || "";
     const jobHasNoAddress = Boolean(selectedJob) && jobAddresses.length === 0;
 
-    const filledRows = rows.filter((r) => r.materialRecordId && Number(r.qty) > 0);
+    // #277 — what each row sends: a material and a quantity for a row on the vendor's orders, the
+    // leaf code, size, maker, unit and quantity for one recorded with no order, which the action
+    // resolves to a material. A row is filled when it lacks nothing; one begun and not finished
+    // holds the button, as it did.
+    const sentRows = rows.map((row) => {
+        if (modeOf(row) === "order") {
+            const filled = Boolean(row.materialRecordId) && Number(row.qty) > 0;
+            return { row, filled, begun: Boolean(row.materialRecordId) || row.qty !== "", sent: { materialRecordId: row.materialRecordId, qty: row.qty } };
+        }
+        const naming = noOrderNaming(row);
+        return {
+            row,
+            naming,
+            filled: naming.lack === null,
+            begun: row.codes.some(Boolean) || row.qty !== "" || Boolean(row.size || row.maker || row.unit),
+            sent: { noOrder: true, categoryCode: naming.categoryCode, size: row.size, maker: row.maker, unit: row.unit, qty: row.qty },
+        };
+    });
+    const filledRows = sentRows.filter((r) => r.filled).map((r) => r.sent);
+    const everyRowWithoutOrder = filledRows.length > 0 && filledRows.every((r) => r.noOrder);
     // NO BLOCKED-PLAN BRANCH HERE, and that is measured rather than assumed (#165).
     // This form cannot produce one: with a PO in use the item options are built
     // from that PO's OWN ordered items (see itemOptions above), and both the
@@ -255,7 +339,7 @@ export default function DeliveryForm({
         Boolean(jobRecordId) &&
         Boolean(effectiveVendorId) &&
         filledRows.length > 0 &&
-        filledRows.length === rows.filter((r) => r.materialRecordId || r.qty !== "").length &&
+        filledRows.length === sentRows.filter((r) => r.begun).length &&
         Boolean(receivedDate) &&
         // #387 — required, like the date and the photo beside it. The action refuses
         // a missing one regardless, because a Server Action is callable whatever
@@ -266,8 +350,15 @@ export default function DeliveryForm({
     const inputClass =
         "mt-1 w-full rounded border border-zinc-300 px-3 py-2 text-sm";
 
+    function submit(event) {
+        event.preventDefault();
+        if (!canSubmit) return;
+        const formData = new FormData(event.currentTarget);
+        startTransition(() => formAction(formData));
+    }
+
     return (
-        <form action={formAction} className="mt-6 space-y-6">
+        <form onSubmit={submit} className="mt-6 space-y-6">
             <input type="hidden" name="jobRecordId" value={jobRecordId} />
             <input type="hidden" name="vendorRecordId" value={effectiveVendorId} />
             <input type="hidden" name="poId" value={usingPo ? poId.trim() : ""} />
@@ -385,15 +476,10 @@ export default function DeliveryForm({
                             </option>
                         ))}
                     </select>
-                    {jobRecordId && vendors.length === 0 && (
-                        <p className="mt-2 text-sm text-amber-700">
-                            No purchase order on {selectedJob?.jobCode} has reached this app yet, so
-                            there is nothing to record a delivery against. If site placed the order
-                            directly, the purchase request and PO have to exist here first — raise the
-                            PR now and record the delivery once its PO is generated. Keep the packing
-                            list until then.
-                        </p>
-                    )}
+                    {/* `No purchase order on {job} has reached this app yet…` stood here, with
+                        the instruction to raise the request and record the delivery once its PO
+                        was generated. #277 made both false: every vendor is offered, and an item no
+                        order has is recorded with no order for the office to link. */}
                 </div>
             )}
 
@@ -401,32 +487,98 @@ export default function DeliveryForm({
             <div>
                 <div className="flex items-baseline justify-between">
                     <h2 className="text-sm font-medium">Items on the packing list</h2>
+                    {/* #277 — open whenever a vendor is picked: once the vendor's orders are all
+                        on rows, the next item is recorded with no order. */}
                     <button
                         type="button"
                         onClick={addRow}
-                        disabled={!effectiveVendorId || itemOptions.length === 0 || allItemsClaimed}
-                        title={
-                            allItemsClaimed
-                                ? "Every item this vendor supplied to this job is already on the delivery"
-                                : undefined
-                        }
+                        disabled={!effectiveVendorId}
                         className="text-sm underline disabled:opacity-50"
                     >
                         + Add item
                     </button>
                 </div>
 
-                {vendorHasNoItems && (
-                    <p className="mt-2 text-sm text-amber-700">
-                        No purchase order on {selectedJob?.jobCode} names this vendor. If site placed
-                        this order directly, the purchase request and PO have to exist here before the
-                        delivery can be recorded against them — raise the PR now, and record the
-                        delivery once its PO is generated. Keep the packing list until then.
-                    </p>
-                )}
+                {/* `No purchase order on {job} names this vendor…` stood here and told the
+                    recorder to come back once an order existed. #277 records such an item with no
+                    order, so every row of this vendor is named through the catalog below. */}
 
                 <div className="mt-2 space-y-3">
                     {rows.map((row, i) => {
+                        // #277 — AN ITEM RECORDED WITH NO ORDER, named as `/prs/new` names one:
+                        // the catalog's four levels, then the size, maker and unit the packing
+                        // list gives, then how much. Its sentence is the design's 2a, said once
+                        // the item is named, and its first half only where no order on the job
+                        // holds the item (`noOrderSentence`).
+                        if (modeOf(row) === "noOrder") {
+                            const naming = sentRows[i].naming;
+                            return (
+                                <div key={i} className="rounded border border-zinc-200 p-3">
+                                    <CategoryPicker
+                                        categories={catalog.categories}
+                                        codes={row.codes}
+                                        onChange={(codes) => updateRow(i, "codes", codes)}
+                                    />
+                                    {catalog.status === "error" && (
+                                        <p className="mt-1 text-xs text-red-700">{NO_ORDER_COPY.catalogFailed}</p>
+                                    )}
+                                    <div className="mt-2 flex gap-3">
+                                        <input
+                                            aria-label={`Size, item ${i + 1}`}
+                                            placeholder="Size"
+                                            value={row.size}
+                                            onChange={(e) => updateRow(i, "size", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        <input
+                                            aria-label={`Maker, item ${i + 1}`}
+                                            placeholder="Maker"
+                                            value={row.maker}
+                                            onChange={(e) => updateRow(i, "maker", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        <select
+                                            aria-label={`Unit, item ${i + 1}`}
+                                            value={row.unit}
+                                            onChange={(e) => updateRow(i, "unit", e.target.value)}
+                                            className={inputClass}
+                                        >
+                                            <option value="">Unit</option>
+                                            {CANONICAL_UNITS.map((u) => (
+                                                <option key={u} value={u}>
+                                                    {u}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <input
+                                            aria-label={`Qty, item ${i + 1}`}
+                                            placeholder="Qty"
+                                            type="number"
+                                            min="1"
+                                            step="1"
+                                            value={row.qty}
+                                            onChange={(e) => updateRow(i, "qty", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        <div className="flex items-end">
+                                            <button
+                                                type="button"
+                                                onClick={() => removeRow(i)}
+                                                disabled={rows.length === 1}
+                                                aria-label={`Remove item ${i + 1}`}
+                                                className="px-2 py-2 text-sm text-zinc-500 disabled:opacity-30"
+                                            >
+                                                ×
+                                            </button>
+                                        </div>
+                                    </div>
+                                    {naming.sentence && (
+                                        <p className="mt-2 text-xs text-amber-700">{naming.sentence}</p>
+                                    )}
+                                </div>
+                            );
+                        }
+
                         const option = optionByMaterial.get(row.materialRecordId) || null;
                         const plan = plansByMaterial.get(row.materialRecordId) || null;
                         // An item another row already claimed is not offered here —
@@ -519,6 +671,17 @@ export default function DeliveryForm({
                                     </div>
                                 </div>
 
+                                {/* #277 — the way to an item the vendor's orders do not list. */}
+                                {effectiveVendorId && (
+                                    <button
+                                        type="button"
+                                        onClick={() => recordWithoutOrder(i)}
+                                        className="mt-2 text-xs underline"
+                                    >
+                                        {NO_ORDER_COPY.choice}
+                                    </button>
+                                )}
+
                                 {/* The fourth state: ordered, but already fully delivered. */}
                                 {option && option.undelivered === 0 && (
                                     <p className="mt-2 text-xs text-amber-700">
@@ -534,9 +697,11 @@ export default function DeliveryForm({
                                             {plan.rows.map((r, k) => (
                                                 <li key={k} className="flex justify-between gap-4">
                                                     <span>
-                                                        {r.orderedItem
-                                                            ? r.orderedItem.poId
-                                                            : "Not against any order"}
+                                                        {/* Every planned row names an ordered item
+                                                            (#165), so `Not against any order` went
+                                                            from this line with #277, whose item with
+                                                            no order is never planned. */}
+                                                        {r.orderedItem?.poId}
                                                         {r.over && (
                                                             <span className="ml-2 text-amber-700">
                                                                 over-delivered
@@ -569,10 +734,12 @@ export default function DeliveryForm({
                     <p className="mt-2 text-xs text-zinc-500">
                         This list holds only materials from purchase orders on this job for this
                         vendor. If something was ordered from a different vendor, record it as its own
-                        delivery. An order placed before this app recorded deliveries will not appear
-                        here — keep the packing list and tell the office.
+                        delivery.
                     </p>
                 )}
+                {/* #277 — `An order placed before this app recorded deliveries will not appear
+                    here — keep the packing list and tell the office.` ended the line above. Such
+                    an item is recorded with no order now, and the office links it. */}
                 <p className="mt-1 text-xs text-zinc-500">
                     The app decides which order each item belongs to. Correcting an item or a quantity
                     later means deleting this delivery and entering it again.
@@ -724,7 +891,7 @@ export default function DeliveryForm({
                 disabled={!canSubmit}
                 className="rounded bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
             >
-                {pending ? "Recording…" : "Record delivery"}
+                {pending ? "Recording…" : everyRowWithoutOrder ? NO_ORDER_COPY.choice : "Record delivery"}
             </button>
         </form>
     );

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { after } from "next/server";
-import { requireUser } from "@/lib/authz";
+import { requireUser, withAdminAction } from "@/lib/authz";
 import { TABLES } from "@/lib/airtable/client";
 import {
     getDeliveryById,
@@ -20,12 +20,15 @@ import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { correctionRefusalText } from "@/lib/deliveryAddress";
 import { correctDeliveryAddress } from "@/lib/deliveryAddress.server";
 import { deleteDeliveryAsUser } from "@/lib/deliveryDelete";
+import { LINK_COPY, linkRefusalText } from "@/lib/deliveryLink";
+import { linkDeliveryItemToOrder } from "@/lib/deliveryLink.server";
 import { withOpsLabel } from "@/lib/airtableOps";
 
-// Every export below gates on requireUser() and then compares per record, so none
-// of lib/authz.js's role wrappers fits — the axis is Job membership or authorship,
+// Every export below but one gates on requireUser() and then compares per record, so
+// none of lib/authz.js's role wrappers fits — the axis is Job membership or authorship,
 // not a role. Same shape as withdrawPOAction (#138); each is listed as a requireUser
-// exemption with that reason in scripts/tests/offline/authz-structure.mjs.
+// exemption with that reason in scripts/tests/offline/authz-structure.mjs. The one is
+// #277's link, which is the office's and takes withAdminAction.
 
 /**
  * Resolve a delivery the caller is allowed to touch, or a refusal.
@@ -172,6 +175,46 @@ export async function correctDeliveryAddressAction(prevState, formData) {
             return { error: correctionRefusalText("failed") };
         }
         if (result.reason === "moved") refresh();
+        if (result.error) return { error: result.error };
+
+        redirect(`/deliveries/${encodeURIComponent(result.deliveryId)}`);
+    });
+}
+
+/**
+ * Link an item the delivery recorded with no order to an order (#277) — the office's, so the one
+ * export in this file a role wrapper fits: an Admin reaches every job's deliveries, and nothing
+ * else is asked of the reader. Everything else is `lib/deliveryLink.server.js:linkDeliveryItemToOrder`,
+ * this file's arrangement for the address correction: the reads, the refusals, the writes and the
+ * activity row, so a later issue linking a retroactive order (#674) calls the same function.
+ *
+ * A PAGE DRAWN BEFORE THE ITEM WAS LINKED, OR BEFORE ITS ORDER LEFT THE CHOICE, REFRESHES AS IT
+ * REFUSES (#378): the item's `No order` and the dialog's orders are the screen's claims, and a
+ * refusal leaving them standing would contradict itself. A reader who is no longer the office is
+ * shown the page they may see.
+ */
+export const linkDeliveryItemToOrderAction = withAdminAction(() => {
+    refresh();
+    return { error: LINK_COPY.noAccess };
+}, linkDeliveryItemToOrderHandler);
+
+async function linkDeliveryItemToOrderHandler(prevState, formData) {
+    return withOpsLabel("linkDeliveryItemToOrderAction", async () => {
+        const user = await requireUser();
+
+        let result;
+        try {
+            result = await linkDeliveryItemToOrder({
+                deliveryId: String(formData.get("deliveryId") ?? ""),
+                deliveryItemRecordId: String(formData.get("deliveryItemRecordId") ?? ""),
+                poRecordId: String(formData.get("poRecordId") ?? ""),
+                actingUser: user,
+            });
+        } catch (err) {
+            console.error("linkDeliveryItemToOrderAction failed", err);
+            return { error: linkRefusalText("failed") };
+        }
+        if (result.reason === "linked" || result.reason === "not-on-order") refresh();
         if (result.error) return { error: result.error };
 
         redirect(`/deliveries/${encodeURIComponent(result.deliveryId)}`);

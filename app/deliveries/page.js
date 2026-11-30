@@ -6,6 +6,7 @@ import { getDeliveriesByRecordIds } from "@/lib/airtable/deliveries";
 import { getAllVendors } from "@/lib/airtable/vendors";
 import { accessibleJobs as jobsFor } from "@/lib/deliveryAccess";
 import { summarizeDelivery } from "@/lib/deliveryAllocation";
+import { holdsItemWithoutOrder } from "@/lib/deliveryLink";
 import { getDeliveryInvoicing } from "@/lib/deliveryStatus.server";
 import { describeDeliveryColumn } from "@/lib/deliveryStatus";
 import { jobOptionLabel, parseFilters, pickerOptions } from "@/lib/listFilters";
@@ -135,6 +136,10 @@ async function renderDeliveriesListPage({ searchParams }) {
                 // arrangement `/prs` and `/pos` use for their requester.
                 isMine: d.recordedBy?.[0] === user.id,
                 hasOverDelivery: items.some((i) => i.overDelivered),
+                // #277 — an item recorded with no order, waiting for the office to link it. The
+                // `Invoiced` cell draws a dash for a delivery holding no item on an order, since
+                // `getDeliveryInvoicing` judges nothing of what nothing can yet invoice.
+                holdsItemWithoutOrder: holdsItemWithoutOrder(items),
                 invoicingChip: invoicingByDelivery.has(d.id)
                     ? describeDeliveryColumn(invoicingByDelivery.get(d.id))
                     : null,

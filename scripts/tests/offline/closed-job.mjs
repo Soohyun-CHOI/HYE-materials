@@ -102,6 +102,7 @@ const SHOWS = [
     ["app/materials/[jobCode]/page.js", "the job whose inventory it is"],
     ["lib/materialStock.server.js", "the job whose stock an issue and a delivery's delete read again"],
     ["lib/deliveryAddress.server.js", "the delivery's own job, which a correction of its address does not change and refuses closed (#680)"],
+    ["lib/deliveryLink.server.js", "the delivery's own job, whose orders a link may name, closed or open: a link adds no delivery to it (#277)"],
     ["lib/poGeneration.js", "the request's job, for the order's PIC and manager"],
     ["lib/poPdf.js", "the order's job, printed on its document"],
 ];

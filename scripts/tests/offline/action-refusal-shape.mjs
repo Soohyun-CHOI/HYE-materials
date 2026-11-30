@@ -208,6 +208,15 @@ const ACTIONS = {
         binding: "useActionState",
         why: "InTransitForms.js binds it and says its error over the write-off's button or question",
     },
+    // A DELIVERY LINKED TO AN ORDER (#277), the office's act on an item recorded with no order:
+    // `LinkOrderDialog` binds it and says the refusal over the dialog's actions.
+    linkDeliveryItemToOrderAction: {
+        text: "LINK_COPY.noAccess",
+        file: "app/deliveries/[deliveryId]/actions.js",
+        shape: "return",
+        binding: "useActionState",
+        why: "LinkOrderDialog.js binds it and says its error over the dialog's actions",
+    },
 };
 
 /** Bindings that can observe a return. The third, `form-action`, cannot. */

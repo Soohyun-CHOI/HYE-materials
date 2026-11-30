@@ -20,6 +20,14 @@ import { getJobByRecordId } from "@/lib/airtable/jobs";
 import { describePlan, itemOptionLabel, planDelivery } from "@/lib/deliveryAllocation";
 import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { closedJobRefusal } from "@/lib/closedJob";
+import { getCategoriesByLeafCode } from "@/lib/airtable/materialCategories";
+import { upsertMaterial } from "@/lib/airtable/materials";
+import { NO_ORDER_COPY, noOrderItemLack } from "@/lib/deliveryLink";
+import { CATEGORY_PICKER_COPY, categoryItemFields } from "@/lib/materialCategory";
+import { materialIdentityKey, materialIdentityParts } from "@/lib/materialIdentity";
+
+/** What a quantity that is not a positive number is told, for either kind of item. */
+const QTY_MISSING = "Every item needs how much was delivered.";
 
 /**
  * The item's printed name, for a refusal that has to say which item it means.
@@ -34,7 +42,8 @@ function itemLabelFor(orderedItems, materialRecordId) {
 
 /**
  * Record one delivery: a Delivery header plus one Delivery Item per allocated PO
- * ordered item, and one more for any quantity no order could absorb.
+ * ordered item, and one more for any quantity no order could absorb — and since #277
+ * one per material recorded with no order, which names no ordered item at all.
  *
  * THE ALLOCATION IS RE-RUN HERE FROM A FRESH READ. The form draws a preview with
  * the same planDelivery, but a Server Action is directly callable and a PO can be
@@ -61,7 +70,9 @@ export async function createDeliveryAction(prevState, formData) {
         const jobRecordId = formData.get("jobRecordId");
         const vendorRecordId = formData.get("vendorRecordId");
         // One packing list usually lists several items, so the form submits an array
-        // the way the invoice form does — [{ materialRecordId, qty }].
+        // the way the invoice form does — [{ materialRecordId, qty }], and since #277
+        // [{ noOrder: true, categoryCode, size, maker, unit, qty }] for an item recorded
+        // with no order, named through the catalog as `/prs/new` names one.
         const submittedItems = JSON.parse(formData.get("itemsJson") || "[]");
         const receivedDate = formData.get("receivedDate");
         const notes = formData.get("notes") || "";
@@ -90,9 +101,16 @@ export async function createDeliveryAction(prevState, formData) {
         if (submittedItems.length === 0) return { error: "Add at least one item." };
 
         for (const row of submittedItems) {
+            if (row.noOrder) {
+                const lack = noOrderItemLack(row);
+                if (lack === "category") return { error: CATEGORY_PICKER_COPY.incomplete.text };
+                if (lack === "unit") return { error: NO_ORDER_COPY.unitRequired };
+                if (lack === "qty") return { error: QTY_MISSING };
+                continue;
+            }
             if (!row.materialRecordId) return { error: "Every item needs to be picked from the list." };
             const q = Number(row.qty);
-            if (!Number.isFinite(q) || q <= 0) return { error: "Every item needs how much was delivered." };
+            if (!Number.isFinite(q) || q <= 0) return { error: QTY_MISSING };
         }
 
         // TWO ROWS OF ONE MATERIAL ARE SUMMED, not planned twice. Allocation runs
@@ -100,8 +118,26 @@ export async function createDeliveryAction(prevState, formData) {
         // material twice would let both plans claim the same undelivered quantity and
         // double-allocate. Summing first is also what the recorder meant: two pallets
         // of the same item on one packing list is one delivery of their total.
+        //
+        // #277 — TWO ITEMS RECORDED WITH NO ORDER ARE SUMMED ON THEIR IDENTITY, for the
+        // same reason a material is one row, and an item recorded with no order stays
+        // apart from one recorded against an order even where the material is the same:
+        // the recorder chose which each was. `entryOrder` keeps the order the recorder
+        // listed them in across both kinds, so `Delivery Item ID` order is entry order.
         const wantedByMaterial = new Map();
+        const noOrderByKey = new Map();
+        const entryOrder = [];
         for (const row of submittedItems) {
+            if (row.noOrder) {
+                const key = materialIdentityKey(row);
+                if (!noOrderByKey.has(key)) {
+                    noOrderByKey.set(key, { row, qty: 0 });
+                    entryOrder.push({ noOrderKey: key });
+                }
+                noOrderByKey.get(key).qty += Number(row.qty);
+                continue;
+            }
+            if (!wantedByMaterial.has(row.materialRecordId)) entryOrder.push({ materialRecordId: row.materialRecordId });
             const prev = wantedByMaterial.get(row.materialRecordId) || 0;
             wantedByMaterial.set(row.materialRecordId, prev + Number(row.qty));
         }
@@ -150,6 +186,9 @@ export async function createDeliveryAction(prevState, formData) {
         const closed = closedJobRefusal(job);
         if (closed) return { error: closed };
         const candidates = await getDeliveryCandidates([job]);
+        // #277 — the vendor is any vendor now, picked from the whole table rather than from
+        // the job's orders, so it has to name one: the same read hands every vendor's name.
+        if (!candidates.vendorNameById.has(vendorRecordId)) return { error: "Select the vendor who delivered." };
 
         // #387 — the id has to name a row, checked against the same whole-table read
         // the form's picker was built from. #680 — and the row has to be one of the
@@ -169,7 +208,7 @@ export async function createDeliveryAction(prevState, formData) {
         // never compete for the same ordered item, so planning them independently is
         // correct; the same material appearing twice was already summed above, which
         // is what makes that true.
-        const plans = [];
+        const plans = new Map();
         for (const [material, qty] of wantedByMaterial) {
             const plan = planDelivery({
                 orderedItems: candidates.orderedItems,
@@ -200,7 +239,38 @@ export async function createDeliveryAction(prevState, formData) {
                 // header with no delivery items, which nothing downstream expects.
                 return { error: "Nothing to record — check the quantities." };
             }
-            plans.push({ materialRecordId: material, plan });
+            plans.set(material, plan);
+        }
+
+        // #277 — EACH ITEM RECORDED WITH NO ORDER IS RESOLVED TO A MATERIAL BEFORE ANYTHING IS
+        // CREATED: its category off the catalog by leaf code, one query for every code, and the
+        // material found or made by its identity with `upsertMaterial`, which is what a
+        // generated order does with the same item — so a later order for it names the same
+        // material, and the office's link finds it (`lib/deliveryLink.js`). Made before the
+        // delivery, so a refusal here writes no delivery; a material made for a delivery that
+        // then fails stays, as an identity row does (`lib/materialsCache.js`). The frozen
+        // copies are the category's item name and the size, maker and unit as the material
+        // stores them.
+        const noOrderEntries = new Map();
+        if (noOrderByKey.size > 0) {
+            const byCode = await getCategoriesByLeafCode([...noOrderByKey.values()].map(({ row }) => row.categoryCode));
+            for (const [key, { row, qty }] of noOrderByKey) {
+                const category = byCode.get(row.categoryCode);
+                if (!category) return { error: CATEGORY_PICKER_COPY.incomplete.text };
+                const parts = materialIdentityParts(row);
+                // The pair a category writes onto an item, through the one expression
+                // both request screens use (#367): its record id and its item name.
+                const { categoryRecordId, itemName } = categoryItemFields(category);
+                const material = await upsertMaterial({ categoryRecordId, ...parts });
+                noOrderEntries.set(key, {
+                    materialRecordId: material.id,
+                    itemName: itemName ?? "",
+                    size: parts.size,
+                    maker: parts.maker,
+                    unit: parts.unit,
+                    qty,
+                });
+            }
         }
 
         let delivery;
@@ -226,7 +296,23 @@ export async function createDeliveryAction(prevState, formData) {
             // Items in the order they were entered, and each item's slices in
             // allocation order, so `Delivery Item ID` order is the order a reader
             // expects — which is what lets groupRowsByItem present them by entry.
-            for (const { materialRecordId, plan } of plans) {
+            for (const entry of entryOrder) {
+                if (entry.noOrderKey) {
+                    // #277 — no ordered item, so nothing is allocated and nothing is
+                    // over-delivered: the office links it to an order later.
+                    const noOrder = noOrderEntries.get(entry.noOrderKey);
+                    const created = await createDeliveryItem({
+                        deliveryRecordId: delivery.id,
+                        deliveryId: delivery.deliveryId,
+                        poItemRecordId: null,
+                        ...noOrder,
+                        overDelivered: false,
+                    });
+                    createdItemIds.push(created.id);
+                    continue;
+                }
+                const materialRecordId = entry.materialRecordId;
+                const plan = plans.get(materialRecordId);
                 for (const row of plan.rows) {
                     // Issue #165 — every row names an ordered item, including the
                     // over-delivery one, so the frozen reference copies always come
