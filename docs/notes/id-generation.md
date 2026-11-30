@@ -76,3 +76,9 @@ Naming: auto-generated -> `X ID`. Human-typed -> `X Label`/plain name. Calendar-
 `Material Log` takes `HYE-ML-YYMMDD-##`: no document stands above its rows — the job they share has a code and no minted id — so it is a daily family like `Deliveries`, and the stamp is the day the row was recorded, not its `Event Date`.
 
 **TWO PROCESSES MINTED ONE ID.** A race measured for the inventory on the test base — two node processes, each issuing 1 of a material at one instant — wrote two rows both named `HYE-ML-261119-02`. That is the gap every daily family has: `withKeyLock` holds the counter's read and the create together inside one process, and two processes each read the same highest number. It is the first time it has been seen on this base, and it took two processes started at one instant on purpose. For this family it moves nothing — no code finds a `Material Log` row by its id — but the same gap on `PR ID` or `PO ID` would put one number on two documents. Nothing here closes it; the observation is recorded so that the claim it has never been seen is not repeated.
+
+### An eighth family, and the gap seen on it (#693)
+
+`GC Request Log` takes `HYE-GCR-YYMMDD-##`, `Material Log`'s reason again: a request to GC is recorded against a job, which has a code and no minted id to be a child of, and a cancel is a row of the same table — so the rows take a daily family, stamped the day each was recorded rather than its `Event Date`, the day the GC was asked. `GCR` and not `GR`: the token is read in the base, and `GR` reads as a goods receipt.
+
+**THE CROSS-PROCESS GAP MINTED ONE ID TWICE AGAIN**: two cancels of one request raced on the test base from two node processes started at one instant, both stood, and both rows are `HYE-GCR-261130-09` — #684's subject, on the family that is newest. Nothing finds a `GC Request Log` row by that id, so nothing moved.

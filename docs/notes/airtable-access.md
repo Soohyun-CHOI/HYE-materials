@@ -252,8 +252,12 @@ What injection actually is, measured read-only against this base (#18 on `getVen
 - `app/(assets)/assets/[assetId]/actions.js:updateAssetSerialHandler` (#601) — the serial numbers of the item's kind read and the item's written, keyed by the serial typed, so one kind holds a serial once.
 - `lib/materialStock.server.js:recordIssue` (#675) — a material's stock at an address read and an `Issued` row written, keyed by the job, the address and the material, so two issues in one process cannot both draw on one count.
 - `lib/deliveryAddress.server.js:correctDeliveryAddress` (#680) — a delivery read, its address corrected and the stock read again, keyed by its printed id, so two corrections in one process cannot both start from one address. Its `Delivery Log` row is written after the lock is let go, since the row's id takes a lock of its own.
+- `lib/materialStock.server.js:recordCountEdit` (#678) — the issue's key, so an edit and an issue at one address in one process run one after the other.
+- `lib/materialTransit.server.js:recordSend` (#677) — the issue's key on the address a send leaves; `recordReceipt`, `recordSendCancel` and `recordWriteOff` key on the Sent row, so two rows settling one send in one process cannot both take what is left of it.
+- `lib/deliveryLink.server.js:linkDeliveryItemToOrder` (#277) — keyed by the delivery item, so two links of one item cannot both find it recorded with no order.
+- `lib/gcRequest.server.js:recordGcRequestCancel` (#693) — keyed by the request, so two cancels of one request in one process cannot both take what it has left.
 
-**THE LIST ABOVE SAID NOTHING OF THE LAST THREE UNTIL #680**, which added the third and found the two before it missing — a list that names "as the code stands" is false the day a caller lands without it.
+**THE LIST ABOVE SAID NOTHING OF THE LAST THREE UNTIL #680**, which added the third and found the two before it missing — a list that names "as the code stands" is false the day a caller lands without it. **It happened again**: #677, #678 and #277 landed six callers without a line here, which #693 found adding its own.
 
 **`lib/idSequence.server.js:generateFirstChildIds` is the one mint that takes no lock (#470)**, and the reason is that it reads nothing: a parent its caller just created has no siblings, so there is no read for a lock to join to the write — `id-generation.md` has the argument.
 

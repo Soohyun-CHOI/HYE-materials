@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/authz";
 import { withOpsLabel } from "@/lib/airtableOps";
 import { getAllJobs } from "@/lib/airtable/jobs";
 import { getUsersByRecordIds } from "@/lib/airtable/users";
+import { GC_REQUEST_COPY, gcRequestActivityWords } from "@/lib/gcRequest";
 import { itemLabel } from "@/lib/materialIdentity";
 import {
     INVENTORY_COPY,
@@ -23,6 +24,7 @@ import { userName } from "@/lib/userName";
 import { daysWaiting } from "@/lib/deliveryStatus";
 import { TRANSIT_COPY, canCancel, canReceive, canSendFrom, canWriteOff, destinationChoices, transitActivityWords } from "@/lib/materialTransit";
 import { CancelSendForm, ReceiveForm, WriteOffForm } from "./InTransitForms";
+import CancelGcRequestForm from "./CancelGcRequestForm";
 import InTransitCell from "../../InTransitCell";
 import EditCountForm from "./EditCountForm";
 import IssueForm from "./IssueForm";
@@ -55,6 +57,14 @@ const COPY = INVENTORY_COPY.material;
  * count typed, the change it will record said before the press, a reason and any notes. Once the
  * material has a count edit, `Count edited` joins the stock table, signed, so each row still adds
  * up; the activity says each edit's count before and after, its reason, and its notes under it.
+ *
+ * REQUESTS TO GC (#693): what is ordered of the material on the job, and — once some of it is
+ * requested from GC — how much of that is on orders and how much requested; then each request with
+ * something left to receive, the day the GC was asked, its number for the request and who recorded it,
+ * what was requested, canceled and received of it and what is left, with the form that cancels what is
+ * left — on a closed job too. Each request and each cancel is an activity row. A material only
+ * requested is on this page, since the job's inventory names it; one whose every request was canceled
+ * is not, unless something else names it.
  */
 export default async function JobMaterialPage(props) {
     return withOpsLabel("/materials/[jobCode]/[materialId]", () => renderJobMaterialPage(props));
@@ -94,6 +104,9 @@ async function renderJobMaterialPage({ params }) {
     const ofThis = (send) => send.materialRecordId === materialRecordId && send.remaining > 0;
     const outgoing = read.outgoing.filter(ofThis);
     const incoming = read.incoming.filter(ofThis);
+    const requests = read.gcRequests.filter((request) => request.materialRecordId === materialRecordId);
+    const requestById = new Map(requests.map((request) => [request.id, request]));
+    const openRequests = requests.filter((request) => request.remaining > 0);
     const people = [...activity.map((row) => row.recordedBy), ...outgoing.map((send) => send.sentBy), ...incoming.map((send) => send.sentBy)];
     const users = await getUsersByRecordIds([...new Set(people.filter(Boolean))]);
     const nameOf = new Map(users.map((u) => [u.id, userName(u)]));
@@ -107,7 +120,10 @@ async function renderJobMaterialPage({ params }) {
         "inStock",
     ];
     const today = new Date().toISOString().slice(0, 10);
-    const words = (row) => transitActivityWords(row, unit, { sendById: read.sendById, addressLabel: label, jobCode: jobCodeOf, plain: activityWords });
+    const words = (row) =>
+        row.gc
+            ? gcRequestActivityWords(row, unit, requestById)
+            : transitActivityWords(row, unit, { sendById: read.sendById, addressLabel: label, jobCode: jobCodeOf, plain: activityWords });
 
     return (
         <UndrawnPage measure="list">
@@ -116,38 +132,49 @@ async function renderJobMaterialPage({ params }) {
             </Link>
             <h1 className="mt-4 text-2xl font-semibold">{itemLabel(material)}</h1>
             <p className="mt-1 text-sm text-zinc-600">{job.jobCode}</p>
+            <p className="mt-4 text-sm">
+                {GC_REQUEST_COPY.ordered(stock.ordered, unit)}
+                {stock.gcRequested > 0 ? ` · ${GC_REQUEST_COPY.orderedSplit(stock.poOrdered, stock.gcRequested)}` : null}
+            </p>
 
-            <h2 className="mt-8 text-lg font-semibold">{COPY.stockHeading}</h2>
-            <table className="mt-2 w-full text-sm">
-                <thead>
-                    <tr className="border-b border-zinc-300 text-left">
-                        <th className="py-2 font-medium">{columns.address}</th>
-                        {figures.map((key) => (
-                            <th key={key} className="w-28 py-2 text-right font-medium">
-                                {columns[key]}
-                            </th>
-                        ))}
-                    </tr>
-                </thead>
-                <tbody>
-                    {addresses.map((at) => (
-                        <tr key={at.addressRecordId} className="border-b border-zinc-200">
-                            <td className="py-2 pr-4">{at.label}</td>
-                            {figures.map((key) => (
-                                <td key={key} className={`py-2 text-right tabular-nums ${key === "inStock" && at[key] < 0 ? "text-red-700" : ""}`}>
-                                    {key === "inTransit" ? (
-                                        <InTransitCell figures={at} unit={unit} />
-                                    ) : key === "countEdited" ? (
-                                        signedQtyText(at[key], unit)
-                                    ) : (
-                                        qtyText(at[key], unit)
-                                    )}
-                                </td>
+            {/* ONCE IT HAS A ROW (#693), as the activity draws its own: a material only ordered or only
+                requested from GC is at no address yet, and a header over nothing reads as a table that
+                failed — the sentence under the forms says nothing is in stock. */}
+            {addresses.length > 0 ? (
+                <>
+                    <h2 className="mt-8 text-lg font-semibold">{COPY.stockHeading}</h2>
+                    <table className="mt-2 w-full text-sm">
+                        <thead>
+                            <tr className="border-b border-zinc-300 text-left">
+                                <th className="py-2 font-medium">{columns.address}</th>
+                                {figures.map((key) => (
+                                    <th key={key} className="w-28 py-2 text-right font-medium">
+                                        {columns[key]}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {addresses.map((at) => (
+                                <tr key={at.addressRecordId} className="border-b border-zinc-200">
+                                    <td className="py-2 pr-4">{at.label}</td>
+                                    {figures.map((key) => (
+                                        <td key={key} className={`py-2 text-right tabular-nums ${key === "inStock" && at[key] < 0 ? "text-red-700" : ""}`}>
+                                            {key === "inTransit" ? (
+                                                <InTransitCell figures={at} unit={unit} />
+                                            ) : key === "countEdited" ? (
+                                                signedQtyText(at[key], unit)
+                                            ) : (
+                                                qtyText(at[key], unit)
+                                            )}
+                                        </td>
+                                    ))}
+                                </tr>
                             ))}
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
+                        </tbody>
+                    </table>
+                </>
+            ) : null}
 
             {outgoing.length + incoming.length > 0 ? (
                 <section>
@@ -176,6 +203,29 @@ async function renderJobMaterialPage({ params }) {
                                     {TRANSIT_COPY.left(send.remaining, send.qty, unit)}
                                 </p>
                                 {canReceive(user, send) ? <ReceiveForm sentRecordId={send.id} unit={unit} sentDate={send.sentDate} /> : null}
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ) : null}
+
+            {openRequests.length > 0 ? (
+                <section>
+                    <h2 className="mt-8 text-lg font-semibold">{GC_REQUEST_COPY.heading}</h2>
+                    <ul className="mt-2 divide-y divide-zinc-200 border-y border-zinc-200 text-sm">
+                        {openRequests.map((request) => (
+                            <li key={request.id} className="py-3">
+                                <p className="font-medium">{GC_REQUEST_COPY.requested(request.requestedDate, request.gcRequestCode, nameOf.get(request.recordedBy))}</p>
+                                <p className="text-zinc-600">{GC_REQUEST_COPY.figures(request, unit)}</p>
+                                {/* Keyed on what is left, so a cancel that stood draws the form again at the new
+                                    remainder, which is its default. */}
+                                <CancelGcRequestForm
+                                    key={`${request.id}-${request.remaining}`}
+                                    jobRecordId={job.id}
+                                    requestRecordId={request.id}
+                                    remaining={request.remaining}
+                                    unit={unit}
+                                />
                             </li>
                         ))}
                     </ul>

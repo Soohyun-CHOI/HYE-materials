@@ -106,6 +106,7 @@ export function run({ check, log, assert }) {
     check("Delivery", dailyIdPrefix(ID_KINDS.DELIVERY, AUG_3), "HYE-DL-260803");
     check("Direct purchase", dailyIdPrefix(ID_KINDS.DIRECT_PURCHASE, AUG_3), "HYE-DP-260803");
     check("Material log", dailyIdPrefix(ID_KINDS.MATERIAL_LOG, AUG_3), "HYE-ML-260803");
+    check("GC request log", dailyIdPrefix(ID_KINDS.GC_REQUEST_LOG, AUG_3), "HYE-GCR-260803");
 
     // The lengths the issue and CLAUDE.md both wrote down wrong. Recorded as
     // measurements rather than as a constant anything reads: `LEFT({Invoice ID},
@@ -121,6 +122,7 @@ export function run({ check, log, assert }) {
     check("Direct purchase is 13", dailyIdPrefix(ID_KINDS.DIRECT_PURCHASE, AUG_3).length, 13);
     check("Asset is 14", dailyIdPrefix(ID_KINDS.ASSET, AUG_3).length, 14);
     check("Material log is 13", dailyIdPrefix(ID_KINDS.MATERIAL_LOG, AUG_3).length, 13);
+    check("GC request log is 14", dailyIdPrefix(ID_KINDS.GC_REQUEST_LOG, AUG_3).length, 14);
 
     log("");
     log("the ID field each family counts — never a date field:");
@@ -138,6 +140,9 @@ export function run({ check, log, assert }) {
     // #675 — the seventh, a log with no document above it; its rows carry `Event Date`,
     // the day a site says the material moved, which can be days before the row.
     check("Material log", ID_KINDS.MATERIAL_LOG.idField, "Material Log ID");
+    // #693 — the eighth, Material Log's shape again: a request's `Event Date` is the day the GC was
+    // asked, which can be days before the row is recorded.
+    check("GC request log", ID_KINDS.GC_REQUEST_LOG.idField, "GC Request Log ID");
     // The defect as a property rather than as four equalities: whatever a kind
     // names, it must not be one of the fields a date lives in.
     const kinds = Object.entries(ID_KINDS);
@@ -145,7 +150,7 @@ export function run({ check, log, assert }) {
         "no kind names a date field (the #164 defect, as a property)",
         kinds.every(([, kind]) => !DATE_FIELD_NAMES.includes(kind.idField))
     );
-    assert("every family is registered", kinds.length === 7);
+    assert("every family is registered", kinds.length === 8);
     // Every prefix distinct, as a property rather than six equalities: two families
     // sharing a token would share a daily namespace and mint colliding sequences.
     const tokens = kinds.map(([, kind]) => kind.token);

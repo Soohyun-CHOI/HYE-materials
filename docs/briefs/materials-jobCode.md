@@ -7,19 +7,22 @@ assigned to. Anyone else, and an address naming no job, reads the not-found text
 ## What it answers
 
 What does this job have, and where did it go? For each material: how much was
-ordered, how much was delivered, how much the site has issued, how much was sent to
+ordered — on orders and from the GC — how much was delivered, how much the site has issued, how much was sent to
 or received from other addresses and is still on its way, and how much is in stock
 now.
 
 ## What it always carries
 
 - The job's code and name.
-- One row per material ordered, delivered, issued, sent or received on the job, or on
-  its way to it, by the material's name, size and maker, with four figures in its
+- One row per material ordered, requested from GC, delivered, issued, sent or received
+  on the job, or on its way to it, by the material's name, size and maker, with four figures in its
   unit: `Ordered`, `Delivered`, `Issued`, `In stock`. Each row opens the material's
   page on this job.
 - **Ordered** counts every order raised on the job that was not withdrawn, signed or
-  not — the rule delivery recording uses.
+  not — the rule delivery recording uses — and what the job's requests to GC still ask
+  for, less what was canceled of them. A request canceled whole counts for nothing, as
+  a withdrawn order does, so a material whose every request was canceled is no row
+  unless something else names it.
 - **Delivered** is what the job's recorded deliveries hold, over-deliveries included.
 - **In stock** is delivered and received less issued and sent, plus what count edits
   changed, counted where each delivery and each receipt was recorded.
@@ -28,6 +31,8 @@ now.
 
 ## What it carries only sometimes
 
+- **An open job** offers `Record a request to GC`, which opens its own page; a closed
+  job offers none, since it takes no new request.
 - **A job that sent or received material** carries three figures more on every row:
   `Received` — what arrived at its addresses from other addresses; `Sent` — what left
   them, less what was taken back before it arrived; and `In transit`, which says on
@@ -60,9 +65,11 @@ now.
   delivery's own page show the same address.
 - Reading this screen costs 12 operations on a job of 35 materials and 15 deliveries
   that sent nothing to another job, and one more once it sent to or received from
-  one — 13 on that job since, its count edits costing nothing more: the jobs, the job's deliveries, their items and its log rows by id — the rows
+  one — 13 on that job since, its count edits costing nothing more — and one more once
+  it has a request to GC: the jobs, the job's deliveries, their items and its log rows by id — the rows
   sending material to it read in the same query — the rows on other jobs that
-  received or took back what it sent or was sent, the ordered items through delivery
-  recording's walk, the materials by id and the addresses. It does not grow with the
+  received or took back what it sent or was sent, its requests to GC and their cancels,
+  the ordered items through delivery recording's walk, the materials by id and the
+  addresses. It does not grow with the
   number of jobs or materials; what grows it is the job's own history, one operation
   per 50 rows.

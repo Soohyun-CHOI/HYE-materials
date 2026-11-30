@@ -13,7 +13,7 @@ The reasoning behind each area lives under `docs/notes/`, not here. These are in
 | `app/deliveries/**`, `app/invoices/**`, `lib/delivery*.js`, `lib/overage*.js`, `lib/invoice*.js`, `lib/variance.js` | `docs/notes/deliveries-and-invoices.md` |
 | `app/pos/**`, `lib/po*.js` | `docs/notes/purchase-orders.md` |
 | `app/prs/**`, `lib/prSigning.js`, `lib/prDraft.js` | `docs/notes/purchase-requests.md` |
-| `app/materials/**`, `app/prices/**`, `lib/material*.js` | `docs/notes/materials.md` |
+| `app/materials/**`, `app/prices/**`, `lib/material*.js`, `lib/gcRequest*.js` | `docs/notes/materials.md` |
 | `lib/listFilters.js`, `app/components/ListFilterBar.js` | `docs/notes/deliveries-and-invoices.md` |
 | `app/addresses/**`, `lib/address*.js` | `docs/notes/addresses.md` |
 | `app/(assets)/**`, `lib/asset*.js` | `docs/notes/tools.md` |
@@ -132,7 +132,7 @@ One module per rule, and **one rule, one implementation** — see below. Each en
 - `lib/xlsxWorkbook.js` — an `.xlsx` written whole (#553): text cells are words, a formula's first character `quotePrefix`'d. Server-only.
 - `lib/assetCatalog.js` — the office's catalog page (#527): every row, that band with a toggle, what an add or an edit may save, its order (#540), and its words.
 - `lib/materialPriceView.js` — the view rules for `/prices` and `/prices/[materialId]`: row ordering, the lowest-price mark, the quantity caveat, and `MATERIAL_SEARCH_COPY` (#357); `lib/materialPriceView.server.js`, their two queries and the per-row identifier gate.
-- `lib/materialStock.js` — a job's material stock (#675): computed from its deliveries and `Material Log`, never stored; who reads and records it, an issue's and a count edit's refusals (#678), a delete's shortfall, and every word; `lib/materialStock.server.js`, its reads, the issue and the count edit, each read again after its write.
+- `lib/materialStock.js` — a job's material stock (#675): computed from its deliveries and `Material Log`, never stored; who reads and records it, an issue's and a count edit's refusals (#678), a delete's shortfall, and every word; `lib/materialStock.server.js`, its reads, the issue and the count edit, each read again after its write. `lib/gcRequest.js` — a job's requests to GC (#693), counted as ordered: what each has left, its cancel and every word; `.server.js`, its reads and two writes.
 - `lib/materialTransit.js` — material sent between addresses (#677): what is in transit, from a Sent row and the rows settling it, who acts, every refusal and word; `lib/materialTransit.server.js`, the four writes, each read again after. **A `Written off` row moves no address's stock.**
 - `lib/poItemQty.js` — what leaves an order open: `uninvoicedQty`, `hasUninvoicedQty`, `countsAsOrdered`, and `hasUninvoicedItems` per order.
 - `lib/poListView.js` — the PO list's Status text, its empty states, and both strips above it (#176, #295).

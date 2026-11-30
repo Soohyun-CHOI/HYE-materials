@@ -7,17 +7,18 @@ not-found text.
 
 ## What it answers
 
-How much of this material is at each of the job's addresses, what is on its way to
-or from them, what has happened to it, and — for the person standing at the address —
+How much of this material is ordered on the job and how much of that was requested
+from the GC, how much is at each of the job's addresses, what is on its way to or
+from them, what has happened to it, and — for the person standing at the address —
 how do I record what we took, what we sent and what arrived, and put a count right
 that no longer matches what is there?
 
 ## What it always carries
 
 - The material's name, size and maker, and the job's code.
-- **In stock, by address**: each address the material was delivered to, received
-  at, issued or sent from, or is on its way to or from, with `Delivered`, `Issued`
-  and `In stock` in its unit.
+- **Ordered** on the job, in its unit — the same figure as the job's list — and, once
+  some of it is requested from GC, how it splits between orders and requests
+  (`PO 80 + requested from GC 40`).
 - **Issue materials**: the address it is issued from — asked only where more than one
   holds some — the quantity, and the date it was issued, which starts at the reader's
   today and may be set back.
@@ -37,6 +38,17 @@ that no longer matches what is there?
 
 ## What it carries only sometimes
 
+- **In stock, by address**, once the material is at an address: each address it was
+  delivered to, received at, issued or sent from, or is on its way to or from, with
+  `Delivered`, `Issued` and `In stock` in its unit. A material only ordered or only
+  requested from GC is at none, and the table is not drawn.
+- **Requests to GC**, while any of the material's requests on the job has something
+  not yet received: one entry per request — the day the GC was asked, the GC's number
+  for it if one was given, who recorded it, and how much was requested, canceled,
+  received and is not yet received — and under each, **Cancel request**: how much of
+  what is not yet received to cancel, all of it unless fewer are typed, on a closed job
+  too. A cancel that leaves none of the material's requests counting lands on the
+  job's list, where the material is no longer a row unless something else names it.
 - **A material that was sent or received** carries `Received`, `Sent` and
   `In transit` in the stock table as well, as the job's list does.
 - **A material whose count was edited** carries `Count edited` in the stock table,
@@ -58,6 +70,9 @@ that no longer matches what is there?
     the quantity. Nothing more of that send can be received afterwards.
 - **Nothing in stock anywhere** replaces the issue and send forms with one sentence
   saying none can be issued or sent; the count can still be edited.
+- **A refusal of a cancel** says the quantity is not a whole number, or what is left
+  of the request now and that nothing was canceled, over the figures drawn again; two
+  people canceling one request in the same moment are told so without a figure.
 - **A refusal** says which field is wrong, or — when the address no longer holds that
   much, or less is on its way than was typed, or the place it goes has closed — what
   is true now, and that nothing was recorded. The page's figures are redrawn with it,
@@ -75,13 +90,18 @@ that no longer matches what is there?
   each receipt as `Received`, naming where it came from and the day it was sent; each
   cancel as `Send canceled` and each write-off as `Written off`, naming the day the
   send left and where it was going; each count edit as `Count edited`, the count before
-  and after, and its reason, with its notes under it — with the address, who recorded
+  and after, and its reason, with its notes under it; each request to GC as recorded,
+  with the GC's number for it and its notes under it, dated the day the GC was asked;
+  each cancel of one, naming the day its request was made, at no address — with the address, who recorded
   it and when. The
   day it happened and the moment it was recorded are two columns, so a receipt shows
   the day it arrived, the day it was sent and when it was recorded apart.
 
 ## What must agree elsewhere
 
+- A request to GC is a row of `GC Request Log` with the event `Requested` and its
+  quantity, and a cancel one with `Canceled`, its quantity negative, naming the
+  request; the job's list counts what each request still asks for as ordered.
 - An issue is a row of `Material Log` with the event `Issued` and a negative
   quantity, a send one with `Sent`, a receipt `Received`, a cancel `Send canceled`,
   a write-off `Written off` and a count edit `Count edited`, its quantity the count
@@ -95,7 +115,10 @@ that no longer matches what is there?
 - The page costs 13 operations, the people who recorded each row and who sent what is
   on its way among them, and one more once the job sent any material to another job
   or received any from one — 14 for a material on `26-DEMO-01` never sent, measured
-  with #678 — and a count edit costs it nothing more. Recording an issue costs 11: the
+  with #678 — and a count edit costs it nothing more; and one more once the job has a
+  request to GC — 11 for a material on `26-DEMO-08`, only ordered and requested.
+  Recording a cancel costs 7 — the session, the job and its requests before the write
+  and again after it, the id and the row; a refusal for the quantity 4, for who 1. Recording an issue costs 11: the
   session, the stock read before the write and again after it, the id and the row; a
   refusal for the stock, 6 or 7. Recording a send costs 13 — the issue's reads, and
   the jobs and addresses where it goes — a receipt 6, a cancel and a write-off 7; a
