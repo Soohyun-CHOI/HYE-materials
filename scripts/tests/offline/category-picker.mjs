@@ -1,4 +1,5 @@
-// The category picker, on both screens that reach an item (#367).
+// The category picker, on every screen that reaches an item (#367) — the two request screens and,
+// since #277, the delivery form naming an item recorded with no order.
 //
 // WHAT THIS IS FOR. #355 gave the request form four ordered levels and locked
 // the signer's edit form out of the item entirely, because the name is composed
@@ -40,11 +41,11 @@ import {
     refuseUnsettledCategory,
 } from "../../../lib/materialCategory.js";
 
-export const title = "Category picker — one control on both item screens (#367)";
+export const title = "Category picker — one control on every item screen (#367, #277)";
 
 const COMPONENT = "app/components/CategoryPicker.js";
-const FORMS = ["app/prs/new/PRForm.js", "app/prs/[prId]/EditAndContinueForm.js"];
-const ACTIONS = ["app/prs/new/actions.js", "app/prs/[prId]/actions.js"];
+const FORMS = ["app/prs/new/PRForm.js", "app/prs/[prId]/EditAndContinueForm.js", "app/deliveries/new/DeliveryForm.js"];
+const ACTIONS = ["app/prs/new/actions.js", "app/prs/[prId]/actions.js", "app/deliveries/new/actions.js"];
 
 const FULL = ["01", "0101", "0101001", "0101001001"];
 

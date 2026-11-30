@@ -32,6 +32,33 @@ app's, in `docs/notes/tools.md` and `docs/notes/authorization.md`.
 
 ---
 
+## A delivery recorded with no order, against Materials 2a and 2b (#277)
+
+#277 built recording a delivery with no order and linking it to one before the delivery
+screens were drawn to the design, in the design's words, from `project/Materials.dc.html`'s
+2a `Record a delivery` and 2b `Delivery without an order`. Four places say something else,
+each for a reason the drawing could not see; the issue that brings the delivery screens to
+the design decides each.
+
+| The design says | The app says | Why |
+|---|---|---|
+| `Recorded without an order. The 24 EA are in stock at 1530 FM 973 #304; link it to the order it belongs to` (2b) | `… The 24 EA went into stock at 1530 FM 973 #304 …` | An issue or a send from the address afterwards makes the present tense false; what the delivery did stays true. Soo's call. |
+| `24 open` beside each order in the link dialog, and `40 open` in 2a | `24 EA undelivered`, leading the order's note | `docs/notes/naming.md`: a subtraction is named for what it subtracts, and the entry form's own dropdown says `N undelivered` for the same figure. The figure leads because the choice cuts a long note at its end. |
+| `No order on 26-USA-05 has Pipe Hanger SS304 3/8". It goes into stock …` (2a), always | the second sentence alone where an order on the job, from another vendor or one passed over, holds the item | The first would then be false. |
+| the dialog and the delivery's line with the instruction for every reader (2b) | `; link it to the order it belongs to` and `Link to an order` for the office alone | Only the office links, and naming an act a reader cannot take is worse than silence (#206). |
+
+**What the drawing has nothing of is no row:** the activity line a link leaves (`Linked to
+HYE-PO-… · {item}` — the design's verb, the stored event keeping #680's `Order attached`),
+`Pick the order this delivery belongs to.` and the dialog's other refusals, the catalog the
+form names an item through and `The catalog could not be read.`, and `Every item needs a
+unit.` — the app's, in `lib/deliveryLink.js`.
+
+**What moves when the design chooses:** `NO_ORDER_COPY` and `LINK_COPY` in
+`lib/deliveryLink.js`, `DELIVERY_ACTIVITY_COPY.orderAttached` in `lib/deliveryLog.js`, and
+`scripts/tests/offline/delivery-link.mjs`, which holds each by value.
+
+---
+
 ## `correction`, for what a signer sends back (#333)
 
 `Correction Requests` and `Edit Log` became `PR Edit Requests` and `PR Edit Log`.

@@ -25,6 +25,7 @@ import {
     showsFilterBar,
 } from "@/lib/listFilters";
 import { StatusChip } from "@/app/components/DeliveryStatusMarks";
+import { NO_ORDER_COPY } from "@/lib/deliveryLink";
 import { LIST_TABLE_CLASS } from "@/app/components/listTableWidth";
 import ListFilterBar, { ListPageFoot, useListFilters } from "@/app/components/ListFilterBar";
 
@@ -172,6 +173,14 @@ export default function DeliveriesListClient({ rows, options, initialFilters, in
                                                 {row.summary.hasOverDelivery && (
                                                     <span className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
                                                         Over-delivered
+                                                    </span>
+                                                )}
+                                                {/* #277 — an item recorded with no order, a fact of
+                                                    the delivery's own rows as the tag before it is,
+                                                    in the design's words for what it waits on. */}
+                                                {row.holdsItemWithoutOrder && (
+                                                    <span className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
+                                                        {NO_ORDER_COPY.mark}
                                                     </span>
                                                 )}
                                             </span>

@@ -8,7 +8,8 @@ reader is assigned to, or everything for the office.
 
 What has been delivered on my jobs, and has it been invoiced yet? A site staffer opens it
 to confirm a delivery they recorded; the office opens it to see what is waiting on
-a vendor.
+a vendor — and, since #277, what was recorded with no order and waits on the office
+to link it to one.
 
 ## What it always carries
 
@@ -21,8 +22,14 @@ list is and how it is ordered, not a state.
 **action — a filter bar,** the same component all four document lists carry
 (#324). Five controls: a search box reading `Search by Delivery ID, vendor or job`
 (#325); a job picker and a vendor picker, each taking several at once and each
-searchable; a `Recorded by me` checkbox; and an `Over-delivered` checkbox. There is
+searchable; a `Recorded by me` checkbox; an `Over-delivered` checkbox; and since #277
+a `No order, office to check` checkbox (`?noorder=1`), the design's words. There is
 no date range, and the ordering is always newest first and cannot be changed.
+
+**`No order, office to check` is a filter and not a strip, by #324's rule:** it is a
+state the delivery's own item rows hold — an item naming no order — rather than a wait
+with degrees. The design draws it as a chip beside `All` with its count; the app's
+undrawn bar carries it as the checkbox its neighbors are.
 
 **The box does not reach the order on the packing list, and that is a decision.**
 `Deliveries."Packing List PO"` is a link, so what a delivery holds there is another
@@ -59,7 +66,11 @@ a grade on the item itself.
 **verdict — the Invoiced chip.** One of `Invoiced` / `Partly invoiced` /
 `Awaiting invoice` / `—`. It compares, per ordered item this delivery filled, what
 it brought against what has been invoiced on that ordered item — every invoice on it,
-answering its deliveries oldest first in the order they were entered (#640).
+answering its deliveries oldest first in the order they were entered (#640). **A delivery
+holding no item on an order reads `—` (#277):** nothing can invoice what was recorded
+with no order until the office links it, so there is nothing to compare, and the strip
+of deliveries waiting for an invoice above `/invoices` leaves it out. A delivery holding
+both kinds is judged on its items on an order.
 
 **evidence — the foot of the list, two facts, always.** How many deliveries the list
 holds, and which page of them this is. Both are stated whether or not there is a
@@ -93,6 +104,12 @@ something else.
 It is kept here, unlike on the invoice list, because an over-delivery is a fact
 about *this* delivery, so it sits on the delivery's own row without changing
 frame.
+
+**When a delivery holds an item recorded with no order (#277):** an amber
+`No order, office to check` tag in the `Delivered` cell, after any `Over-delivered`,
+for the same reason that tag is here — it is a fact of this delivery's own rows. It goes
+once the office links the item to an order. Beside a long item label it wraps the cell
+to a second line, as the other tag does.
 
 **A deleted delivery lands here and this screen says nothing about it.** Deleting
 is the one act with no document to return to, so it returns to the list — and

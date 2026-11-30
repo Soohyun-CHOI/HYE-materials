@@ -27,7 +27,10 @@ import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { canDeleteDelivery, resolveDeleteCopy } from "@/lib/deliveryDelete";
 import { describeOveragePreview, tieBreakLabel } from "@/lib/overage";
 import { getOverageContext } from "@/lib/overage.server";
+import { LINK_COPY, NO_ORDER_COPY, itemsWithoutOrder } from "@/lib/deliveryLink";
+import { readLinkChoices } from "@/lib/deliveryLink.server";
 import DeleteDeliveryButton from "./DeleteDeliveryButton";
+import LinkOrderDialog from "./LinkOrderDialog";
 import OverageButton from "./OverageButton";
 import Instant from "@/app/components/Instant";
 import UndrawnPage from "@/app/components/UndrawnPage";
@@ -92,13 +95,37 @@ async function renderDeliveryDetailPage({ params }) {
     // so this neither re-finds the delivery nor fetches its rows one at a time.
     // Every level below it was already batched (#166, #210); this was the one level
     // still paying per row, which is why it read three finds on a three-row delivery.
-    const items = await getItemsByDelivery(delivery.id, { rowIds: delivery.deliveryItems });
+    //
+    // #680 — A DELIVERY WITH ACTIVITY READS ITS `Delivery Log` rows off the ids it carries,
+    // here beside its items since #277: an `Order attached` row names an order, which joins
+    // the one read of orders below.
+    const logged = (delivery.deliveryLog ?? []).length > 0;
+    const [items, logEntries] = await Promise.all([
+        getItemsByDelivery(delivery.id, { rowIds: delivery.deliveryItems }),
+        logged ? getDeliveryLogEntries(delivery.deliveryLog) : [],
+    ]);
 
-    // Resolve each delivery item's PO through its PO Item, one level at a time.
+    // Resolve each delivery item's PO through its PO Item, one level at a time. The
+    // packing list's PO and the orders the activity names come in the same read of
+    // orders (#277); the packing list's was a read of its own until then.
     const poItems = await getPOItemsByRecordIds(items.map((i) => i.poItem?.[0]).filter(Boolean));
     const poItemById = new Map(poItems.map((pi) => [pi.id, pi]));
-    const pos = await getPOsByRecordIds(poItems.flatMap((pi) => pi.po));
+    const pos = await getPOsByRecordIds([
+        ...new Set([
+            ...poItems.flatMap((pi) => pi.po),
+            ...(delivery.packingListPO ?? []),
+            ...logEntries.flatMap((entry) => entry.po ?? []),
+        ]),
+    ]);
     const poById = new Map(pos.map((po) => [po.id, po]));
+    const packingListPO = (delivery.packingListPO ?? []).map((id) => poById.get(id)).filter(Boolean);
+
+    // #277 — WHAT THE OFFICE IS OFFERED FOR AN ITEM RECORDED WITH NO ORDER: the orders it may
+    // be linked to, read only for an Admin on a delivery holding one, so every other page
+    // reads what it did. The ship-to labels come from the whole address table, which such a
+    // page reads in place of its one address — one operation either way.
+    const withoutOrder = itemsWithoutOrder(items);
+    const offersLink = user.isAdmin && withoutOrder.length > 0;
 
     // #387 — THE ADDRESS JOINS THE BATCH AND COSTS ONE OPERATION, not none: the
     // field is a link, so it arrives as a record id and the `Addresses` row still
@@ -109,20 +136,18 @@ async function renderDeliveryDetailPage({ params }) {
     // `Delivery Log` rows are read off the ids the delivery carries, and the labels of
     // the addresses they name and the people who made them come in the reads this
     // page makes anyway: the address table whole in place of its one row, and the
-    // people in one batch in place of the recorder alone. A delivery never corrected
-    // reads exactly what it did.
-    const corrected = (delivery.deliveryLog ?? []).length > 0;
-    const [job, vendor, packingListPO, addressRows, logEntries] = await Promise.all([
+    // people in one batch in place of the recorder alone. A delivery with no activity
+    // reads what it did, less the packing list's own read of its PO (#277, above).
+    const [job, vendor, addressRows] = await Promise.all([
         delivery.job?.[0] ? getJobByRecordId(delivery.job[0]) : null,
         delivery.vendor?.[0] ? getVendorByRecordId(delivery.vendor[0]) : null,
-        delivery.packingListPO?.[0] ? getPOsByRecordIds(delivery.packingListPO) : null,
-        corrected
+        logged || offersLink
             ? getAllAddresses()
             : delivery.deliveryAddress?.[0]
               ? getAddressByRecordId(delivery.deliveryAddress[0]).then((address) => (address ? [address] : []))
               : [],
-        corrected ? getDeliveryLogEntries(delivery.deliveryLog) : [],
     ]);
+    const linkChoices = offersLink ? await readLinkChoices({ job, delivery, items: withoutOrder }) : new Map();
     const addressLabelById = new Map(addressRows.map((address) => [address.id, address.addressLabel]));
     const deliveryAddress = delivery.deliveryAddress?.[0]
         ? { addressLabel: addressLabelById.get(delivery.deliveryAddress[0]) }
@@ -132,7 +157,10 @@ async function renderDeliveryDetailPage({ params }) {
         peopleIds.length === 0 ? [] : peopleIds.length === 1 ? [await getUserByRecordId(peopleIds[0])].filter(Boolean) : await getUsersByRecordIds(peopleIds);
     const personById = new Map(people.map((person) => [person.id, person]));
     const recorder = delivery.recordedBy?.[0] ? personById.get(delivery.recordedBy[0]) ?? null : null;
-    const activity = deliveryActivity(logEntries, addressLabelById);
+    const activity = deliveryActivity(logEntries, addressLabelById, {
+        poIdById: new Map(pos.map((po) => [po.id, po.poId])),
+        materialLabelById: new Map(items.map((item) => [(item.material ?? [])[0], itemLabel(item)])),
+    });
 
     const rows = items.map((item) => {
         const poItem = item.poItem?.[0] ? poItemById.get(item.poItem[0]) : null;
@@ -157,6 +185,44 @@ async function renderDeliveryDetailPage({ params }) {
     });
 
     const banners = describeDelivery(rows);
+
+    // #277 — one line per item recorded with no order, naming the item once the delivery holds
+    // more than one (`describeDelivery`'s rule), and the office's link beneath it.
+    const severalItems = groupRowsByItem(rows).length > 1;
+    const noOrderItems = withoutOrder.map((item) => {
+        const label = itemLabel(item);
+        const choice = linkChoices.get(item.id) ?? null;
+        return {
+            id: item.id,
+            banner: NO_ORDER_COPY.banner({
+                qty: item.qty,
+                unit: item.unit,
+                label: severalItems ? label : null,
+                addressLabel: deliveryAddress?.addressLabel,
+                canLink: user.isAdmin,
+            }),
+            link:
+                choice && choice.options.length > 0
+                    ? {
+                          context: LINK_COPY.context(delivery.deliveryId, label, item.qty, item.unit),
+                          heading: LINK_COPY.heading(job?.jobCode ?? "", label),
+                          options: choice.options.map((option) => ({
+                              value: option.poRecordId,
+                              label: option.poId,
+                              note: LINK_COPY.optionNote({
+                                  vendorName: option.vendorName,
+                                  addressLabel: addressLabelById.get(option.addressRecordId) ?? null,
+                                  undelivered: option.undelivered,
+                                  unit: item.unit,
+                              }),
+                          })),
+                      }
+                    : null,
+            // No order on the job holds it at all — the design's first sentence, which is false
+            // where another vendor's order does.
+            none: choice && choice.options.length === 0 && !choice.ordered ? LINK_COPY.none(job?.jobCode ?? "", label) : null,
+        };
+    });
 
     // Issue #167 — the overage-request affordance, one entry per over-delivered row.
     // Costs no query on an ordinary delivery: getOverageContext returns immediately
@@ -269,6 +335,30 @@ async function renderDeliveryDetailPage({ params }) {
                 >
                     {b.text}
                 </p>
+            ))}
+
+            {/* #277 — AN ITEM RECORDED WITH NO ORDER, where a reader has just read what was
+                delivered: the line says where it went into stock, and the office's link sits
+                under it. A reader who may not link reads the fact without the instruction. */}
+            {noOrderItems.map((item) => (
+                <div
+                    key={item.id}
+                    className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+                >
+                    <p>{item.banner}</p>
+                    {item.link && (
+                        <div className="mt-2">
+                            <LinkOrderDialog
+                                deliveryId={delivery.deliveryId}
+                                deliveryItemRecordId={item.id}
+                                context={item.link.context}
+                                heading={item.link.heading}
+                                options={item.link.options}
+                            />
+                        </div>
+                    )}
+                    {item.none && <p className="mt-1">{item.none}</p>}
+                </div>
             ))}
 
             {/* Issue #167 — the overage request, right under the banner that reports the
@@ -441,24 +531,22 @@ async function renderDeliveryDetailPage({ params }) {
                                         {itemLabel(row)}
                                     </td>
                                     {/* A `not against any order` cell stood in the
-                                        else branch here (#278). It named a row whose
-                                        `PO Item` link somebody had emptied in
-                                        Airtable — a state #165 measured at 0 rows and
-                                        which allocation cannot write, so the only
-                                        reader it could ever have is the one person
-                                        who can open the base and therefore already
-                                        knows. The cell renders empty for such a row
-                                        instead; `groupRowsByItem` still groups it and
-                                        the page still loads, which is the half of
-                                        #165's posture that stays. */}
+                                        else branch here and #278 removed it, for a row
+                                        whose `PO Item` somebody had emptied in Airtable.
+                                        #277 made the state the app's own — an item
+                                        recorded with no order — and the cell says the
+                                        design's `No order`, which a hand-emptied row
+                                        now reads as too. */}
                                     <td className="py-2">
-                                        {row.poId && (
+                                        {row.poId ? (
                                             <Link
                                                 href={`/pos/${encodeURIComponent(row.poId)}`}
                                                 className="underline"
                                             >
                                                 {row.poId}
                                             </Link>
+                                        ) : (
+                                            NO_ORDER_COPY.orderCell
                                         )}
                                     </td>
                                     {/* COLOR ON THE EXCESS ALONE, which is #241's rule
@@ -487,10 +575,13 @@ async function renderDeliveryDetailPage({ params }) {
                     for, surviving because that check reads *_COPY constants and this
                     is rendered text. Since #280 `line` names no row of any table, and
                     #303's rule is what keeps it off an item row. */}
+                {/* #277 — the first sentence is about rows the app allocated, so a delivery
+                    recorded wholly with no order leaves it out. */}
                 <p className="mt-2 text-xs text-zinc-500">
-                    The app allocated these rows — oldest order first, skipping ones already
-                    fully delivered. The item, the quantity, the vendor and the PO cannot be
-                    edited; correcting one means deleting this delivery and entering it again.
+                    {withoutOrder.length < items.length &&
+                        "The app allocated these rows — oldest order first, skipping ones already fully delivered. "}
+                    The item, the quantity, the vendor and the PO cannot be edited; correcting one
+                    means deleting this delivery and entering it again.
                 </p>
             </div>
 

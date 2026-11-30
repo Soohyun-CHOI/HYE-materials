@@ -274,6 +274,17 @@ const EXEMPTIONS = [
             `the form is submitted, so this route does not know which Job the photo will belong to, and the Job ` +
             `membership check lives in createDeliveryAction instead. And ${UPLOAD_CALLBACK_GATE}`,
     },
+    {
+        file: "app/api/deliveries/catalog/route.js",
+        name: "GET",
+        mustCall: "getActiveUser",
+        reason:
+            "Any-active-user rather than Admin (#277): the delivery form it backs is open to anyone assigned to a " +
+            "Job, and withAdminApi would refuse the site staff it exists for. Nothing it returns is a Job's — the " +
+            "material catalog is HQ's and the identity keys are of materials /prices lists to every reader — so " +
+            "the session is the whole gate, one gate and no field to select, which is what lets an exemption be " +
+            "the whole coverage.",
+    },
     { file: "app/pos/[poId]/actions.js", name: "withdrawPOAction", mustCall: "requireUser", reason: REQUIRE_USER_AXIS },
     {
         file: "app/pos/[poId]/actions.js",
