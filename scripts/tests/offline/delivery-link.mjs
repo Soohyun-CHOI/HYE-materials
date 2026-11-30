@@ -176,6 +176,15 @@ export function run({ check, log }) {
     const fits = planLink({ orderedItems, vendorRecordId: VENDOR, item: noOrderItem({ qty: 20 }), poRecordId: "recHYE-PO-261121-02" });
     check("  what fits is one row on the order's ordered item", `${fits.update.poItemRecordId} ${fits.update.qty} ${fits.update.overDelivered}`, "recNew 20 false");
     check("  and nothing more is created", fits.creates.length, 0);
+    // #679 — THE OFFICE NAMES THE ORDER, SO NO ADDRESS NARROWS A LINK: that order ships to the
+    // yard and is filled, and `planLink` hands `planDelivery` no address to narrow by.
+    const fitsOn = orderedItems.find((o) => o.id === fits.update?.poItemRecordId);
+    check("  an order shipping to an address is linked like any other", `${fitsOn?.id}@${fitsOn?.deliveryAddressRecordId}`, "recNew@recYard");
+    const planLinkFn = resolveFunction(parseFile("lib/deliveryLink.js").ast, "planLink");
+    const linkPlanCall = callsTo(planLinkFn, "planDelivery")[0];
+    const linkPlanKeys = (linkPlanCall?.arguments?.[0]?.properties ?? []).map((p) => p.key?.name);
+    check("  planLink names the order to planDelivery", linkPlanKeys.includes("poRecordId"), true);
+    check("  and no address", linkPlanKeys.includes("addressRecordId"), false);
     const beyond = planLink({ orderedItems, vendorRecordId: VENDOR, item: noOrderItem({ qty: 30 }), poRecordId: "recHYE-PO-261121-02" });
     check("  what is beyond the order fills it first", `${beyond.update.qty} ${beyond.update.overDelivered}`, "24 false");
     check("  and the rest is one over-delivered row on the same ordered item", beyond.creates.map((r) => `${r.poItemRecordId} ${r.qty} ${r.overDelivered}`).join(";"), "recNew 6 true");

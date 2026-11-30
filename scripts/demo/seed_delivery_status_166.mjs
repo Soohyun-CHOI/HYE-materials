@@ -181,9 +181,11 @@ async function makeOrder({ itemName, qty, unitPrice = 10 }) {
  */
 async function deliver({ wants, receivedDate, notes, packingListPO = null }) {
     const candidates = await getDeliveryCandidates([await getJobByRecordId(job.id)]);
+    // #679 — where it stands narrows a plan naming no order, so the plan is handed it too.
+    const deliveryAt = await deliveryAddressFor(job.id);
     const delivery = await createDelivery({
         jobRecordId: job.id,
-        deliveryAddressRecordId: await deliveryAddressFor(job.id),
+        deliveryAddressRecordId: deliveryAt,
         vendorRecordId: vendor.id,
         packingListPORecordId: packingListPO?.id ?? null,
         receivedDate,
@@ -203,6 +205,7 @@ async function deliver({ wants, receivedDate, notes, packingListPO = null }) {
             // means "narrow the candidates to this order", not the header field
             // the same value lands in (#181).
             poRecordId: packingListPO?.id ?? null,
+            addressRecordId: deliveryAt,
             qty: want.qty,
         });
         if (plan.blocked) throw new Error(`could not plan ${want.itemName}: ${plan.blocked}`);

@@ -167,10 +167,14 @@ for (const [key, id] of [["poA1", poA1], ["poA2", poA2], ["poB1", poB1], ["poB2"
 console.log("\nDelivering scenario B in full, so nothing is left undelivered:");
 const elbowMaterial = await getMaterialByKey(ELBOW);
 const candidates = await getDeliveryCandidates([await getJobByRecordId(job.id)]);
+// #679 — where it stands narrows a plan naming no order; these orders record no address, so
+// both may take it there.
+const deliveryAt = await deliveryAddressFor(job.id);
 const fillPlan = planDelivery({
     orderedItems: candidates.orderedItems,
     vendorRecordId: vendor.id,
     materialRecordId: elbowMaterial.id,
+    addressRecordId: deliveryAt,
     qty: 10,
 });
 if (fillPlan.blocked) throw new Error(`could not plan the scenario B fill: ${fillPlan.blocked}`);
@@ -178,7 +182,7 @@ if (fillPlan.over > 0) throw new Error("scenario B fill went over — the orders
 
 const delivery = await createDelivery({
     jobRecordId: job.id,
-    deliveryAddressRecordId: await deliveryAddressFor(job.id),
+    deliveryAddressRecordId: deliveryAt,
     vendorRecordId: vendor.id,
     packingListPORecordId: null,
     receivedDate: "2026-07-25",

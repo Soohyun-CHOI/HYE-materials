@@ -7,8 +7,9 @@
 // to the credentialed script, which can only exercise a handful of shapes
 // against real records.
 //
-// Offline-safe: lib/deliveryAllocation.js imports only lib/poItemQty.js, which
-// imports nothing, with the extension spelled out — so plain node resolves the
+// Offline-safe: lib/deliveryAllocation.js imports lib/poItemQty.js,
+// lib/materialIdentity.js and, since #679, lib/deliveryAddress.js — none of which
+// reaches the base — each with the extension spelled out, so plain node resolves the
 // chain with no loader and no credentials. (It was lib/materialPriceView.js
 // until #169 moved countsAsOrdered to its real home.)
 
@@ -16,6 +17,7 @@ import {
     ALLOCATION_COPY,
     BLOCKED,
     availableItemOptions,
+    awaitedOrderedItems,
     buildItemOptions,
     describeDelivery,
     describePlan,
@@ -24,6 +26,7 @@ import {
     groupRowsByItem,
     groupRowsByItemAndOrder,
     itemOptionLabel,
+    ordersOf,
     planDelivery,
     selectCandidates,
     sortCandidates,
@@ -33,15 +36,18 @@ import {
 import { readFileSync } from "node:fs";
 // #227's cross-file shape pin reads the writer and the readers out of the tree, so
 // this check needs the AST helpers as well as the functions themselves.
-import { parseFile, repoPath, resolveFunction, walk as walkAst } from "./_ast.mjs";
+import { callsTo, parseFile, repoPath, resolveFunction, walk as walkAst } from "./_ast.mjs";
 import { isMain, standalone } from "./_harness.mjs";
 
-export const title = "Delivery allocation — candidates, order, split, over-delivery (#162, #165)";
+export const title = "Delivery allocation — candidates, order, split, over-delivery, the address (#162, #165, #679)";
 
 const VENDOR = "recVendorA";
 const OTHER_VENDOR = "recVendorB";
 const MATERIAL = "recMatPipe";
 const OTHER_MATERIAL = "recMatValve";
+// #679 — where a delivery stands. The fixtures' orders record no address, so every one may take
+// a delivery here, which is what keeps the checks before #679 asking what they asked.
+const HERE = "recAddrHere";
 
 /** An ordered item in the shape lib/deliveryAllocation.server.js hands over. */
 function orderedItem(over) {
@@ -59,6 +65,8 @@ function orderedItem(over) {
         qty: over.qty ?? 10,
         orderedQty: "orderedQty" in over ? over.orderedQty : (over.qty ?? 10),
         deliveredQty: over.deliveredQty ?? 0,
+        // #679 — where its order ships; none unless a check names one, as before #386.
+        deliveryAddressRecordId: over.deliveryAddressRecordId ?? null,
     };
 }
 
@@ -71,6 +79,131 @@ export function run({ check, assert, log }) {
     check("fully delivered cannot absorb more", hasUndeliveredQty({ qty: 10, deliveredQty: 10 }), false);
     check("over-delivered cannot absorb more", hasUndeliveredQty({ qty: 10, deliveredQty: 12 }), false);
     check("partly delivered can", hasUndeliveredQty({ qty: 10, deliveredQty: 9 }), true);
+
+    // --- #679: THE ADDRESS A DELIVERY STANDS AT NARROWS WHAT IT FILLS ---------
+    log("");
+    log("#679 — with no order named, only orders shipping where it was delivered, or recording none:");
+    const SITE = "recAddrSite";
+    const YARD = "recAddrYard";
+    const at = (over) => orderedItem({ ...over });
+    const pipeSite = at({ poItemId: "s", poRecordId: "poSite", poId: "HYE-PO-SITE", poCreatedDate: "2026-11-02", qty: 10, deliveryAddressRecordId: SITE });
+    const pipeYard = at({ poItemId: "y", poRecordId: "poYard", poId: "HYE-PO-YARD", poCreatedDate: "2026-11-05", qty: 10, deliveryAddressRecordId: YARD });
+    const pipeNone = at({ poItemId: "n", poRecordId: "poNone", poId: "HYE-PO-NONE", poCreatedDate: "2026-11-03", qty: 4 });
+    const three679 = [pipeSite, pipeYard, pipeNone];
+    const plan679 = (over) => planDelivery({ orderedItems: three679, vendorRecordId: VENDOR, materialRecordId: MATERIAL, ...over });
+    const rowsOf = (p) => p.rows.map((r) => `${r.orderedItem.poId}:${r.qty}${r.over ? "+over" : ""}`).join(" ");
+    check("at the site: the site's order, then the one recording none", rowsOf(plan679({ addressRecordId: SITE, qty: 12 })), "HYE-PO-SITE:10 HYE-PO-NONE:2");
+    check(
+        "at the yard: the older order recording none, then the yard's — never the site's though it is oldest",
+        rowsOf(plan679({ addressRecordId: YARD, qty: 12 })),
+        "HYE-PO-NONE:4 HYE-PO-YARD:8"
+    );
+    check("past what the site's orders hold, the excess is the last of them, not the yard's", rowsOf(plan679({ addressRecordId: SITE, qty: 16 })), "HYE-PO-SITE:10 HYE-PO-NONE:4 HYE-PO-NONE:2+over");
+    check("at an address no order names, the order recording none alone", rowsOf(plan679({ addressRecordId: "recAddrOther", qty: 3 })), "HYE-PO-NONE:3");
+    check("  and nothing it fills ships elsewhere", plan679({ addressRecordId: SITE, qty: 12 }).elsewhere.length, 0);
+
+    log("");
+    log("#679 — a named order is that order wherever it ships, and says so:");
+    const named = plan679({ addressRecordId: SITE, poRecordId: "poYard", qty: 3 });
+    check("the packing list's PO is filled though it ships to the yard", rowsOf(named), "HYE-PO-YARD:3");
+    check("  and the plan names it as shipping elsewhere", named.elsewhere.map((o) => `${o.poId}@${o.addressRecordId}`).join(), `HYE-PO-YARD@${YARD}`);
+    check("  once, however many rows it fills", plan679({ addressRecordId: SITE, poRecordId: "poYard", qty: 13 }).elsewhere.length, 1);
+    check("a named order shipping here is not elsewhere", plan679({ addressRecordId: SITE, poRecordId: "poSite", qty: 3 }).elsewhere.length, 0);
+    // A throw is this label's failure, not the run's: what follows still runs.
+    const linkPlan = (() => {
+        try {
+            return plan679({ poRecordId: "poYard", qty: 3 });
+        } catch {
+            return { rows: [] };
+        }
+    })();
+    check("the office's link names one and no address, and is narrowed by none", rowsOf(linkPlan), "HYE-PO-YARD:3");
+    let threw = null;
+    try {
+        plan679({ qty: 3 });
+    } catch (error) {
+        threw = error.message;
+    }
+    assert("naming neither an order nor an address is refused, never planned across every order", Boolean(threw && /#679/.test(threw)));
+
+    log("");
+    log("#679 — the recorder is asked when nothing here can take it and an order elsewhere waits:");
+    const yardOnly = planDelivery({ orderedItems: [pipeYard], vendorRecordId: VENDOR, materialRecordId: MATERIAL, addressRecordId: SITE, qty: 3 });
+    check("no order ships it here: asked", yardOnly.blocked, BLOCKED.ordersElsewhere);
+    check("  with nothing planned", yardOnly.rows.length, 0);
+    check("  and the yard's order offered, with what it awaits", yardOnly.elsewhereOrders.map((o) => `${o.poId}:${o.undelivered}@${o.addressRecordId}`).join(), `HYE-PO-YARD:10@${YARD}`);
+    const siteFull = at({ poItemId: "sf", poRecordId: "poSiteFull", poId: "HYE-PO-SITEFULL", poCreatedDate: "2026-11-02", qty: 5, deliveredQty: 5, deliveryAddressRecordId: SITE });
+    const doneHere = planDelivery({ orderedItems: [siteFull, pipeYard], vendorRecordId: VENDOR, materialRecordId: MATERIAL, addressRecordId: SITE, qty: 2 });
+    // SOO'S RULE: delivered in full here while the yard's still waits is the yard's material more
+    // likely than an excess here, and an excess here would read as a difference on the invoice.
+    check("every order here delivered in full while the yard's waits: asked", doneHere.blocked, BLOCKED.ordersElsewhere);
+    const noneFull = at({ poItemId: "nf", poRecordId: "poNoneFull", poId: "HYE-PO-NONEFULL", poCreatedDate: "2026-11-01", qty: 4, deliveredQty: 4 });
+    check(
+        "  an order recording none counts as here, so delivered in full it asks as well",
+        planDelivery({ orderedItems: [noneFull, pipeYard], vendorRecordId: VENDOR, materialRecordId: MATERIAL, addressRecordId: SITE, qty: 2 }).blocked,
+        BLOCKED.ordersElsewhere
+    );
+    const littleHere = at({ poItemId: "sl", poRecordId: "poSiteLittle", poId: "HYE-PO-SITELITTLE", poCreatedDate: "2026-11-02", qty: 5, deliveredQty: 2, deliveryAddressRecordId: SITE });
+    check(
+        "anything left here fills here, the rest over-delivered on it, the yard's untouched",
+        rowsOf(planDelivery({ orderedItems: [littleHere, pipeYard], vendorRecordId: VENDOR, materialRecordId: MATERIAL, addressRecordId: SITE, qty: 5 })),
+        "HYE-PO-SITELITTLE:3 HYE-PO-SITELITTLE:2+over"
+    );
+    const yardFull = at({ poItemId: "yf", poRecordId: "poYardFull", poId: "HYE-PO-YARDFULL", poCreatedDate: "2026-11-05", qty: 5, deliveredQty: 5, deliveryAddressRecordId: YARD });
+    check(
+        "nothing left anywhere: over-delivered here, no order elsewhere waiting either",
+        rowsOf(planDelivery({ orderedItems: [siteFull, yardFull], vendorRecordId: VENDOR, materialRecordId: MATERIAL, addressRecordId: SITE, qty: 2 })),
+        "HYE-PO-SITEFULL:2+over"
+    );
+    check(
+        "nothing here at all and the yard's delivered in full: still asked, and offered with nothing awaited",
+        planDelivery({ orderedItems: [yardFull], vendorRecordId: VENDOR, materialRecordId: MATERIAL, addressRecordId: SITE, qty: 2 }).elsewhereOrders.map((o) => o.undelivered).join(),
+        "0"
+    );
+
+    log("");
+    log("#679 — the question, in Soo's words, and the choice's answers:");
+    const asked = describePlan(yardOnly, { label: "Pipe 2 in", jobCode: "26-DEMO-07", addressLabel: "Bastrop Pump Station - Site" })[0];
+    check("  no order ships it here", asked?.key, "blocked-orders-elsewhere");
+    check(
+        "  word for word",
+        asked?.text,
+        "No order on 26-DEMO-07 ships Pipe 2 in to Bastrop Pump Station - Site. Choose the order it belongs to, or record it without an order."
+    );
+    const askedDone = describePlan(doneHere, { label: "Pipe 2 in", jobCode: "26-DEMO-07", addressLabel: "Bastrop Pump Station - Site" })[0];
+    check("  delivered in full here, where `no order ships` would be false", askedDone?.key, "blocked-delivered-here");
+    assert("  the same choice either way", Boolean(askedDone?.text?.endsWith("Choose the order it belongs to, or record it without an order.")));
+    check("the choice's last answer", ALLOCATION_COPY.preview.noneOfThese, "None of these, record it without an order");
+    const chosen = planDelivery({ orderedItems: [pipeYard], vendorRecordId: VENDOR, materialRecordId: MATERIAL, poRecordId: "poYard", addressRecordId: SITE, qty: 13 });
+    check("a chosen order takes it as a packing list's would, excess and all", rowsOf(chosen), "HYE-PO-YARD:10 HYE-PO-YARD:3+over");
+    check(
+        "  and its excess says the recorder chose it, not that the packing list named it",
+        describePlan(chosen, { unit: "EA", chosenPoId: "HYE-PO-YARD" }).map((m) => m.key).join(),
+        "over-order-chosen"
+    );
+
+    log("");
+    log("#679 — the address default asks the orders awaiting the material, address aside:");
+    check(
+        "every order still waiting, wherever it ships",
+        awaitedOrderedItems({ orderedItems: three679, vendorRecordId: VENDOR, materialRecordId: MATERIAL }).map((i) => i.poId).sort().join(" "),
+        "HYE-PO-NONE HYE-PO-SITE HYE-PO-YARD"
+    );
+    check(
+        "  or with none waiting, the last in fill order",
+        awaitedOrderedItems({ orderedItems: [siteFull, yardFull], vendorRecordId: VENDOR, materialRecordId: MATERIAL }).map((i) => i.poId).join(),
+        "HYE-PO-YARDFULL"
+    );
+    check(
+        "  narrowed to the packing list's PO when one is named",
+        awaitedOrderedItems({ orderedItems: three679, vendorRecordId: VENDOR, materialRecordId: MATERIAL, poRecordId: "poYard" }).map((i) => i.poId).join(),
+        "HYE-PO-YARD"
+    );
+    check(
+        "one entry per order, oldest first, what the office's link and the recorder's choice list",
+        ordersOf(three679).map((o) => `${o.poId}:${o.undelivered}`).join(" "),
+        "HYE-PO-SITE:10 HYE-PO-NONE:4 HYE-PO-YARD:10"
+    );
 
     log("");
     log("Candidate set — each clause refuses on its own:");
@@ -149,13 +282,13 @@ export function run({ check, assert, log }) {
     log("");
     log("Exact fill and partial fill:");
     const one = [orderedItem({ poItemId: "a", qty: 10 })];
-    const exact = planDelivery({ orderedItems: one, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 10 });
+    const exact = planDelivery({ addressRecordId: HERE, orderedItems: one, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 10 });
     check("an exact quantity makes one row", exact.rows.length, 1);
     check("with the whole quantity", exact.rows[0].qty, 10);
     check("not flagged", exact.rows[0].over, false);
     check("nothing over", exact.over, 0);
 
-    const partial = planDelivery({ orderedItems: one, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 4 });
+    const partial = planDelivery({ addressRecordId: HERE, orderedItems: one, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 4 });
     check("a partial quantity makes one row of that size", partial.rows[0].qty, 4);
     check("and leaves nothing over", partial.over, 0);
     check("allocated reports what landed", partial.allocated, 4);
@@ -166,7 +299,7 @@ export function run({ check, assert, log }) {
         orderedItem({ poItemId: "old", poRecordId: "recPO1", poId: "HYE-PO-260101-01", poCreatedDate: "2026-01-01", qty: 10, deliveredQty: 0 }),
         orderedItem({ poItemId: "new", poRecordId: "recPO2", poId: "HYE-PO-260201-01", poCreatedDate: "2026-02-01", qty: 10, deliveredQty: 0 }),
     ];
-    const split = planDelivery({ orderedItems: two, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 15 });
+    const split = planDelivery({ addressRecordId: HERE, orderedItems: two, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 15 });
     check("two rows", split.rows.length, 2);
     check("the older order fills first", split.rows[0].orderedItem.poItemId, "old");
     check("to its full remainder", split.rows[0].qty, 10);
@@ -176,7 +309,7 @@ export function run({ check, assert, log }) {
     check("neither row is flagged", split.rows.some((r) => r.over), false);
     check("two distinct POs are reported", split.poRecordIds.length, 2);
 
-    const three = planDelivery({
+    const three = planDelivery({ addressRecordId: HERE,
         orderedItems: [
             orderedItem({ poItemId: "a", poRecordId: "p1", poId: "HYE-PO-260101-01", poCreatedDate: "2026-01-01", qty: 5 }),
             orderedItem({ poItemId: "b", poRecordId: "p2", poId: "HYE-PO-260201-01", poCreatedDate: "2026-02-01", qty: 5 }),
@@ -190,7 +323,7 @@ export function run({ check, assert, log }) {
     check("filled oldest to newest", three.rows.map((r) => r.qty).join(","), "5,5,2");
 
     // A partly delivered ordered item contributes only its remainder.
-    const partlyDelivered = planDelivery({
+    const partlyDelivered = planDelivery({ addressRecordId: HERE,
         orderedItems: [orderedItem({ poItemId: "a", qty: 10, deliveredQty: 7 })],
         vendorRecordId: VENDOR,
         materialRecordId: MATERIAL,
@@ -201,7 +334,7 @@ export function run({ check, assert, log }) {
 
     log("");
     log("Over-delivery, case (a) — one order in play, so the excess names it:");
-    const overOne = planDelivery({ orderedItems: one, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 13 });
+    const overOne = planDelivery({ addressRecordId: HERE, orderedItems: one, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 13 });
     check("two rows: the fill and the excess", overOne.rows.length, 2);
     check("the fill takes what was undelivered", overOne.rows[0].qty, 10);
     check("the excess is its own row", overOne.rows[1].qty, 3);
@@ -216,7 +349,7 @@ export function run({ check, assert, log }) {
     // over-delivered. The cost was worse than the imprecision: an unlinked row is
     // in no ordered item's Delivered Qty, so a delivery that arrived in full read
     // as less arrived than was invoiced.
-    const overTwo = planDelivery({ orderedItems: two, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 25 });
+    const overTwo = planDelivery({ addressRecordId: HERE, orderedItems: two, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 25 });
     check("three rows", overTwo.rows.length, 3);
     check("both orders filled", overTwo.rows.slice(0, 2).map((r) => r.qty).join(","), "10,10");
     check("the excess is 5", overTwo.rows[2].qty, 5);
@@ -236,7 +369,7 @@ export function run({ check, assert, log }) {
     log("");
     log("Over-delivery with no candidate left at all:");
     const fullyDelivered = [orderedItem({ poItemId: "a", qty: 10, deliveredQty: 10 })];
-    const noneLeft = planDelivery({
+    const noneLeft = planDelivery({ addressRecordId: HERE,
         orderedItems: fullyDelivered,
         vendorRecordId: VENDOR,
         materialRecordId: MATERIAL,
@@ -253,7 +386,7 @@ export function run({ check, assert, log }) {
 
     // Nothing of this material ordered from this vendor at all: no ordered item
     // to name.
-    const nothingOrdered = planDelivery({
+    const nothingOrdered = planDelivery({ addressRecordId: HERE,
         orderedItems: [orderedItem({ poItemId: "a", vendorRecordId: OTHER_VENDOR })],
         vendorRecordId: VENDOR,
         materialRecordId: MATERIAL,
@@ -265,7 +398,7 @@ export function run({ check, assert, log }) {
 
     log("");
     log("A supplied PO ID is a HARD restriction — excess never spills:");
-    const narrowed = planDelivery({
+    const narrowed = planDelivery({ addressRecordId: HERE,
         orderedItems: two,
         vendorRecordId: VENDOR,
         materialRecordId: MATERIAL,
@@ -287,7 +420,7 @@ export function run({ check, assert, log }) {
     // recorded only the PO-level fact on Deliveries.PO. #165 resolves it by fill
     // order, which is why this feature no longer depends on a PO holding at most
     // one ordered item per material (and so does not wait on #170).
-    const twoOrderedItemsOnePo = planDelivery({
+    const twoOrderedItemsOnePo = planDelivery({ addressRecordId: HERE,
         orderedItems: [
             orderedItem({ poItemId: "HYE-PO-260101-01-001", poRecordId: "recPO1", qty: 5 }),
             orderedItem({ poItemId: "HYE-PO-260101-01-002", poRecordId: "recPO1", qty: 5 }),
@@ -335,7 +468,7 @@ export function run({ check, assert, log }) {
     // SUBMIT, where createDeliveryAction re-runs this from a fresh read and a PO
     // may have been withdrawn in the meantime, and by a direct call on the action.
     // #162 wrote an unlinked row with blank frozen fields for this.
-    const poWithoutItem = planDelivery({
+    const poWithoutItem = planDelivery({ addressRecordId: HERE,
         orderedItems: [orderedItem({ poItemId: "a", poRecordId: "recPO1" })],
         vendorRecordId: VENDOR,
         materialRecordId: MATERIAL,
@@ -369,7 +502,7 @@ export function run({ check, assert, log }) {
         orderedItem({ poItemId: "a", poRecordId: "recPO1", poId: "HYE-PO-260101-01", poCreatedDate: "2026-01-01", qty: 5, deliveredQty: 5 }),
         orderedItem({ poItemId: "b", poRecordId: "recPO2", poId: "HYE-PO-260102-01", poCreatedDate: "2026-01-02", qty: 5, deliveredQty: 5 }),
     ];
-    const allFull = planDelivery({ orderedItems: threeOrders, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 2 });
+    const allFull = planDelivery({ addressRecordId: HERE, orderedItems: threeOrders, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 2 });
     check("nothing could be filled", allFull.allocated, 0);
     check("so the excess goes to the MOST RECENT order", allFull.rows[0].orderedItem.poItemId, "c");
     check(
@@ -381,7 +514,7 @@ export function run({ check, assert, log }) {
     // so the tail picks it. Coherent under the same reading — last to be filled,
     // last to be blamed — and unreachable on this base, where every PO carries a
     // date.
-    const withUndated = planDelivery({
+    const withUndated = planDelivery({ addressRecordId: HERE,
         orderedItems: [...threeOrders, orderedItem({ poItemId: "z", poRecordId: "recPO9", poCreatedDate: null, qty: 5, deliveredQty: 5 })],
         vendorRecordId: VENDOR,
         materialRecordId: MATERIAL,
@@ -392,19 +525,19 @@ export function run({ check, assert, log }) {
     log("");
     log("Degenerate inputs plan nothing rather than misbehaving:");
     for (const [label, qty] of [["zero", 0], ["negative", -5], ["not a number", "abc"], ["missing", undefined]]) {
-        const p = planDelivery({ orderedItems: one, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty });
+        const p = planDelivery({ addressRecordId: HERE, orderedItems: one, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty });
         check(`a ${label} quantity makes no rows`, p.rows.length, 0);
         check(`  and nothing over`, p.over, 0);
     }
-    const noOrderedItems = planDelivery({ orderedItems: [], vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 5 });
+    const noOrderedItems = planDelivery({ addressRecordId: HERE, orderedItems: [], vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 5 });
     check("an empty ordered item list is blocked, not written unattached (#165)", noOrderedItems.rows.length, 0);
     check("  with the not-ordered reason", noOrderedItems.blocked, BLOCKED.notOrdered);
-    const undefinedOrderedItems = planDelivery({ vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 5 });
+    const undefinedOrderedItems = planDelivery({ addressRecordId: HERE, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 5 });
     check("a missing ordered item list does not throw", undefinedOrderedItems.rows.length, 0);
 
     log("");
     log("totalUndelivered counts only what candidates can absorb:");
-    const mixed = planDelivery({
+    const mixed = planDelivery({ addressRecordId: HERE,
         orderedItems: [
             orderedItem({ poItemId: "a", qty: 10, deliveredQty: 4 }),
             orderedItem({ poItemId: "b", qty: 10, deliveredQty: 10 }),
@@ -775,7 +908,7 @@ export function run({ check, assert, log }) {
     log("The planner does not mutate its input:");
     const input = [orderedItem({ poItemId: "a", qty: 10 })];
     const before = JSON.stringify(input);
-    planDelivery({ orderedItems: input, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 25 });
+    planDelivery({ addressRecordId: HERE, orderedItems: input, vendorRecordId: VENDOR, materialRecordId: MATERIAL, qty: 25 });
     check("the caller's ordered item list is untouched", JSON.stringify(input), before);
     const toSort = [orderedItem({ poItemId: "b", poCreatedDate: "2026-02-01" }), orderedItem({ poItemId: "a", poCreatedDate: "2026-01-01" })];
     const orderBefore = toSort.map((l) => l.poItemId).join(",");
@@ -799,7 +932,7 @@ export function run({ check, assert, log }) {
         const state = startItems.map((l) => ({ ...l }));
         const rowsByOrderedItem = new Map(state.map((l) => [l.id, []]));
         for (let d = 0; d < deliveries.length; d++) {
-            const plan = planDelivery({
+            const plan = planDelivery({ addressRecordId: HERE,
                 orderedItems: state,
                 vendorRecordId: VENDOR,
                 materialRecordId: MATERIAL,
@@ -1016,9 +1149,35 @@ export function run({ check, assert, log }) {
             new RegExp(`\\b${candidateKey}\\b`).test(src)
         );
     }
+    // #679 — THE PREVIEW AND THE SAVE PLAN AT ONE ADDRESS WITH ONE CHOICE. The form shows what
+    // `planDelivery` answers for the address in its control and the order a row chose; the action
+    // plans with the address the form submits and the order the row sent. A plan handed a
+    // different address on either side would show one allocation and write another.
+    log("");
+    log("#679 — the form and the action hand planDelivery the same address and the same choice:");
+    const formParsed = parseFile("app/deliveries/new/DeliveryForm.js");
+    const actionParsed = parseFile("app/deliveries/new/actions.js");
+    const argSource = (parsed, name) => {
+        const call = callsTo(parsed.ast, "planDelivery")[0];
+        const prop = call?.arguments?.[0]?.properties?.find((p) => p.key?.name === name);
+        return prop ? parsed.source.slice(prop.value.start, prop.value.end) : null;
+    };
+    check("the form plans at the address in its control", argSource(formParsed, "addressRecordId"), "chosenAddressId || null");
+    assert(
+        "  which is the address it submits",
+        /name="deliveryAddressId" value=\{chosenAddressId\}/.test(formParsed.source)
+    );
+    check("the action plans at the address submitted", argSource(actionParsed, "addressRecordId"), "deliveryAddressId");
+    assert("  read off the form's own field", /formData\.get\("deliveryAddressId"\)/.test(actionParsed.source));
+    check("the form plans a chosen order as the order", argSource(formParsed, "poRecordId"), "orderRecordId");
+    check("the action plans the packing list's PO, or the order the row chose", argSource(actionParsed, "poRecordId"), "po?.id ?? chosenPoRecordId");
+    assert("  which the form sends with the row", /sent: \{ materialRecordId: row\.materialRecordId, qty: row\.qty, orderChoice \}/.test(formParsed.source));
+    assert("  and the action reads off it", /row\.orderChoice/.test(actionParsed.source));
+
     // ANTI-VACUITY for both pins, and the second half is the one that matters: a
     // name that is a PREFIX of a real one must come back absent, which is exactly
     // what the mutation above exposed.
+    check("the argument reader says no to a property no call passes", argSource(actionParsed, "warehouseRecordId"), null);
     const actionSrc = readFileSync(repoPath("app/deliveries/new/actions.js"), "utf8");
     assert("the reader test can fail — a made-up property is not found", !readsProperty(actionSrc, "orderedLine"));
     assert(

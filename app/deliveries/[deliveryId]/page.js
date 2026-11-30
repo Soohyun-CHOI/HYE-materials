@@ -13,6 +13,7 @@ import { DELIVERY_ACTIVITY_COPY, deliveryActivity } from "@/lib/deliveryLog";
 // #387 — the word for this fact is `/prs/new`'s, so the three screens that print
 // an address link name it identically. Pure module; nothing credentialed here.
 import { ADDRESS_CHOICE_COPY } from "@/lib/addressChoice";
+import { deliveredElsewhere, describeDeliveredElsewhere } from "@/lib/deliveryAddress";
 import { getVendorByRecordId } from "@/lib/airtable/vendors";
 import { itemLabel } from "@/lib/materialIdentity";
 import { getUserByRecordId, getUsersByRecordIds } from "@/lib/airtable/users";
@@ -127,6 +128,18 @@ async function renderDeliveryDetailPage({ params }) {
     const withoutOrder = itemsWithoutOrder(items);
     const offersLink = user.isAdmin && withoutOrder.length > 0;
 
+    // #679 — THE ORDERS THIS DELIVERY FILLS THAT SHIP ELSEWHERE, off the orders just read and the
+    // delivery's own address: a packing list's PO, a recorder's choice or the office's link may
+    // each name one. Read, never stored, so a corrected address (#680) or a new link moves it.
+    const elsewhere = deliveredElsewhere(
+        items.map((item) => {
+            const poItem = item.poItem?.[0] ? poItemById.get(item.poItem[0]) : null;
+            const po = poItem?.po?.[0] ? poById.get(poItem.po[0]) : null;
+            return { poRecordId: po?.id ?? null, poId: po?.poId ?? null, addressRecordId: po?.deliveryAddress?.[0] ?? null };
+        }),
+        delivery.deliveryAddress?.[0] ?? null
+    );
+
     // #387 — THE ADDRESS JOINS THE BATCH AND COSTS ONE OPERATION, not none: the
     // field is a link, so it arrives as a record id and the `Addresses` row still
     // has to be read for its label — the same measurement #314 made for a
@@ -138,10 +151,13 @@ async function renderDeliveryDetailPage({ params }) {
     // page makes anyway: the address table whole in place of its one row, and the
     // people in one batch in place of the recorder alone. A delivery with no activity
     // reads what it did, less the packing list's own read of its PO (#277, above).
+    //
+    // #679 — A DELIVERY STANDING ELSEWHERE NAMES WHERE ITS ORDER SHIPS, so it reads the address
+    // table whole in place of its one row too: one operation either way.
     const [job, vendor, addressRows] = await Promise.all([
         delivery.job?.[0] ? getJobByRecordId(delivery.job[0]) : null,
         delivery.vendor?.[0] ? getVendorByRecordId(delivery.vendor[0]) : null,
-        logged || offersLink
+        logged || offersLink || elsewhere.length > 0
             ? getAllAddresses()
             : delivery.deliveryAddress?.[0]
               ? getAddressByRecordId(delivery.deliveryAddress[0]).then((address) => (address ? [address] : []))
@@ -184,7 +200,11 @@ async function renderDeliveryDetailPage({ params }) {
         };
     });
 
-    const banners = describeDelivery(rows);
+    // #679 — with the line the form showed before it was saved, in the same words.
+    const banners = [
+        ...describeDelivery(rows),
+        ...describeDeliveredElsewhere(elsewhere, delivery.deliveryAddress?.[0] ?? null, (id) => addressLabelById.get(id)),
+    ];
 
     // #277 — one line per item recorded with no order, naming the item once the delivery holds
     // more than one (`describeDelivery`'s rule), and the office's link beneath it.
@@ -576,10 +596,12 @@ async function renderDeliveryDetailPage({ params }) {
                     is rendered text. Since #280 `line` names no row of any table, and
                     #303's rule is what keeps it off an item row. */}
                 {/* #277 — the first sentence is about rows the app allocated, so a delivery
-                    recorded wholly with no order leaves it out. */}
+                    recorded wholly with no order leaves it out. #679 — it said `oldest order
+                    first` alone, which a delivery skipping an older order shipped elsewhere made
+                    false. */}
                 <p className="mt-2 text-xs text-zinc-500">
                     {withoutOrder.length < items.length &&
-                        "The app allocated these rows — oldest order first, skipping ones already fully delivered. "}
+                        "The app allocated these rows — to the order named, or else oldest order first among those shipping to this address, skipping ones already fully delivered. "}
                     The item, the quantity, the vendor and the PO cannot be edited; correcting one
                     means deleting this delivery and entering it again.
                 </p>

@@ -53,12 +53,15 @@ import {
     correctionOptions,
     correctionRefusal,
     correctionRefusalText,
+    deliveredElsewhere,
     deliveryAddressDefault,
+    describeDeliveredElsewhere,
+    shipsElsewhere,
 } from "../../../lib/deliveryAddress.js";
 import { listJsFiles, parseFile, parseSource, repoPath, toPosix, walk, resolveFunction, callsTo, insideCallTo } from "./_ast.mjs";
 import { isMain, standalone } from "./_harness.mjs";
 
-export const title = "Where a delivery actually arrived, and correcting it (#387, #680)";
+export const title = "Where a delivery actually arrived, correcting it, and where its orders ship (#387, #680, #679)";
 
 /** Every `OBJ.key` member expression in a file, as `key` strings. */
 function memberKeys(parsed, objectName) {
@@ -261,9 +264,11 @@ export function run({ check, assert, log }) {
         assert(`    and ADDRESS_CHOICE_COPY has it`, borrowed in ADDRESS_CHOICE_COPY);
     }
     // Every key is read by the form, but the refusal of an address off the job, which is the
-    // action's and the correction's (#680).
+    // action's and the correction's (#680), and #679's two, which section 9 follows to their
+    // readers: the sentence through `describeDeliveredElsewhere`, the mark on the list.
     const readByForm = memberKeys(form, "DELIVERY_ADDRESS_COPY");
-    const unread = Object.keys(DELIVERY_ADDRESS_COPY).filter((k) => !readByForm.has(k));
+    const READ_ELSEWHERE = ["elsewhere", "elsewhereMark"];
+    const unread = Object.keys(DELIVERY_ADDRESS_COPY).filter((k) => !readByForm.has(k) && !READ_ELSEWHERE.includes(k));
     check("every key is read by the form but the refusal", unread.join(" "), "offJob");
     assert("  which the action gives", memberKeys(actions, "DELIVERY_ADDRESS_COPY").has("offJob"));
     // `taken` IS A CLAIM ABOUT THE VALUE AND THE OTHER TWO ARE ABOUT THE ORDERS, so
@@ -405,6 +410,63 @@ export function run({ check, assert, log }) {
     const parentGone = callsTo(deleteFn, "destroy").map((c) => c.start).at(-1) ?? -1;
     assert("a delete takes the delivery's activity rows before the delivery", logGone > 0 && logGone < parentGone);
 
+    // ── 9: where it stands against where its orders ship (#679) ────────────
+    log("");
+    log("a delivery standing where an order it fills does not ship says so (#679):");
+    check("an order shipping elsewhere is elsewhere", shipsElsewhere("yard", "site"), true);
+    check("  one shipping here is not", shipsElsewhere("site", "site"), false);
+    // AN ORDER RECORDING NO ADDRESS IS NEVER ELSEWHERE: #386 backfilled none, and counting
+    // silence as another address would send nearly every delivery to the recorder's choice.
+    check("  nor one recording no address", shipsElsewhere(null, "site"), false);
+    check("  and a delivery standing nowhere is not judged", shipsElsewhere("yard", null), false);
+    const held = [
+        { poRecordId: "po1", poId: "HYE-PO-1", addressRecordId: "yard" },
+        { poRecordId: "po1", poId: "HYE-PO-1", addressRecordId: "yard" },
+        { poRecordId: "po2", poId: "HYE-PO-2", addressRecordId: null },
+        { poRecordId: "po3", poId: "HYE-PO-3", addressRecordId: "site" },
+        { poRecordId: "po4", poId: "HYE-PO-4", addressRecordId: "shop" },
+    ];
+    check(
+        "the orders it holds that ship elsewhere, one each, in the order given",
+        deliveredElsewhere(held, "site").map((o) => o.poId).join(" "),
+        "HYE-PO-1 HYE-PO-4"
+    );
+    check("  and none for a delivery standing where they all ship or say nothing", deliveredElsewhere(held.slice(2, 4), "site").length, 0);
+    const labels = new Map([["site", "Bastrop Pump Station - Site"], ["yard", "Elgin Pipe Yard"]]);
+    check(
+        "the sentence names where it stands, the order and where the order ships",
+        describeDeliveredElsewhere(deliveredElsewhere(held, "site").slice(0, 1), "site", (id) => labels.get(id))[0].text,
+        "Delivered to Bastrop Pump Station - Site; HYE-PO-1 ships to Elgin Pipe Yard."
+    );
+    check("  in the word the list marks and filters by", DELIVERY_ADDRESS_COPY.elsewhereMark, "Delivered elsewhere");
+    // ONE SENTENCE BEFORE IT IS SAVED AND AFTER: the form and the delivery's page both build it
+    // with the one function, so the two cannot word it apart.
+    const detail = parseFile("app/deliveries/[deliveryId]/page.js");
+    for (const [name, parsed] of [["the form", form], ["the delivery's page", detail]]) {
+        check(`  ${name} builds it with describeDeliveredElsewhere`, callsTo(parsed.ast, "describeDeliveredElsewhere").length, 1);
+    }
+    check("  and neither spells it", [form, detail].filter((p) => memberKeys(p, "DELIVERY_ADDRESS_COPY").has("elsewhere")).length, 0);
+    assert(
+        "the delivery's page reads the address table whole when an order ships elsewhere, one operation either way",
+        /logged \|\| offersLink \|\| elsewhere\.length > 0\s*\?\s*getAllAddresses\(\)/.test(detail.source)
+    );
+    const listPage = parseFile("app/deliveries/page.js");
+    const listClient = parseFile("app/deliveries/DeliveriesListClient.js");
+    check("the list judges each delivery with deliveredElsewhere", callsTo(listPage.ast, "deliveredElsewhere").length, 1);
+    assert("  off the lookup its read of ordered items carries", readsMember(listPage.ast, "orderedItem", "poDeliveryAddressRecordId"));
+    assert("  and its rows wear the mark", memberKeys(listClient, "DELIVERY_ADDRESS_COPY").has("elsewhereMark"));
+    // READ, NEVER STORED: a corrected address (#680) or a link (#277) moves it with nothing to
+    // keep in step, so no writer of a delivery or its rows names it.
+    for (const rel of ["lib/airtable/deliveries.js", "lib/airtable/deliveryItems.js"]) {
+        assert(`  and ${rel} stores nothing of it`, !/lsewhere/.test(parseFile(rel).source));
+    }
+    // THE DEFAULT IS ASKED OF THE ORDERS AWAITING EACH MATERIAL, NOT OF THE PLAN: the plan narrows
+    // by the address, so a default read off it would answer its own question.
+    const defaultArgument = callsTo(form.ast, "deliveryAddressDefault")[0]?.arguments?.[0];
+    const defaultSource = defaultArgument ? form.source.slice(defaultArgument.start, defaultArgument.end) : "";
+    assert("the form's default asks awaitedOrderedItems", /awaitedOrderedItems\(/.test(defaultSource));
+    check("  and reads no plan", /plansByMaterial|planDelivery/.test(defaultSource), false);
+
     // ── anti-vacuity ───────────────────────────────────────────────────────
     log("");
     log("anti-vacuity — every matcher is seen to be able to say no:");
@@ -449,7 +511,8 @@ export function run({ check, assert, log }) {
         )
     );
     check("the rule reaches five states", states.size, 5);
-    assert("the constant holds the control's words", Object.keys(DELIVERY_ADDRESS_COPY).length === 8);
+    // Eight for the control and the correction's refusal, and #679's sentence and mark.
+    assert("the constant holds the control's words", Object.keys(DELIVERY_ADDRESS_COPY).length === 10);
     // Section 8's refusal rule has to answer null as well as every key, or its checks are what a
     // constant reports.
     const j = { id: "j" };

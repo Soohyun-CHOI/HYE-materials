@@ -350,6 +350,9 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     // -----------------------------------------------------------------------
     console.log("\nPart B — Delivered Qty on the FIRST read after a Delivery Item is created:");
     const targetOrderedItem = ourItems.find((l) => l.poRecordId === po1);
+    // #679 — where this run's deliveries stand, which a plan naming no order is narrowed by. Its
+    // orders record no address, so every one of them may take a delivery here.
+    const deliveryAt = await deliveryAddressFor(job.id);
     const delivery1 = await createDelivery({
         jobRecordId: job.id,
         deliveryAddressRecordId: await deliveryAddressFor(job.id),
@@ -406,6 +409,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     const fresh = await getDeliveryCandidates([job]);
     const freshItems = fresh.orderedItems.filter((l) => l.itemName === itemName);
     const plan = planDelivery({
+        addressRecordId: deliveryAt,
         orderedItems: freshItems,
         vendorRecordId: vendorA.id,
         materialRecordId,
@@ -442,6 +446,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     console.log("\nPart D — over-delivery: flagged, its own row, and ATTACHED (#165):");
     const afterSplit = await getDeliveryCandidates([job]);
     const overPlan = planDelivery({
+        addressRecordId: deliveryAt,
         orderedItems: afterSplit.orderedItems.filter((l) => l.itemName === itemName),
         vendorRecordId: vendorA.id,
         materialRecordId,
@@ -541,6 +546,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
 
     const afterWithdraw = await getDeliveryCandidates([job]);
     const valvePlan = planDelivery({
+        addressRecordId: deliveryAt,
         orderedItems: afterWithdraw.orderedItems.filter((l) => l.itemName === `${TAG} Valve`),
         vendorRecordId: vendorB.id,
         materialRecordId: valveBefore[0].materialRecordId,
@@ -624,6 +630,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
 
     for (const [materialId, qty] of [[pipeMaterialId, 2], [boltMaterialId, 60]]) {
         const p = planDelivery({
+            addressRecordId: deliveryAt,
             orderedItems: forMulti.orderedItems, vendorRecordId: vendorA.id,
             materialRecordId: materialId, qty,
         });
@@ -670,6 +677,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     assert(
         "so the ordered item is no longer a candidate for the next delivery",
         !planDelivery({
+            addressRecordId: deliveryAt,
             orderedItems: boltAfter.orderedItems,
             vendorRecordId: vendorA.id,
             materialRecordId: boltMaterialId,

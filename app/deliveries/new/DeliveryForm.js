@@ -7,15 +7,23 @@ import CategoryPicker from "@/app/components/CategoryPicker";
 import { refuseOversizeUpload } from "@/lib/uploadLimit";
 import { createDeliveryAction } from "./actions";
 import {
+    ALLOCATION_COPY,
+    BLOCKED,
     availableItemOptions,
+    awaitedOrderedItems,
     buildItemOptions,
     describePlan,
     itemOptionLabel,
     planDelivery,
 } from "@/lib/deliveryAllocation";
 import { ADDRESS_CHOICE_COPY } from "@/lib/addressChoice";
-import { DELIVERY_ADDRESS_COPY, addAddressPath, deliveryAddressDefault } from "@/lib/deliveryAddress";
-import { NO_ORDER_COPY, noOrderItemNaming, orderedMaterialKeys } from "@/lib/deliveryLink";
+import {
+    DELIVERY_ADDRESS_COPY,
+    addAddressPath,
+    deliveryAddressDefault,
+    describeDeliveredElsewhere,
+} from "@/lib/deliveryAddress";
+import { LINK_COPY, NO_ORDER_COPY, noOrderItemNaming, orderedMaterialKeys } from "@/lib/deliveryLink";
 import { addressesOnJob } from "@/lib/jobAddresses";
 import { CANONICAL_UNITS } from "@/lib/units";
 
@@ -32,7 +40,10 @@ import { CANONICAL_UNITS } from "@/lib/units";
 // #277 — A ROW IS ONE OF TWO KINDS. `order` picks a material from the vendor's orders on the job,
 // as every row did; `noOrder` names one through the catalog, as `/prs/new` names an item, and is
 // recorded with no order for the office to link (`lib/deliveryLink.js`).
-const EMPTY_ROW = { mode: "order", materialRecordId: "", qty: "", codes: ["", "", "", ""], size: "", maker: "", unit: "" };
+// #679 — `orderChoice` is what the recorder chose where the row's orders ship elsewhere: an
+// order's record id, `NONE`, or "" for nothing yet. Read only while the row asks for it.
+const EMPTY_ROW = { mode: "order", materialRecordId: "", qty: "", orderChoice: "", codes: ["", "", "", ""], size: "", maker: "", unit: "" };
+const NONE = "none";
 const NO_ORDER_ROW = { ...EMPTY_ROW, mode: "noOrder" };
 
 /**
@@ -161,29 +172,72 @@ export default function DeliveryForm({
     // the list's, which says to pick one.
     const modeOf = (row) => (effectiveVendorId && itemOptions.length === 0 ? "noOrder" : row.mode);
 
+    // #387 — WHERE IT WAS DELIVERED, DEFAULTED FROM THE ORDERS STILL AWAITING ITS ITEMS. The rule
+    // itself is `lib/deliveryAddress.js`, so this component decides nothing — it renders the answer
+    // and the sentence that goes with it.
+    //
+    // #679 — ASKED OF THE ORDERS AWAITING EACH MATERIAL, NOT OF THE PLAN, AND ABOVE IT: the plan
+    // narrows by this address now, so it cannot also say what the address should be.
+    //
+    // #680 — AND ONLY AMONG THE JOB'S OWN ADDRESSES. A delivery's address is where
+    // the job's stock is counted, so the list is `addressesOnJob` and nothing else,
+    // and an address the orders agree on that is not the job's is no default.
+    const jobAddresses = useMemo(() => addressesOnJob(selectedJob, addresses), [selectedJob, addresses]);
+    const addressDefault = useMemo(() => {
+        const materials = new Set(
+            effectiveVendorId ? rows.filter((r) => r.mode === "order" && r.materialRecordId).map((r) => r.materialRecordId) : []
+        );
+        return deliveryAddressDefault(
+            [...materials].flatMap((materialRecordId) =>
+                awaitedOrderedItems({ orderedItems: jobOrderedItems, vendorRecordId: effectiveVendorId, materialRecordId, poRecordId })
+            ),
+            jobAddresses.map((a) => a.id)
+        );
+    }, [rows, jobOrderedItems, effectiveVendorId, poRecordId, jobAddresses]);
+    const chosenAddressId = pickedAddressId || addressDefault.addressId || "";
+    const jobHasNoAddress = Boolean(selectedJob) && jobAddresses.length === 0;
+    const addressLabelById = useMemo(() => new Map(addresses.map((a) => [a.id, a.addressLabel])), [addresses]);
+
+    // #679 — ONE PLAN PER MATERIAL, THE ACTION'S OWN: the same `planDelivery`, handed the same
+    // address and the same choice `createDeliveryAction` is sent, so what this shows is what the
+    // save writes. `asked` is the plan with no order chosen, which says whether the row asks;
+    // `plan` is what would be written — the chosen order's, none for `None of these`, and nothing
+    // while the address is not picked and no PO names an order.
     const plansByMaterial = useMemo(() => {
         if (!effectiveVendorId) return new Map();
         const wanted = new Map();
         for (const row of rows) {
             const q = Number(row.qty);
             if (row.mode !== "order" || !row.materialRecordId || !Number.isFinite(q) || q <= 0) continue;
-            wanted.set(row.materialRecordId, (wanted.get(row.materialRecordId) || 0) + q);
+            const prev = wanted.get(row.materialRecordId);
+            wanted.set(row.materialRecordId, { qty: (prev?.qty || 0) + q, orderChoice: prev ? prev.orderChoice : row.orderChoice });
         }
         const out = new Map();
-        for (const [material, qty] of wanted) {
-            out.set(
-                material,
+        for (const [material, { qty, orderChoice }] of wanted) {
+            if (!poRecordId && !chosenAddressId) {
+                out.set(material, { asked: null, plan: null, choice: "", awaitingAddress: true });
+                continue;
+            }
+            const plan = (orderRecordId) =>
                 planDelivery({
                     orderedItems: jobOrderedItems,
                     vendorRecordId: effectiveVendorId,
                     materialRecordId: material,
-                    poRecordId,
+                    poRecordId: orderRecordId,
+                    addressRecordId: chosenAddressId || null,
                     qty,
-                })
-            );
+                });
+            const asked = plan(poRecordId);
+            if (asked.blocked !== BLOCKED.ordersElsewhere) {
+                out.set(material, { asked: null, plan: asked, choice: "" });
+                continue;
+            }
+            const offered = asked.elsewhereOrders.some((o) => o.poRecordId === orderChoice);
+            const choice = orderChoice === NONE || offered ? orderChoice : "";
+            out.set(material, { asked, plan: choice && choice !== NONE ? plan(choice) : null, choice });
         }
         return out;
-    }, [rows, jobOrderedItems, effectiveVendorId, poRecordId]);
+    }, [rows, jobOrderedItems, effectiveVendorId, poRecordId, chosenAddressId]);
 
     // Nothing left to add once every option is on a row, so the control that would
     // add an unfillable row is disabled rather than left to produce one.
@@ -250,7 +304,9 @@ export default function DeliveryForm({
     }
 
     function updateRow(index, field, value) {
-        setRows((prev) => prev.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
+        // #679 — an order chosen for one material is no answer for another.
+        const reset = field === "materialRecordId" ? { orderChoice: "" } : {};
+        setRows((prev) => prev.map((r, i) => (i === index ? { ...r, [field]: value, ...reset } : r)));
     }
     function addRow() {
         // #277 — once every item the vendor's orders list is on a row, the next one is recorded
@@ -280,38 +336,24 @@ export default function DeliveryForm({
         }
     }
 
-    // #387 — WHERE IT ARRIVED, DEFAULTED FROM THE ORDERS THE PLAN ATTACHES TO. Read
-    // off the plans rather than off the rows, for `delivery` above's reason: a
-    // material reaches an order only through allocation, so the rows cannot say
-    // which orders are in play and the plan can. The rule itself is
-    // `lib/deliveryAddress.js`, so this component decides nothing — it renders the
-    // answer and the sentence that goes with it.
-    //
-    // #680 — AND ONLY AMONG THE JOB'S OWN ADDRESSES. A delivery's address is where
-    // the job's stock is counted, so the list is `addressesOnJob` and nothing else,
-    // and an address the orders agree on that is not the job's is no default.
-    const jobAddresses = useMemo(() => addressesOnJob(selectedJob, addresses), [selectedJob, addresses]);
-    const addressDefault = useMemo(
-        () =>
-            deliveryAddressDefault(
-                [...plansByMaterial.values()].flatMap((p) =>
-                    (p.rows || []).map((r) => r.orderedItem).filter(Boolean)
-                ),
-                jobAddresses.map((a) => a.id)
-            ),
-        [plansByMaterial, jobAddresses]
-    );
-    const chosenAddressId = pickedAddressId || addressDefault.addressId || "";
-    const jobHasNoAddress = Boolean(selectedJob) && jobAddresses.length === 0;
-
     // #277 — what each row sends: a material and a quantity for a row on the vendor's orders, the
     // leaf code, size, maker, unit and quantity for one recorded with no order, which the action
     // resolves to a material. A row is filled when it lacks nothing; one begun and not finished
     // holds the button, as it did.
+    // #679 — a row whose orders ship elsewhere is filled once the recorder has chosen, and sends the
+    // choice: the action honors it as this preview did, and plans nothing else for the row.
     const sentRows = rows.map((row) => {
         if (modeOf(row) === "order") {
-            const filled = Boolean(row.materialRecordId) && Number(row.qty) > 0;
-            return { row, filled, begun: Boolean(row.materialRecordId) || row.qty !== "", sent: { materialRecordId: row.materialRecordId, qty: row.qty } };
+            const planned = plansByMaterial.get(row.materialRecordId) ?? null;
+            const orderChoice = planned?.asked ? planned.choice : "";
+            const filled = Boolean(row.materialRecordId) && Number(row.qty) > 0 && (!planned?.asked || Boolean(orderChoice));
+            return {
+                row,
+                filled,
+                begun: Boolean(row.materialRecordId) || row.qty !== "",
+                sent: { materialRecordId: row.materialRecordId, qty: row.qty, orderChoice },
+                withoutOrder: orderChoice === NONE,
+            };
         }
         const naming = noOrderNaming(row);
         return {
@@ -323,16 +365,18 @@ export default function DeliveryForm({
         };
     });
     const filledRows = sentRows.filter((r) => r.filled).map((r) => r.sent);
-    const everyRowWithoutOrder = filledRows.length > 0 && filledRows.every((r) => r.noOrder);
-    // NO BLOCKED-PLAN BRANCH HERE, and that is measured rather than assumed (#165).
+    const everyRowWithoutOrder =
+        filledRows.length > 0 && sentRows.filter((r) => r.filled).every((r) => r.sent.noOrder || r.withoutOrder);
+    // NO REFUSAL BRANCH HERE, and that is measured rather than assumed (#165).
     // This form cannot produce one: with a PO in use the item options are built
     // from that PO's OWN ordered items (see itemOptions above), and both the
     // checkbox and the PO input reset the rows, so a selection made before the PO
     // was typed cannot survive into a mismatch either. Every material a row can
     // hold therefore has a candidate ordered item, so planDelivery never returns
-    // `blocked`. The refusal lives in createDeliveryAction, which is where it is
+    // either refusal. They live in createDeliveryAction, which is where they are
     // reachable — a PO can be withdrawn while this form sits open, and the action
-    // re-reads.
+    // re-reads. The one blocked plan this form does meet is #679's question, which
+    // it draws as the choice it asks for (`plansByMaterial`).
     const canSubmit =
         !pending &&
         photo.status === "done" &&
@@ -580,7 +624,8 @@ export default function DeliveryForm({
                         }
 
                         const option = optionByMaterial.get(row.materialRecordId) || null;
-                        const plan = plansByMaterial.get(row.materialRecordId) || null;
+                        const planned = plansByMaterial.get(row.materialRecordId) || null;
+                        const plan = planned?.plan ?? null;
                         // An item another row already claimed is not offered here —
                         // same rule as the invoice form's per-item PO Item dropdown
                         // (#91). This row's own selection always stays, or the
@@ -592,13 +637,32 @@ export default function DeliveryForm({
                         // other way must not print the same allocation twice.
                         const isFirstOfMaterial =
                             rows.findIndex((r) => r.materialRecordId === row.materialRecordId) === i;
+                        const chosenPoId = planned?.asked
+                            ? planned.asked.elsewhereOrders.find((o) => o.poRecordId === planned.choice)?.poId ?? null
+                            : null;
                         const messages =
                             plan && isFirstOfMaterial
-                                ? describePlan(plan, {
-                                      unit: option?.unit || "",
-                                      poId: usingPo ? poId.trim() : null,
-                                  })
+                                ? [
+                                      ...describePlan(plan, {
+                                          unit: option?.unit || "",
+                                          poId: usingPo ? poId.trim() : null,
+                                          chosenPoId,
+                                      }),
+                                      // #679 — an order shipping elsewhere, named on the packing
+                                      // list or chosen below, in the words the delivery's page says.
+                                      ...describeDeliveredElsewhere(plan.elsewhere, chosenAddressId, (id) => addressLabelById.get(id)),
+                                  ]
                                 : [];
+                        // #679 — the question, in the words the action refuses with when it is
+                        // sent unanswered.
+                        const question =
+                            planned?.asked && isFirstOfMaterial
+                                ? describePlan(planned.asked, {
+                                      label: option ? itemOptionLabel(option) : "",
+                                      jobCode: selectedJob?.jobCode ?? "",
+                                      addressLabel: addressLabelById.get(chosenAddressId) ?? "",
+                                  })[0]
+                                : null;
 
                         return (
                             <div
@@ -682,13 +746,59 @@ export default function DeliveryForm({
                                     </button>
                                 )}
 
-                                {/* The fourth state: ordered, but already fully delivered. */}
-                                {option && option.undelivered === 0 && (
+                                {/* The fourth state: ordered, but already fully delivered. Not
+                                    while the row asks which order (#679): `None of these` is
+                                    flagged as nothing. */}
+                                {option && option.undelivered === 0 && !planned?.asked && (
                                     <p className="mt-2 text-xs text-amber-700">
                                         Everything ordered from this vendor for this item on this job
                                         is already delivered. Recording it will be flagged as
                                         over-delivered — check the packing list against the order.
                                     </p>
+                                )}
+
+                                {/* #679 — nothing to show until the address is picked, since
+                                    with no PO named it decides which orders the item fills. */}
+                                {planned?.awaitingAddress && isFirstOfMaterial && (
+                                    <p className="mt-2 border-t border-zinc-100 pt-2 text-xs text-zinc-500">
+                                        {ALLOCATION_COPY.preview.noAddress}
+                                    </p>
+                                )}
+
+                                {/* #679 — NO ORDER SHIPS IT HERE, OR NONE HERE IS WAITING FOR IT:
+                                    the recorder chooses which order shipping elsewhere it belongs
+                                    to, each with what it still awaits and where it ships — the
+                                    office link's note — or none, recorded as #277 records an item
+                                    with no order. */}
+                                {question && (
+                                    <div className="mt-2 border-t border-zinc-100 pt-2 text-xs">
+                                        <label htmlFor={`order-${i}`} className="block text-amber-700">
+                                            {question.text}
+                                        </label>
+                                        <select
+                                            id={`order-${i}`}
+                                            value={planned.choice}
+                                            onChange={(e) => updateRow(i, "orderChoice", e.target.value)}
+                                            className={inputClass}
+                                        >
+                                            <option value="">{LINK_COPY.unchosen}</option>
+                                            {planned.asked.elsewhereOrders.map((o) => (
+                                                <option key={o.poRecordId} value={o.poRecordId}>
+                                                    {o.poId}
+                                                    {" — "}
+                                                    {LINK_COPY.optionNote({
+                                                        undelivered: o.undelivered,
+                                                        unit: option?.unit || "",
+                                                        addressLabel: addressLabelById.get(o.addressRecordId) ?? null,
+                                                    })}
+                                                </option>
+                                            ))}
+                                            <option value={NONE}>{ALLOCATION_COPY.preview.noneOfThese}</option>
+                                        </select>
+                                        {planned.choice === NONE && (
+                                            <p className="mt-1 text-amber-700">{NO_ORDER_COPY.tail()}</p>
+                                        )}
+                                    </div>
                                 )}
 
                                 {plan && isFirstOfMaterial && (
@@ -740,9 +850,12 @@ export default function DeliveryForm({
                 {/* #277 — `An order placed before this app recorded deliveries will not appear
                     here — keep the packing list and tell the office.` ended the line above. Such
                     an item is recorded with no order now, and the office links it. */}
+                {/* #679 — `and asks…`: where only an order shipping elsewhere could take an item,
+                    the recorder chooses, and the sentence said the app always did. */}
                 <p className="mt-1 text-xs text-zinc-500">
-                    The app decides which order each item belongs to. Correcting an item or a quantity
-                    later means deleting this delivery and entering it again.
+                    The app decides which order each item belongs to, and asks when only an order
+                    shipping elsewhere could take it. Correcting an item or a quantity later means
+                    deleting this delivery and entering it again.
                 </p>
             </div>
 
