@@ -26,6 +26,7 @@ import {
 } from "@/lib/listFilters";
 import { StatusChip } from "@/app/components/DeliveryStatusMarks";
 import { NO_ORDER_COPY } from "@/lib/deliveryLink";
+import { DELIVERY_ADDRESS_COPY } from "@/lib/deliveryAddress";
 import { LIST_TABLE_CLASS } from "@/app/components/listTableWidth";
 import ListFilterBar, { ListPageFoot, useListFilters } from "@/app/components/ListFilterBar";
 
@@ -181,6 +182,13 @@ export default function DeliveriesListClient({ rows, options, initialFilters, in
                                                 {row.holdsItemWithoutOrder && (
                                                     <span className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
                                                         {NO_ORDER_COPY.mark}
+                                                    </span>
+                                                )}
+                                                {/* #679 — an order it fills ships somewhere other
+                                                    than where it stands, the word its filter says. */}
+                                                {row.deliveredElsewhere && (
+                                                    <span className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
+                                                        {DELIVERY_ADDRESS_COPY.elsewhereMark}
                                                     </span>
                                                 )}
                                             </span>

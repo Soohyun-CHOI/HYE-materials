@@ -69,7 +69,8 @@ until #278, which emptied it while the only way to reach it was a link emptied i
 Airtable; #277 made the state the app's own, and a hand-emptied link reads the same.
 
 **evidence — the allocation caveat under the table.** That the app allocated the
-rows oldest order first, skipping ones already fully delivered, and that the
+rows to the order named, or else oldest order first among those shipping to the
+delivery's address (#679), skipping ones already fully delivered, and that the
 item, quantity, vendor and order cannot be edited. Always present, because it
 describes how every row above it came to be — but its first sentence is left out of
 a delivery recorded wholly with no order (#277), which the app allocated nothing of.
@@ -91,6 +92,15 @@ headline block, naming the excess and — where the app can attribute it — whi
 order it went beyond. Where it cannot be attributed to one order, a different
 sentence says so. Several can appear at once, because several materials can each
 exceed.
+
+**When an order the delivery fills ships somewhere other than where it stands
+(#679):** one amber banner per such order, after those, `Delivered to {address}; {PO}
+ships to {address}.` — the sentence the entry form showed before it was saved. The
+order may be the packing list's, one the recorder chose, or one the office linked an
+item to; an order recording no address is never one. It is read off the delivery's
+address and the order's each time, so correcting the address or linking an item moves
+it. Such a page reads the address table whole for the order's address, in place of its
+one row: one operation either way.
 
 **On the same row of the table, when part of a slice was the excess:** a small
 amber `(N over)` after the quantity. **Only the excess is colored, never the

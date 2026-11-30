@@ -11,6 +11,14 @@ make a **judgment while the reader watches**: the app decides which order each i
 belongs to, and shows that decision before it is saved. Half the screen is that
 preview.
 
+**Where it was delivered decides which orders it fills (#679)** when the packing list
+names no order: only orders shipping to that address, and orders recording no address,
+oldest first. Where no order ships an item there, or every one that does is delivered
+in full while an order shipping elsewhere still waits for it, the app does not choose:
+the reader picks which of those orders it belongs to, or none. A packing list naming
+an order still limits the item to that order, wherever it was delivered. Either way,
+an item going to an order that ships elsewhere is said so before it is saved.
+
 **An item no order has is recorded with no order (#277)** — nothing in the app ordered
 it, or nothing on the job from the vendor that delivered it. It still counts as stock
 at the address it was delivered to, and it waits on the deliveries list as
@@ -80,8 +88,9 @@ because both describe how the list itself was built:
   It also said an order placed before the app recorded deliveries would not appear,
   and to keep the packing list and tell the office; #277 records such an item with
   no order, so that clause went.
-- that the app decides which order each item belongs to, and that correcting an
-  item or a quantity later means deleting the delivery and entering it again.
+- that the app decides which order each item belongs to, and asks when only an
+  order shipping elsewhere could take it (#679), and that correcting an item or a
+  quantity later means deleting the delivery and entering it again.
 
 **action — `Received Date`.**
 
@@ -89,9 +98,11 @@ because both describe how the list itself was built:
 addresses the chosen job uses and no other (#680): a delivery's address is where
 the job's stock is counted, so another job's address, or a supplier's, would put
 this job's material where none of its screens can say why. **The app fills it in
-from the orders the items above attach to**, and the reader can change it: the
+from the orders still waiting for the items above**, and the reader can change it: the
 order says where the material was meant to go and this says where it was
-delivered, which is a different fact and the reason the field exists. It is the
+delivered, which is a different fact and the reason the field exists. **With no
+order named on the packing list it also decides which orders the items fill (#679)**,
+so open orders shipping to two places are two rivals and nothing is preselected. It is the
 same control and the same word as the request form's own address picker, but one
 list where that form's has two groups, since a request may name any address.
 
@@ -131,12 +142,31 @@ recorded with no order (#277).
 that row saying everything ordered from this vendor for this item on this job is
 already delivered, that recording it will be flagged as over-delivered, and to
 check the packing list against the order. It does **not** block the entry — the
-packing list is the fact and the app records it.
+packing list is the fact and the app records it. Not while the row asks which order
+(#679), since `None of these` flags nothing.
 
 **When the app can plan the allocation:** a preview under the first row for each
 material, separated by a rule, listing one line per order the quantity will be
 split across — the order's ID — with an amber `over-delivered` beside any row that
-exceeds. This is the app showing its work before the reader commits.
+exceeds. This is the app showing its work before the reader commits. **With no
+order named, it waits for the address (#679)**, which decides the orders: until one is
+picked the row says `Pick where the material was delivered to see which order it goes
+to.` in gray.
+
+**When no order ships an item where it was delivered (#679):** in place of the preview,
+an amber question over a choice — `No order on {job} ships {item} to {address}. Choose
+the order it belongs to, or record it without an order.`, or, where orders there exist
+but are all delivered in full while one elsewhere still waits, a first sentence saying
+those orders are already delivered in full and the same second one. The choice opens on
+`Pick an order` and lists each order shipping elsewhere with what it still awaits and
+where it ships — the office link's note — and last `None of these, record it without
+an order`. A chosen order is previewed as a packing list's order is; `None of these`
+says the 2a sentence's second half and records the item with no order, its material the
+one the row picked. The row cannot be saved until it is answered.
+
+**When an order the item goes to ships elsewhere (#679):** the packing list's order or
+one the reader chose, an amber line in the preview, `Delivered to {address}; {PO} ships
+to {address}.` — the words the delivery's page says afterwards.
 
 **When a row recorded with no order names its item (#277):** the design's sentence
 under it in amber, `No order on {job} has {item}. It goes into stock and shows in
@@ -155,7 +185,8 @@ record it against.`
 
 **When the packing list named an order and the quantity exceeds it:** a sentence
 saying that, because the packing list names that order, the extra is recorded
-against it and flagged rather than allocated to another order.
+against it and flagged rather than allocated to another order. An order the reader
+chose says the same with `Because you chose {PO}` for the reason (#679).
 
 **No invoice is mentioned on this screen (#640).** A box above the date said which
 invoice the app had matched to this delivery until #640 removed the pairing:
@@ -202,7 +233,13 @@ Four places, one word, one meaning.
 
 **The allocation preview is the same rule that writes the rows**, and the delivery
 detail's `Recorded against` table is the same allocation read back. A reader should
-recognize the second from the first.
+recognize the second from the first. **So is the question and the choice (#679)**: the
+save plans at the address and with the order the form showed, and refuses an item sent
+unanswered with the question's own words.
+
+**`Delivered to {address}; {PO} ships to {address}.` is the delivery page's sentence
+too, and `Delivered elsewhere` the list's word for the same fact (#679).** `Delivered`
+and not `arrived`, the word this app spends on nothing.
 
 **The photo requirement matches the quotation on the request form and the file on
 the invoice form.** In all three the document is what makes the record a record.

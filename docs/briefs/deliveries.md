@@ -20,11 +20,16 @@ list is and how it is ordered, not a state.
 **action.** A `Record a delivery` link beside the heading.
 
 **action — a filter bar,** the same component all four document lists carry
-(#324). Five controls: a search box reading `Search by Delivery ID, vendor or job`
+(#324). Seven controls: a search box reading `Search by Delivery ID, vendor or job`
 (#325); a job picker and a vendor picker, each taking several at once and each
-searchable; a `Recorded by me` checkbox; an `Over-delivered` checkbox; and since #277
-a `No order, office to check` checkbox (`?noorder=1`), the design's words. There is
+searchable; a `Recorded by me` checkbox; an `Over-delivered` checkbox; since #277
+a `No order, office to check` checkbox (`?noorder=1`), the design's words; and since
+#679 a `Delivered elsewhere` checkbox (`?elsewhere=1`). There is
 no date range, and the ordering is always newest first and cannot be changed.
+
+**`Delivered elsewhere` is a filter for the same reason (#679):** the delivery's own
+address against where the orders its own rows fill ship — a state with no degrees and
+no end, which nobody waits on.
 
 **`No order, office to check` is a filter and not a strip, by #324's rule:** it is a
 state the delivery's own item rows hold — an item naming no order — rather than a wait
@@ -110,6 +115,13 @@ frame.
 for the same reason that tag is here — it is a fact of this delivery's own rows. It goes
 once the office links the item to an order. Beside a long item label it wraps the cell
 to a second line, as the other tag does.
+
+**When an order the delivery fills ships somewhere other than where it stands
+(#679):** an amber `Delivered elsewhere` tag after those two, the word its filter
+says; the delivery's page names which order and where it ships. It costs this list no
+operation: where each order ships comes with the ordered items it reads for the
+`Invoiced` column. A delivery recorded before #679 can wear it, having filled the
+oldest order wherever that order shipped.
 
 **A deleted delivery lands here and this screen says nothing about it.** Deleting
 is the one act with no document to return to, so it returns to the list — and

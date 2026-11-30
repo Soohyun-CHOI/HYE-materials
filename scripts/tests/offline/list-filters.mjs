@@ -119,6 +119,9 @@ const SETTLED = {
         // #277 — an item recorded with no order: an empty `PO Item` on the delivery's own
         // item rows, so a state the rule makes a filter, as `over` is.
         ["noorder", CONTROL.toggle],
+        // #679 — the delivery's address against the orders its own rows fill: a state with no
+        // degrees and no end, so a filter, as `over` is.
+        ["elsewhere", CONTROL.toggle],
     ],
     "/invoices": [
         ["q", CONTROL.search],

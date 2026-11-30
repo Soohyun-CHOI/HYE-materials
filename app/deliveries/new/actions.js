@@ -22,12 +22,21 @@ import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { closedJobRefusal } from "@/lib/closedJob";
 import { getCategoriesByLeafCode } from "@/lib/airtable/materialCategories";
 import { upsertMaterial } from "@/lib/airtable/materials";
-import { NO_ORDER_COPY, noOrderItemLack } from "@/lib/deliveryLink";
+import { NO_ORDER_COPY, linkRefusalText, noOrderItemLack } from "@/lib/deliveryLink";
 import { CATEGORY_PICKER_COPY, categoryItemFields } from "@/lib/materialCategory";
 import { materialIdentityKey, materialIdentityParts } from "@/lib/materialIdentity";
 
 /** What a quantity that is not a positive number is told, for either kind of item. */
 const QTY_MISSING = "Every item needs how much was delivered.";
+
+/** #679 — a row's `orderChoice` for `None of these`: recorded with no order, as the form sends it. */
+const NONE = "none";
+
+/**
+ * #679 — one material on two rows that answer which order differently. The form keeps a material
+ * off two rows, so only a direct call reaches it, and summing them would plan one quantity two ways.
+ */
+const CHOICE_CONFLICT = "One item is on two rows with different orders chosen. Put it on one row.";
 
 /**
  * The item's printed name, for a refusal that has to say which item it means.
@@ -124,6 +133,10 @@ export async function createDeliveryAction(prevState, formData) {
         // apart from one recorded against an order even where the material is the same:
         // the recorder chose which each was. `entryOrder` keeps the order the recorder
         // listed them in across both kinds, so `Delivery Item ID` order is entry order.
+        //
+        // #679 — A ROW'S CHOICE OF ORDER TRAVELS WITH ITS MATERIAL: an order's record id where the
+        // recorder chose one shipping elsewhere, `none` for `None of these`, "" otherwise. Two rows
+        // of one material choosing differently are refused rather than summed one way.
         const wantedByMaterial = new Map();
         const noOrderByKey = new Map();
         const entryOrder = [];
@@ -137,9 +150,11 @@ export async function createDeliveryAction(prevState, formData) {
                 noOrderByKey.get(key).qty += Number(row.qty);
                 continue;
             }
-            if (!wantedByMaterial.has(row.materialRecordId)) entryOrder.push({ materialRecordId: row.materialRecordId });
-            const prev = wantedByMaterial.get(row.materialRecordId) || 0;
-            wantedByMaterial.set(row.materialRecordId, prev + Number(row.qty));
+            const orderChoice = typeof row.orderChoice === "string" ? row.orderChoice : "";
+            const prev = wantedByMaterial.get(row.materialRecordId);
+            if (!prev) entryOrder.push({ materialRecordId: row.materialRecordId });
+            else if (prev.orderChoice !== orderChoice) return { error: CHOICE_CONFLICT };
+            wantedByMaterial.set(row.materialRecordId, { qty: (prev?.qty || 0) + Number(row.qty), orderChoice });
         }
 
         // Required, like the invoice file and unlike a Quotation: a delivery is a
@@ -208,17 +223,35 @@ export async function createDeliveryAction(prevState, formData) {
         // never compete for the same ordered item, so planning them independently is
         // correct; the same material appearing twice was already summed above, which
         // is what makes that true.
+        //
+        // #679 — AND AT THE ADDRESS THE RECORDER GAVE, the form's own plan: with no order named,
+        // only the orders shipping there or recording no address are filled. A row answering
+        // `None of these` is recorded with no order and not planned; one naming an order is
+        // planned against that order alone, as the packing list's PO is. WITH A PACKING LIST PO
+        // THE DOCUMENT DECIDES and a choice is not read — the form asks none then.
         const plans = new Map();
-        for (const [material, qty] of wantedByMaterial) {
+        const noneByMaterial = new Map();
+        for (const [material, { qty, orderChoice }] of wantedByMaterial) {
+            const label = itemLabelFor(candidates.orderedItems, material);
+            if (!po && orderChoice === NONE) {
+                // Its frozen copies are any ordered item's of the material, as a planned row's are;
+                // a material no order on the job holds was never offered.
+                const orderedItem = candidates.orderedItems.find((item) => item.materialRecordId === material);
+                if (!orderedItem) return { error: "Every item needs to be picked from the list." };
+                noneByMaterial.set(material, { orderedItem, qty });
+                continue;
+            }
+            const chosenPoRecordId = !po && orderChoice ? orderChoice : null;
             const plan = planDelivery({
                 orderedItems: candidates.orderedItems,
                 vendorRecordId,
                 materialRecordId: material,
                 // Still `poRecordId` here, and deliberately (#181): planDelivery's
                 // parameter is "narrow the candidates to this order", not a copy of
-                // `Deliveries."Packing List PO"`. The value happens to come from the
-                // packing list today because that is the only thing that narrows.
-                poRecordId: po?.id ?? null,
+                // `Deliveries."Packing List PO"`. The value comes from the packing list,
+                // or since #679 from the order a recorder chose for this item.
+                poRecordId: po?.id ?? chosenPoRecordId,
+                addressRecordId: deliveryAddressId,
                 qty,
             });
             // Issue #165 — a blocked plan has no ordered item to attach anything to,
@@ -227,10 +260,18 @@ export async function createDeliveryAction(prevState, formData) {
             // carry the item picked: the dropdown is narrowed by vendor, not by the
             // typed PO. Overriding the document would be worse than asking for a
             // correction.
+            //
+            // #679 — an order the recorder chose that no longer holds the item is refused in the
+            // office link's words for the same fact (#277); an item sent with no answer where its
+            // orders ship elsewhere is refused with the question the form asks.
             if (plan.blocked) {
-                const label = itemLabelFor(candidates.orderedItems, material);
+                if (chosenPoRecordId) {
+                    const chosen = candidates.orderedItems.find((item) => item.poRecordId === chosenPoRecordId);
+                    return { error: linkRefusalText("not-on-order", { poId: chosen?.poId ?? null, label }) };
+                }
+                const addressLabel = addresses.find((a) => a.id === deliveryAddressId)?.addressLabel ?? "";
                 return {
-                    error: describePlan(plan, { poId: poIdTyped || null, label })[0].text,
+                    error: describePlan(plan, { poId: poIdTyped || null, label, jobCode: job.jobCode, addressLabel })[0].text,
                 };
             }
             if (plan.rows.length === 0) {
@@ -312,6 +353,24 @@ export async function createDeliveryAction(prevState, formData) {
                     continue;
                 }
                 const materialRecordId = entry.materialRecordId;
+                // #679 — `None of these`: #277's item with no order, its material the one picked.
+                const none = noneByMaterial.get(materialRecordId);
+                if (none) {
+                    const created = await createDeliveryItem({
+                        deliveryRecordId: delivery.id,
+                        deliveryId: delivery.deliveryId,
+                        poItemRecordId: null,
+                        materialRecordId,
+                        itemName: none.orderedItem.itemName ?? "",
+                        size: none.orderedItem.size ?? "",
+                        maker: none.orderedItem.maker ?? "",
+                        unit: none.orderedItem.unit ?? "",
+                        qty: none.qty,
+                        overDelivered: false,
+                    });
+                    createdItemIds.push(created.id);
+                    continue;
+                }
                 const plan = plans.get(materialRecordId);
                 for (const row of plan.rows) {
                     // Issue #165 — every row names an ordered item, including the

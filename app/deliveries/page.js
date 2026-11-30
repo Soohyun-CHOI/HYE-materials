@@ -7,6 +7,7 @@ import { getAllVendors } from "@/lib/airtable/vendors";
 import { accessibleJobs as jobsFor } from "@/lib/deliveryAccess";
 import { summarizeDelivery } from "@/lib/deliveryAllocation";
 import { holdsItemWithoutOrder } from "@/lib/deliveryLink";
+import { deliveredElsewhere } from "@/lib/deliveryAddress";
 import { getDeliveryInvoicing } from "@/lib/deliveryStatus.server";
 import { describeDeliveryColumn } from "@/lib/deliveryStatus";
 import { jobOptionLabel, parseFilters, pickerOptions } from "@/lib/listFilters";
@@ -89,8 +90,11 @@ async function renderDeliveriesListPage({ searchParams }) {
     // come back from that call now, and the list summarizes what was delivered from
     // them. A read per delivery would still be the per-row round trip #143 ruled
     // out; this is one batched read for the whole page, down from two.
-    const { byDelivery: invoicingByDelivery, slices: allItems } =
+    const { byDelivery: invoicingByDelivery, slices: allItems, orderedItems } =
         await getDeliveryInvoicing(deliveries);
+    // #679 — where each ordered item's order ships, off the ordered items that call read anyway
+    // (`PO Items."PO Delivery Address"`), so `Delivered elsewhere` costs this list no operation.
+    const orderedItemById = new Map(orderedItems.map((orderedItem) => [orderedItem.id, orderedItem]));
 
     // `?unbilled=1` IS GONE (#216). Chasing a vendor moved to a strip above
     // /invoices, where the outcome is recorded, and this page is left with the
@@ -140,6 +144,19 @@ async function renderDeliveriesListPage({ searchParams }) {
                 // `Invoiced` cell draws a dash for a delivery holding no item on an order, since
                 // `getDeliveryInvoicing` judges nothing of what nothing can yet invoice.
                 holdsItemWithoutOrder: holdsItemWithoutOrder(items),
+                // #679 — an order it fills ships somewhere other than where it stands: the
+                // delivery's page names which, and the list marks and filters by it.
+                deliveredElsewhere:
+                    deliveredElsewhere(
+                        items.map((item) => {
+                            const orderedItem = orderedItemById.get(item.poItem?.[0]) ?? null;
+                            return {
+                                poRecordId: orderedItem?.po?.[0] ?? null,
+                                addressRecordId: orderedItem?.poDeliveryAddressRecordId ?? null,
+                            };
+                        }),
+                        d.deliveryAddress?.[0] ?? null
+                    ).length > 0,
                 invoicingChip: invoicingByDelivery.has(d.id)
                     ? describeDeliveryColumn(invoicingByDelivery.get(d.id))
                     : null,
