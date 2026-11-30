@@ -454,6 +454,29 @@ export async function run({ check, assert, log }) {
         ),
         "1 1 false"
     );
+    // THE HEAD STANDS 4 ABOVE THE RAIL'S 12 AND GIVES THE 4 BACK UNDER IT (Invoices 0m.4, #696):
+    // the toggle's center meets the breadcrumb bar's, written as the 12 less half of what the bar
+    // is taller, and the sections keep their place. The expanded wordmark is in the same row.
+    const half = "(var(--height-breadcrumb)-var(--height-control))/2)]";
+    const lift = cls("-mt-", "[calc(var(--spacing-rail-inset)-", half);
+    const giveBack = cls("mb-", "[calc(var(--spacing-rail-inset)-", half);
+    const railHead = (ast) => {
+        let found = "none";
+        walk(ast, (n) => {
+            if (n.type !== "JSXElement") return;
+            const tokens = attrOf(n, "className")?.value?.type === "Literal" ? attrOf(n, "className").value.value.split(/\s+/) : [];
+            if (!tokens.includes(lift)) return;
+            const holdsToggle = n.children.some((c) => c.type === "JSXElement" && jsxName(c) === "button" && attrOf(c, "aria-expanded"));
+            found = `${tokens.includes(giveBack)} ${holdsToggle}`;
+        });
+        return found;
+    };
+    check("  the head stands 4 above the rail's 12, the toggle's center on the bar's, and gives the 4 back (Invoices 0m.4, #696)", railHead(railAst), "true true");
+    check(
+        "  a head lifted with nothing given back is seen",
+        railHead(parseSource(`export default function Rail() { return <nav><div className="${lift} flex"><button aria-expanded={open} /></div><ul /></nav>; }`, "<planted>").ast),
+        "false true"
+    );
 
     // ── 6: the account at the rail's foot (#478) ─────────────────────────────
     log("");

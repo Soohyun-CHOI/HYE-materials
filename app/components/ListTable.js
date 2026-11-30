@@ -79,8 +79,11 @@ export const TABLE_ROW_LINK = "after:absolute after:inset-0";
 /**
  * The head a list opens with (0n's list header, 1a, 1d): one line — its title, then 8 on
  * along the title's baseline how many rows the list holds, the figure alone at 14, 400 and
- * Ink 3 — and its one control on the right, centered on the title's line. 32 above it, or 14
- * where the breadcrumb bar stands over it (`underBreadcrumb`), and 18 under it.
+ * Ink 3 — and its one control on the right, centered on the title's line. 32 above it, or the
+ * title 8 under the breadcrumb bar where one stands over it (`underBreadcrumb`, Invoices 0b.5;
+ * 14 until the files of 2026-11-30, #696), and 18 under it. **Under a bar the 8 is the title's,
+ * not the head's**: a head whose 36 controls center on the title's line starts 2 higher, as 1l
+ * draws the catalog's 6 under the bar.
  *
  * THE FIGURE STANDS ALONE ON THE SCREEN AND NOT FOR ASSISTIVE TECH (#505). The files of
  * 2026-10-07 dropped the noun the head drew beside it since #463; a figure read straight after
@@ -115,7 +118,13 @@ export function ListHeader({ title, count, noun, caption, underBreadcrumb = fals
         <div
             className={`${fill ? LIST_FILL : LIST_MEASURE} flex justify-between gap-list-header-inline ${stacked ? "pb-gap" : "pb-list-header-inset-bottom"} ${
                 caption ? "items-start" : "items-center"
-            } ${underBreadcrumb ? "pt-breadcrumb-stack" : "min-h-(--height-control-lg) pt-list-header-inset-top"}`}
+            } ${
+                underBreadcrumb
+                    ? caption
+                        ? "pt-breadcrumb-stack"
+                        : "pt-[calc(var(--spacing-breadcrumb-stack)-var(--spacing-header-actions-bleed))]"
+                    : "min-h-(--height-control-lg) pt-list-header-inset-top"
+            }`}
         >
             {/* A stacked head's title block keeps the 20 to the column head less the 8 under the
                 controls, so the column head stands 20 under the caption whatever the column holds. */}

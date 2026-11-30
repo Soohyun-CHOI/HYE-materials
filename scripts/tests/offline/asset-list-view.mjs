@@ -2403,7 +2403,12 @@ export function run({ check, assert, log }) {
                 /\$\{stacked \? "pb-gap" : "pb-list-header-inset-bottom"\}/.test(header) &&
                 (header.match(/-mt-/g) ?? []).length === 1,
             figure: /<p className="shrink-0 text-body tabular-nums text-foreground-subtle">\s*\{count\}\s*<span className="sr-only">\{` \$\{noun\}`\}<\/span>\s*<\/p>/.test(header),
-            top: /underBreadcrumb \? "pt-breadcrumb-stack" : "min-h-\(--height-control-lg\) pt-list-header-inset-top"/.test(header) && /pb-list-header-inset-bottom/.test(header),
+            // Under a bar the title stands its 8 under it, so a head centering a 36 on the title's
+            // line starts that 36's 2 higher (Invoices 0b.5, 1l, #696).
+            top:
+                /underBreadcrumb\s*\?\s*caption\s*\?\s*"pt-breadcrumb-stack"\s*:\s*"pt-\[calc\(var\(--spacing-breadcrumb-stack\)-var\(--spacing-header-actions-bleed\)\)\]"\s*:\s*"min-h-\(--height-control-lg\) pt-list-header-inset-top"/.test(
+                    header
+                ) && /pb-list-header-inset-bottom/.test(header),
             under: `${propSources(categoryScreen, "ListHeader", "underBreadcrumb").join()}|${propSources(listFile, "ListHeader", "underBreadcrumb").join()}`,
             pager: /pt-\[calc\(var\(--spacing-pager-inset-top\)-1px\)\] pb-pager-inset-bottom/.test(pager),
             endRoom: /const END_ROOM = "h-\[calc\(var\(--spacing-pager-inset-top\)\+var\(--height-control\)\+var\(--spacing-pager-inset-bottom\)\)\]";/.test(frameFile.source),
@@ -2417,7 +2422,7 @@ export function run({ check, assert, log }) {
     check("  its control centered on the title's line, or level with the title's top over a caption (#538)", head.centered, true);
     check("  the figure alone at Ink 3, its noun said to assistive tech alone", head.figure, true);
     check("  and drawn only where the page hands one, a head with nothing to count its title alone (#519)", head.countGiven, true);
-    check("  32 above it, or the breadcrumb's 14, and 18 under it — and with no bar over it at least a 36 control's line (#519)", head.top, true);
+    check("  32 above it, or its title 8 under the breadcrumb bar, a centered head 2 higher (#696), and 18 under it — and with no bar over it at least a 36 control's line (#519)", head.top, true);
     check("  the breadcrumb's on the category's page and not on the list", head.under, "true|");
     check("the pager's rule is counted in the room above its controls (#505)", head.pager, true);
     check("  and the rows end on that", head.endRoom, true);

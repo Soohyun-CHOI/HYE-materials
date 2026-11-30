@@ -376,9 +376,12 @@ export function RegistrationForm({ open, onClose, jobs, listJobId, category, cat
                     clearLabel={CATALOG.clearSearch}
                     filters={
                         <>
+                            {/* Each list opens from its chip's left edge, or from its right end where
+                                that would pass the dialog's edge, as `Category`'s does (Invoices
+                                0a.33, #696); the categories, which can grow past seven, scroll in a
+                                lane of their own, and the two types do not (0a.43). */}
                             <FilterChip
                                 single
-                                fit="end"
                                 label={CATALOG.levelLabel.level1}
                                 options={types.map(({ key, value }) => ({ value: key, label: value }))}
                                 values={filters.level1 ? [filters.level1] : []}
@@ -390,7 +393,7 @@ export function RegistrationForm({ open, onClose, jobs, listJobId, category, cat
                             <div className={filters.level2 ? "flex" : "-mr-filter-chip-inset-right flex"}>
                                 <FilterChip
                                     single
-                                    fit="end"
+                                    lane
                                     label={CATALOG.levelLabel.level2}
                                     options={categories.map(({ key, value }) => ({ value: key, label: value }))}
                                     values={filters.level2 ? [filters.level2] : []}

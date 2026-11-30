@@ -1055,16 +1055,17 @@ export async function run({ check, assert, log }) {
                     text(source) || "nothing"
                 } · each { ${each} }`;
             }
-            // The first step's filters (#514, #520): each chip's word, whether it takes one value
-            // and where its list opens, what it holds and what a choice does.
+            // The first step's filters (#514, #520): each chip's word, whether it takes one value,
+            // whether its list scrolls in a lane (0a.43, #696) and any side it is handed, what it
+            // holds and what a choice does.
             if (n.type === "ConditionalExpression" && text(n.test) === 'step === "name"') {
                 const chips = [];
                 walk(n.consequent, (inner) => {
                     if (inner.type !== "JSXOpeningElement" || !["Field", "FilterChip"].includes(inner.name?.name)) return;
                     const held = (name) => inner.attributes.find((a) => a.name?.name === name);
-                    const fit = held("fit")?.value?.value ?? "start";
+                    const marks = [held("single") ? "single" : "several", held("lane") && "lane", held("fit") && `fit ${held("fit").value?.value}`].filter(Boolean).join(", ");
                     chips.push(
-                        `${inner.name.name} ${text(held("label")?.value?.expression)} (${held("single") ? "single" : "several"}, fit ${fit}) values ${
+                        `${inner.name.name} ${text(held("label")?.value?.expression)} (${marks}) values ${
                             text(held("values")?.value?.expression) || "none"
                         } → ${text(held("onChange")?.value?.expression) || "nothing"}`
                     );
@@ -1303,7 +1304,8 @@ export async function run({ check, assert, log }) {
         "walkDetails(category ? catalog : picked ? catalogRowsOf(catalog, picked.key) : [], chosen)"
     );
     // THE FIRST STEP (#507, #514, #520): 1b's search with the type and the category at its row's
-    // end, each a chip taking one value with its list opening at its right end; the categories the
+    // end, each a chip taking one value with its list opening on whichever side of the chip it
+    // fits, handed no side (Invoices 0a.33, #696), the category's in a lane (0a.43); the categories the
     // type holds, and a type chosen taking away a category it does not hold, so clearing the type
     // brings none back; every name the search lists under them, each the name itself with the
     // words its name holds marked, what it says beside the name — its place and what found it
@@ -1315,8 +1317,8 @@ export async function run({ check, assert, log }) {
     check(
         "the first step's type and category are chips taking one value at the search's row's end",
         dialog.firstStepFields,
-        "FilterChip CATALOG.levelLabel.level1 (single, fit end) values filters.level1 ? [filters.level1] : [] → chooseType | " +
-            'FilterChip CATALOG.levelLabel.level2 (single, fit end) values filters.level2 ? [filters.level2] : [] → ([key = ""]) => setFilters((was) => ({ ...was, level2: key }))'
+        "FilterChip CATALOG.levelLabel.level1 (single) values filters.level1 ? [filters.level1] : [] → chooseType | " +
+            'FilterChip CATALOG.levelLabel.level2 (single, lane) values filters.level2 ? [filters.level2] : [] → ([key = ""]) => setFilters((was) => ({ ...was, level2: key }))'
     );
     check("  the categories offered the type's", dialog.categories, 'catalogLevelValues(catalog, "level2", { level1: filters.level1 })');
     check(
@@ -1439,7 +1441,7 @@ export async function run({ check, assert, log }) {
     check("  a search that picks nothing, over every row, each its label alone, is seen", plantedDialog.search, "labeled nothing · picks through nothing · lists tools · each { label: x.itemName }");
     check("  a way back that drops the name picked is seen", plantedDialog.back, "setPicked(null)");
     check("  and one drawn as a bordered button on every dialog, saying `Change`, is seen", plantedDialog.backDrawn, "Button { onClick: setPicked } COPY.changeName");
-    check("  a type taking several, its list opening from its left, and no category, is seen", plantedDialog.firstStepFields, "FilterChip CATALOG.levelLabel.level1 (several, fit start) values none → setFilters");
+    check("  a type taking several, and no category with its lane, is seen", plantedDialog.firstStepFields, "FilterChip CATALOG.levelLabel.level1 (several) values none → setFilters");
     check("  categories offered whatever the type are seen", plantedDialog.categories, 'catalogLevelValues(catalog, "level2")');
     check("  and a category kept whatever the type", plantedDialog.typeChoice, "none");
     check("  a pick that keeps another name's choices is seen", plantedDialog.pickRule, "none");

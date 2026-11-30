@@ -59,18 +59,25 @@ const MENU_HEADING = "shrink-0 truncate px-control-inset-x py-menu-heading-inset
  * and the list is inside the dialog there. It is placed under its field from the field's
  * own box, fixed to the viewport, and placed again on any scroll or resize while it shows.
  *
- * THE FIELD'S WIDTH, 6 UNDER IT, 5 INSIDE, ROWS AS TALL AS THE FIELD (0a Menu: "a list
- * that opens from a field takes the field's width"). A menu opened from anything but a
- * field — 140 to 280, its longest item — is `ActionMenu` below, which the account at the
- * rail's foot was the first to open (#478). **A list a chip or a breadcrumb level opens is
- * sized the menu's way (#519)**, since neither is a field: `fit="end"` sets it against the
- * chip's right end at least as wide as the chip, as 1b draws its type's and category's, and
- * `fit="start"` from the control's left, as 1d and 1f draw a level's and 1a the job's chip's
- * since #566; its rows are as tall as what opened it — 32 under an inline level or a 32 chip
- * (`rows="sm"`), "as tall as the control that opens it, and 32 when that control is Inline".
- * `minWidth` is a least width held with the control's: 1a's job list is a list a button opens,
- * at least 152 and never narrower than its chip (Invoices 0a.29, #670), where the drawing held it
- * at 160 until then.
+ * THE FIELD'S WIDTH, 6 UNDER IT, 5 INSIDE, ROWS AS TALL AS THE FIELD (Invoices 0a.29: "a list
+ * from a field takes the field's width"). A menu opened from anything but a field is
+ * `ActionMenu` below, which the account at the rail's foot was the first to open (#478). **A
+ * list a chip, the sort or a breadcrumb level opens is sized the menu's way (#519)**, since none
+ * is a field: as wide as its longest option, 152 to 280 with its room and its Edge counted
+ * (`--min-width-menu`, `--max-width-menu`), set from the control's left (`fit="start"`) or
+ * against its right end (`fit="end"`), and its rows as tall as what opened it — 32 under an
+ * inline level or a 32 chip (`rows="sm"`), "as tall as the control that opens it, and 32 when
+ * that control is Inline". **A picker holding a value never opens a list narrower than itself**
+ * (`picker`, Invoices 0a.30) — the job's chip, a breadcrumb level and the sort.
+ *
+ * A FILTER CHIP'S LIST FITS ITS OPTIONS WHATEVER THE CHIP, AND WHICH SIDE IT STANDS ON IS ASKED AS
+ * IT OPENS (`fit="chip"`, Invoices 0a.31 to 0a.33, #696): on the chip's left edge, or, where that
+ * would carry it past the edge of what holds it — the dialog the chip is in, or the screen — on the
+ * chip's right end instead, judged from the list's own width once it shows and grown from that
+ * corner (`data-from-end`). So 1b's `Type` opens from its left and its `Category`, 16 inside the
+ * dialog's edge, from its right, and a band's chip does the same once it stands near the screen's
+ * edge. Until the files of 2026-11-30 a chip's or a level's list held 140, and 1b's two stood
+ * against their chips' right ends at least each chip's width.
  *
  * AN OPTION IS PRESSED ON `click` AND ITS `mousedown` IS STOPPED, which is what keeps DOM
  * focus on the control: a blur would close the list before the click arrived, and a
@@ -120,16 +127,18 @@ export const HELD_ROW = "transition-[background-color] duration-0 pointer-coarse
 const MENU_ENTRANCE = "motion-safe:open:animate-menu";
 
 // The corner it grows from is the one by its opener: from the top under it, from the bottom over
-// it or beside it at the foot, and from the right where it is set from its opener's right end.
+// it or beside it at the foot, and from the right where it is set from its opener's right end — a
+// chip's list from whichever end it opened on, which it says as it opens (`data-from-end`, 0a.33).
 const MENU_FROM = {
     "below start": "origin-top-left",
     "below end": "origin-top-right",
+    "below either": "origin-top-left data-from-end:origin-top-right",
     "above start": "origin-bottom-left",
     "above end": "origin-bottom-right",
 };
-const menuFrom = (upward, fromEnd) => MENU_FROM[`${upward ? "above" : "below"} ${fromEnd ? "end" : "start"}`];
+const menuFrom = (upward, fromEnd) => MENU_FROM[`${upward ? "above" : "below"} ${fromEnd === "either" ? "either" : fromEnd ? "end" : "start"}`];
 
-export default function Menu({ id, anchorRef, shown, labelId, heading, options, active, shade = true, onPick, fit = "field", minWidth, rows = "lg", multiselectable = false, checkSlot = false, lane = false }) {
+export default function Menu({ id, anchorRef, shown, labelId, heading, options, active, shade = true, onPick, fit = "field", picker = false, rows = "lg", multiselectable = false, checkSlot = false, lane = false }) {
     const listRef = useRef(null);
     const checkedIndex = options.findIndex((option) => option.checked);
 
@@ -147,15 +156,21 @@ export default function Menu({ id, anchorRef, shown, labelId, heading, options, 
             if (!field) return;
             const box = field.getBoundingClientRect();
             const offset = parseFloat(getComputedStyle(list).marginTop) || 0;
-            if (fit === "end") {
+            const page = document.documentElement.clientWidth;
+            if (picker) list.style.minWidth = `max(var(--min-width-menu), ${box.width}px)`;
+            // A chip's list turns to its right end only where its own width, read as it shows,
+            // would carry it past the dialog holding the chip, or past the screen (0a.33).
+            const edge = field.closest("dialog")?.getBoundingClientRect().right ?? page;
+            const fromEnd = fit === "end" || (fit === "chip" && box.left + list.offsetWidth > edge);
+            if (fromEnd) {
                 list.style.left = "auto";
-                list.style.right = `${document.documentElement.clientWidth - box.right}px`;
-                list.style.minWidth = `max(var(--min-width-menu), ${box.width}px)`;
+                list.style.right = `${page - box.right}px`;
             } else {
+                list.style.right = "auto";
                 list.style.left = `${box.left}px`;
                 if (fit === "field") list.style.width = `${box.width}px`;
-                if (minWidth) list.style.minWidth = `max(${minWidth}, ${box.width}px)`;
             }
+            list.toggleAttribute("data-from-end", fromEnd);
             list.style.top = `${box.bottom}px`;
             // The room under the field, or a lane's own height where that is less: the class
             // gives the second, read with the inline height cleared.
@@ -164,15 +179,16 @@ export default function Menu({ id, anchorRef, shown, labelId, heading, options, 
             const own = parseFloat(getComputedStyle(list).maxHeight);
             list.style.maxHeight = `${Number.isNaN(own) ? room : Math.min(own, room)}px`;
         };
-        place();
+        // Shown before it is placed, so its width can be read; nothing paints between the two.
         if (!list.matches(":popover-open")) list.showPopover();
+        place();
         window.addEventListener("resize", place);
         document.addEventListener("scroll", place, true);
         return () => {
             window.removeEventListener("resize", place);
             document.removeEventListener("scroll", place, true);
         };
-    }, [shown, anchorRef, fit, minWidth]);
+    }, [shown, anchorRef, fit, picker]);
 
     // The option under visual focus stays in view in a list long enough to scroll, and the one
     // it checks while none is.
@@ -190,7 +206,7 @@ export default function Menu({ id, anchorRef, shown, labelId, heading, options, 
             aria-labelledby={labelId}
             aria-multiselectable={multiselectable || undefined}
             popover="manual"
-            className={`inset-auto mx-0 mt-menu-offset mb-0 flex-col rounded-card border border-border bg-white py-menu-inset font-ui text-body-sm text-foreground-default tabular-nums shadow-popover open:flex ${MENU_ENTRANCE} ${menuFrom(false, fit === "end")} ${
+            className={`inset-auto mx-0 mt-menu-offset mb-0 flex-col rounded-card border border-border bg-white py-menu-inset font-ui text-body-sm text-foreground-default tabular-nums shadow-popover open:flex ${MENU_ENTRANCE} ${menuFrom(false, fit === "chip" ? "either" : fit === "end")} ${
                 fit === "field" ? "" : "w-max min-w-menu max-w-menu"
             } ${lane ? "max-h-menu-lane" : ""}`}
         >
@@ -263,8 +279,8 @@ export default function Menu({ id, anchorRef, shown, labelId, heading, options, 
  * THE FIELD LIST'S FRAME, AND THE OTHER HALF OF 0a's ROW: "its longest item's width, its
  * items the size of the control that opens it, 6 under it, 5 inside". So this is the
  * same top-layer surface as the list above — the Group corner, the Edge, Raised, 5 inside
- * and 6 from its opener — sized 140 to 280 by its longest item, with items as tall as the
- * Control, the 32 the account's button is when the rail is collapsed.
+ * and 6 from its opener — sized 152 to 280 by its longest item (Invoices 0a.19), with items as
+ * tall as the Control, the 32 the account's button is when the rail is collapsed.
  *
  * IT TAKES FOCUS, WHICH THE FIELD LIST NEVER DOES. A combobox keeps focus in its field and
  * points at an option; the menu button's pattern moves DOM focus onto an item, so the
@@ -325,13 +341,14 @@ export default function Menu({ id, anchorRef, shown, labelId, heading, options, 
  * it, and alone, with none, when nothing does.
  *
  * `look="end"` IS A MENU SET FLUSH AGAINST ITS OPENER'S RIGHT END (1l, #527), at least as wide as
- * the opener and up to 280 inside its room and its Edge — a dialog's `More actions`, whose 28 has
- * no ink to meet the content's edge as the asset page's 32 does. Its items are as tall as the
- * control that opens it, 0a's rule and 1l's drawing: the 28 of a dialog head's close. **Its least
- * width is an action menu's**, 152 with its room and its Edge counted (Invoices 0a.19 and 0a.29,
- * `--min-width-button-list`), as the record's is and as 1a's job chip's list is since #670 — the
- * same 152 written once, where it stood as 140 inside the room and the Edge from #522. The catalog's selection bar opened one above a 36 from #527 until #552,
- * its rows 36 and its 140 counted outside the Edge, and went with `Set class`.
+ * the opener — a dialog's `More actions`, whose 28 has no ink to meet the content's edge as the
+ * asset page's 32 does. Its items are as tall as the control that opens it, 0a's rule and 1l's
+ * drawing: the 28 of a dialog head's close. **Its widths are an action menu's**, 152 to 280 with
+ * its room and its Edge counted (Invoices 0a.19, `--min-width-menu`), as the record's are and as
+ * every list but a field's is — the same 152 written once, where it stood as 140 inside the room
+ * and the Edge from #522, and the 280 inside them until the files of 2026-11-30 (#696). The
+ * catalog's selection bar opened one above a 36 from #527 until #552, its rows 36 and its 140
+ * counted outside the Edge, and went with `Set class`.
  */
 export function ActionMenu({ id, anchorRef, shown, labelledBy, placement = "below", look = "account", focusOn = "first", keyed = false, heading, items, onClose }) {
     const listRef = useRef(null);
@@ -354,7 +371,7 @@ export function ActionMenu({ id, anchorRef, shown, labelledBy, placement = "belo
             if (look === "record" || look === "end") {
                 list.style.left = "auto";
                 list.style.right = `${document.documentElement.clientWidth - box.right}px`;
-                if (look === "end") list.style.minWidth = `max(var(--min-width-button-list), ${box.width}px)`;
+                if (look === "end") list.style.minWidth = `max(var(--min-width-menu), ${box.width}px)`;
             } else {
                 list.style.left = `${placement === "beside" ? box.right : box.left}px`;
             }
@@ -590,20 +607,20 @@ const PLACEMENT = {
 // under the top bar plus the 4 between the 48 button and the bar's foot. The account's width
 // is the expanded rail's inside — its 248 less the 12 either side.
 //
-// A RECORD'S MENU TAKES 0a's WIDTHS, AS 1f AND 1j DRAW IT (#522): at a desk at least an action
-// menu's 152 with its 5 and its Edge counted (Invoices 0a.19, `--min-width-button-list` since
-// #670) and up to 280 inside them, and on a phone 232 inside its Edge, 234 in all. The lists a
-// field or a filter chip opens hold 140 with both counted, as 1a draws them, and the account's
-// 224 is its own.
+// A RECORD'S MENU TAKES 0a's WIDTHS, AS 1f AND 1j DRAW IT (#522): at a desk an action menu's 152
+// to 280 with its 5 and its Edge counted (Invoices 0a.19, `--min-width-menu` and
+// `--max-width-menu`; the 280 inside them until #696), and on a phone 232 inside its Edge, 234 in
+// all. The lists a chip, the sort or a level opens take the same two, and the account's 224 is its
+// own.
 const MENU_LOOK = {
     account:
         "w-[calc(var(--width-rail-expanded)-2*var(--spacing-rail-inset))] rounded-card p-menu-inset",
     record:
-        "ml-0 w-max min-w-button-list max-w-[calc(var(--max-width-menu)+2*var(--spacing-menu-inset)+2px)] rounded-card p-menu-inset mr-[calc((var(--height-control)-var(--size-icon))/2)] " +
+        "ml-0 w-max min-w-menu max-w-menu rounded-card p-menu-inset mr-[calc((var(--height-control)-var(--size-icon))/2)] " +
         "max-sm:w-[calc(var(--width-mobile-menu)+2px)] max-sm:min-w-0 max-sm:max-w-none max-sm:overflow-hidden max-sm:rounded-mobile-control max-sm:p-0 " +
         "max-sm:mt-[calc(var(--spacing-mobile-menu-offset)+(var(--height-mobile-top-bar)-var(--spacing-mobile-touch-target))/2)] " +
         "max-sm:mr-[calc(var(--spacing-mobile-menu-gutter)-var(--spacing-mobile-top-bar-inset-right))]",
-    end: "mx-0 w-max min-w-button-list max-w-[calc(var(--max-width-menu)+2*var(--spacing-menu-inset)+2px)] rounded-card p-menu-inset",
+    end: "mx-0 w-max min-w-menu max-w-menu rounded-card p-menu-inset",
 };
 
 // An item at each look: the Control's height and the Group corner at a desk, at 13 and 400,

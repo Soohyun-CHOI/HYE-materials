@@ -1090,11 +1090,14 @@ const TYPEAHEAD_MS = 500;
  * chip's 10 less the leading icon's 2 (Invoices 0a.16; 9 until #670) — and 8 after the chevron,
  * with no face or border, filling at Field under the pointer and while its list is open, and moved
  * out by that 8 and its border's 1 so the pin stands on the band's left edge (Invoices 0b.16, #690;
- * at least 128 wide on an Edge and white until then), the list from its left at least 152 wide
- * with 32 rows (Invoices 0a.29; 160 until #670). Its border is transparent and turns to Edge focus
- * for the keyboard alone (#522), as the sort's does. `look="crumb"` is the same choice standing as a breadcrumb
- * level (1d, 1f): the level's 26, its side room pulled back and its 13 at 600 in Ink 2, a 12
- * chevron 6 after the word, and its list from the level's left with 32 rows. `look="sort"` is the
+ * at least 128 wide on an Edge and white until then), the list from its left with 32 rows. Its
+ * border is transparent and turns to Edge focus for the keyboard alone (#522), as the sort's does.
+ * `look="crumb"` is the same choice standing as a breadcrumb level (1d, 1f): the level's 26, its
+ * side room pulled back and its 13 at 600 in Ink 2, a 12 chevron 6 after the word, and its list
+ * from the level's left with 32 rows. **Each of the three is a picker holding a value**, so its
+ * list is at least 152 and never narrower than the control, up to 280 (Invoices 0a.30, `Menu`'s
+ * `picker`) — the job's chip's since #670 (160 until then), the level's and the sort's since the
+ * files of 2026-11-30 (#696), where they held 140 and the sort its width. `look="sort"` is the
  * order a list stands in (1a, 1d, 1l, #540): a 32 with no outline, 8 before a 14 `arrow-up-down` in
  * Ink 3 — a chip's 10 less the leading icon's 2 (Invoices 0a.16; 7 until #670) — the order's name
  * at 13 and 500 in Ink and a 12 chevron in Ink 3, 6 between each and 8 after it, Field under the
@@ -1245,7 +1248,7 @@ export function Choice({ name, options, value, onChange, placeholder, look = "fi
                 shown={open}
                 labelId={field.labelId}
                 fit={look === "field" ? "field" : look === "sort" ? "end" : "start"}
-                minWidth={look === "chip" ? "var(--min-width-button-list)" : undefined}
+                picker={look !== "field"}
                 rows={look === "field" ? "lg" : "sm"}
                 checkSlot={look === "sort"}
                 options={options.map((option, index) => ({
@@ -1608,11 +1611,13 @@ const FILTER_CHIP_HELD =
  * leaving the chip chooses what is under visual focus (`lib/controls.js:selectOnlyKey`). Holding
  * one, it says the value alone, as 1b draws it, where a chip taking several says its name before
  * what it holds. Its `values` and `onChange` keep the one shape, an empty list or one value.
- * `fit` is where its list opens, as `Menu`'s: from its left, or set against its right end for a
- * chip at the end of its row; and `lane` marks a list drawn as a lane of its own (`Menu`'s, #555),
- * 1a's band and 1l's.
+ * Its list fits its options, 152 to 280, whatever the chip's width, and stands on the chip's left
+ * edge, or on its right end where that would carry it past the dialog or the screen holding it,
+ * judged as it opens (`Menu`'s `fit="chip"`, Invoices 0a.31 to 0a.33, #696), where 1b's two were
+ * set against their right ends until then. `lane` marks a list drawn as a lane of its own
+ * (`Menu`'s, #555): one whose options can grow past seven, which a fixed short list is not (0a.43).
  */
-export function FilterChip({ label, options, values, onChange, clearLabel, several, single = false, fit = "start", lane = false }) {
+export function FilterChip({ label, options, values, onChange, clearLabel, several, single = false, lane = false }) {
     const id = useId();
     const labelId = `${id}label`;
     const listId = `${id}list`;
@@ -1750,7 +1755,7 @@ export function FilterChip({ label, options, values, onChange, clearLabel, sever
                 anchorRef={anchorRef}
                 shown={open}
                 labelId={labelId}
-                fit={fit}
+                fit="chip"
                 lane={lane}
                 rows="sm"
                 multiselectable={!single}

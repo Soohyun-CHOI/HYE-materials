@@ -12,6 +12,7 @@ import {
     ASSET_LIST_FACETS,
     SERIAL_ASK_REST_MS,
     emptiedListWords,
+    facetScrolls,
     pageOfAssetCategories,
     pagerPosition,
     readAssetListFilters,
@@ -78,7 +79,9 @@ const COLUMNS = "grid-cols-[minmax(0,1fr)_repeat(4,var(--width-table-count))_var
  *
  * A CHIP'S LIST STANDS AT MOST 240, AND SCROLLS PAST IT (1a, #566), as the catalog's stand since #656:
  * the files of 2026-10-23 draw the category list's band lists as lanes of their own, where until
- * then they grew to their options.
+ * then they grew to their options — `Category`'s and `Job`'s, whose options can grow past seven;
+ * `Type`'s two are a fixed short list and do not scroll (Invoices 0a.43, `facetScrolls`), which
+ * they did from #566 until the files of 2026-11-30 (#696).
  *
  * THE BAND'S READING IS `readCategoryList`'S, WHICH THE EXPORT ANSWERS TOO (#553): one call
  * over the address and the text typed, so what the file holds is what this draws.
@@ -186,7 +189,7 @@ export default function AssetCategoryList({ rows, job, jobCode = null, allJobs =
                             onChange={(values) => choose(facet, values)}
                             clearLabel={COPY.clearFacet[facet]}
                             several={COPY.selectedCount}
-                            lane
+                            lane={facetScrolls(facet)}
                         />
                     ))}
                     {allJobs && (
