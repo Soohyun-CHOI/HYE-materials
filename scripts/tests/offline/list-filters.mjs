@@ -122,6 +122,9 @@ const SETTLED = {
         // #679 — the delivery's address against the orders its own rows fill: a state with no
         // degrees and no end, so a filter, as `over` is.
         ["elsewhere", CONTROL.toggle],
+        // #694 — a GC-furnished delivery, a fact the delivery holds itself: no degrees, no end,
+        // nobody waiting, so a filter, as `over` is.
+        ["gc", CONTROL.toggle],
     ],
     "/invoices": [
         ["q", CONTROL.search],

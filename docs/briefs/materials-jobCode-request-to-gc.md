@@ -47,7 +47,8 @@ elsewhere, and this records it.
   with what it has not yet received and is the newest activity row; the job's list
   counts it in `Ordered`.
 - A request is a row of `GC Request Log` with the event `Requested`; the material is
-  found or made on the identity an order and a delivery recorded with no order use.
+  found or made on the identity an order and a delivery recorded with no order use. A
+  GC-furnished delivery of the material on the job fills it, oldest request first.
 - The page costs 10 operations — the session, the jobs and the catalog's eight — and
   2 on a closed job. Recording costs 6, and 7 when the material is new to the base; a
   refusal for who or for a field 1, and for a closed job 2.

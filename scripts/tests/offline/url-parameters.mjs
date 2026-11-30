@@ -143,6 +143,7 @@ const CARRIED = [
     { route: "/deliveries", param: "over", note: "`1` narrows to deliveries carrying an over-delivery — a stored checkbox on the delivery's own item rows (#181), which is why it survived #216" },
     { route: "/deliveries", param: "noorder", note: "#277 — `1` narrows to deliveries holding an item recorded with no order, an empty `PO Item` on the delivery's own item rows, which the office has still to link to an order" },
     { route: "/deliveries", param: "elsewhere", note: "#679 — `1` narrows to deliveries standing where an order they fill does not ship: the delivery's `Delivery Address` against `PO Items.\"PO Delivery Address\"` of its own rows' ordered items" },
+    { route: "/deliveries", param: "gc", note: "#694 — `1` narrows to GC-furnished deliveries, `Deliveries.\"GC Furnished\"` as `lib/gcRequest.js:isGcFurnished` reads it" },
     { route: "/invoices", param: "job", note: "#324 — job filter; repeatable. The job is the walk's rather than a field: `lib/invoiceJob.js` resolves it and takes no reader" },
     { route: "/invoices", param: "vendor", note: "#324 — vendor filter; repeatable; a Vendor record id" },
     { route: "/invoices", param: "mine", note: "#382 — `1` narrows to invoices this reader entered, off `Invoices.\"Recorded By\"`. The last of the four lists to get this axis, because it was the last document to hold an author; an invoice entered before that field existed is nobody's" },

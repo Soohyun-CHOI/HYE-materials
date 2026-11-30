@@ -14,6 +14,11 @@
 //      does not; a cancel finds its request among the job's own rows, under the request's lock,
 //      before and after its write, and takes its row back when the request is canceled past what it
 //      had; one that ends a material's requests arrives on the job's list.
+//   6. WHAT A GC-FURNISHED DELIVERY HANDS THEM (#694): what the job's GC-furnished deliveries hold of
+//      each material and nothing of any other delivery; the inventory and a cancel both pour it over
+//      the requests, a cancel reading the deliveries once for its two reads; and a cancel stands only
+//      where it left nothing below zero AND took back nothing received, which two cancels taking more
+//      than was left between them fail by the second clause alone.
 //
 // WHAT IT CANNOT SEE: whether two processes race as `lib/gcRequest.server.js` says — measured on the
 // test base and recorded in `docs/notes/materials.md` — and anything a page renders.
@@ -26,6 +31,8 @@ import {
     GC_REQUEST_EVENTS,
     countsAsRequested,
     gcCancelRefusal,
+    gcCancelStands,
+    gcFurnishedByMaterial,
     gcRequestActivityWords,
     gcRequestPath,
     gcRequestRefusal,
@@ -36,7 +43,7 @@ import { foldJobInventory, inventoryRows, materialActivity } from "../../../lib/
 import { callsTo, parseFile, repoPath, resolveFunction } from "./_ast.mjs";
 import { isMain, standalone } from "./_harness.mjs";
 
-export const title = "Requests to GC, counted as ordered (#693)";
+export const title = "Requests to GC, counted as ordered and filled by GC-furnished deliveries (#693, #694)";
 
 const E = GC_REQUEST_EVENTS;
 const JOB = "recJOB";
@@ -195,7 +202,7 @@ export function run({ check, assert, log }) {
     const text = (node) => server.source.slice(node.start ?? 0, node.end ?? 0);
     const record = text(fn("recordGcRequest"));
     const order = (body, ...marks) => marks.map((m) => body.indexOf(m)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1]));
-    check("a request asks who, then its fields, reads the job, refuses it closed, finds the material and writes", order(record, "canAccessJobInventory(", "gcRequestRefusal(", "getJobByRecordId(", "closedJobRefusal(", "upsertMaterial(", "createGcRequestLogEntry("), true);
+    check("a request asks who, then its fields, reads the job, refuses it closed, finds the material and writes", order(record, "canAccessJobInventory(", "gcRequestRefusal(", "getJobByRecordId(", "closedJobRefusal(", "materialsNamedInCatalog(", "createGcRequestLogEntry("), true);
     const cancel = text(fn("recordGcRequestCancel"));
     check("a cancel asks who first, and nothing of a closed job", [cancel.indexOf("canAccessJobInventory(") > 0, cancel.includes("closedJobRefusal") || cancel.includes("isClosed")].join(" "), "true false");
     const create = cancel.indexOf("createGcRequestLogEntry(");
@@ -206,7 +213,7 @@ export function run({ check, assert, log }) {
     );
     check(
         "  and takes its row back when the request is canceled past what it had, saying no figure",
-        [/after && after\.remaining >= 0/.test(cancel), cancel.indexOf("takeBackGcRequestLogEntry(entry.id)", create) > create, /after \? "raced" : "request-gone"/.test(cancel)].join(" "),
+        [/after && gcCancelStands\(request, after\)/.test(cancel), cancel.indexOf("takeBackGcRequestLogEntry(entry.id)", create) > create, /after \? "raced" : "request-gone"/.test(cancel)].join(" "),
         "true true true"
     );
     const read = text(fn("readRequest"));
@@ -244,13 +251,61 @@ export function run({ check, assert, log }) {
         "1/1 1/1"
     );
 
+    // ── 6: what a GC-furnished delivery hands them (#694) ─────────────────────
+    log("");
+    log("what GC-furnished deliveries hand the requests (#694):");
+    const GC = { id: "recDLGC", gcFurnished: true };
+    const VENDOR = { id: "recDLV", gcFurnished: false };
+    const item = (id, delivery, material, qty) => ({ id, delivery: [delivery], material: [material], qty });
+    const held = gcFurnishedByMaterial({
+        deliveries: [GC, VENDOR],
+        deliveryItems: [item("recI1", GC.id, PIPE, 6), item("recI2", GC.id, PIPE, 4), item("recI3", VENDOR.id, PIPE, 50), item("recI4", GC.id, VALVE, 3), item("recI5", "recDLELSE", VALVE, 9)],
+    });
+    check(
+        "what each material's GC-furnished deliveries hold, a vendor's and an unlisted delivery's left out",
+        JSON.stringify([...held]),
+        JSON.stringify([
+            [PIPE, 10],
+            [VALVE, 3],
+        ])
+    );
+    check("  and nothing where no delivery is GC-furnished", gcFurnishedByMaterial({ deliveries: [VENDOR], deliveryItems: [item("recI3", VENDOR.id, PIPE, 50)] }).size, 0);
+    // R1 asks 40, 10 canceled, so 30; 4 received leaves 26. Two cancels of 15 read 26 each, together 30.
+    const before = gcRequestsOf([R1, C1], new Map([[PIPE, 4]])).find((r) => r.id === R1.id);
+    const cancelOf = (id, qty) => row(id, E.CANCELED, -qty, PIPE, { eventDate: "2026-11-30", request: [R1.id] });
+    const afterOf = (...cancels) => gcRequestsOf([R1, C1, ...cancels], new Map([[PIPE, 4]])).find((r) => r.id === R1.id);
+    check("a request's figures with 4 received", ["received", "remaining"].map((k) => before[k]).join(" "), "4 26");
+    const both = afterOf(cancelOf("recC15a", 15), cancelOf("recC15b", 15));
+    check(
+        "two cancels of 15 against 26 left: nothing below zero, what was received cut to fit",
+        `${both.remaining} ${both.received}`,
+        "0 0"
+    );
+    check("  so the cancel does not stand, by what it took back alone", gcCancelStands(before, both), false);
+    check("  one of 26 stands", gcCancelStands(before, afterOf(cancelOf("recC26", 26))), true);
+    check("  two that fit beside each other stand", gcCancelStands(before, afterOf(cancelOf("recC10", 10), cancelOf("recC16", 16))), true);
+    check("  and one past what was asked fails by what is left", gcCancelStands({ received: 0 }, { remaining: -2, received: 0 }), false);
+    check("the inventory pours what the job's GC-furnished deliveries hold over its requests", /gcRequestsOf\(gcRequestEntries, gcFurnishedByMaterial\(stock\)\)/.test(readInventory), true);
+    check(
+        "a cancel reads them before its write and hands the same reading to the read after it",
+        [/held \?\? readJobGcFurnished\(job\)/.test(read), cancel.indexOf("readRequest(jobRecordId, requestRecordId);") > 0, cancel.indexOf("readRequest(jobRecordId, requestRecordId, received)", create) > create].join(" "),
+        "true true true"
+    );
+    const readGc = text(fn("readJobGcFurnished"));
+    check(
+        "  reading the items of the GC-furnished deliveries alone",
+        readGc.indexOf(".filter(isGcFurnished)") > 0 && readGc.indexOf(".filter(isGcFurnished)") < readGc.indexOf("getDeliveryItemsByRecordIds("),
+        true
+    );
+
     // ── anti-vacuity ─────────────────────────────────────────────────────────
     log("");
     log("anti-vacuity — this check is seen to be able to fail:");
     assert("the fixture's rows are read as requests and cancels, not passed over", requests.length === 3 && of(R1.id).canceled > 0);
     assert("a fold handed no requests is seen to differ", foldJobInventory({ orderedItems }).get(PIPE)?.ordered === 80 && !foldJobInventory({ orderedItems }).has(VALVE));
     assert("the ordering reader is seen to say no", order("b a", "a", "b") === false);
-    assert("the source reader found the functions it reads", [record, cancel, read, readInventory].every((body) => body.length > 100));
+    assert("the source reader found the functions it reads", [record, cancel, read, readInventory, readGc].every((body) => body.length > 100));
+    assert("a GC-furnished delivery's total is seen to fill a request", gcRequestsOf([R1, C1], held).find((r) => r.id === R1.id).received === 10);
 }
 
 if (isMain(import.meta.url)) standalone(title, run);

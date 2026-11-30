@@ -80,7 +80,8 @@ export async function updateDeliveryAction(prevState, formData) {
 }
 
 /**
- * Swap the packing list photo for a freshly uploaded one.
+ * Attach a freshly uploaded packing list photo to a delivery recorded with none (#700), or swap
+ * the one it holds for it.
  *
  * A separate action from the one above rather than one combined save, and that is
  * #142's rule made structural: a save path that rebuilt the attachment from
@@ -117,15 +118,17 @@ export async function replaceDeliveryPhotoAction(prevState, formData) {
             updated = await replaceDeliveryPhoto(loaded.delivery.id, { url, filename });
         } catch (err) {
             console.error("replaceDeliveryPhotoAction failed", err);
-            return { error: "Something went wrong replacing the photo. Please try again." };
+            // #700 — in the words of what was pressed: a delivery holding none was attaching one.
+            const verb = (loaded.delivery.packingListFile ?? []).length > 0 ? "replacing" : "attaching";
+            return { error: `Something went wrong ${verb} the photo. Please try again.` };
         }
 
         // Issue #140 — the write succeeded, so Airtable now holds the new photo and
         // the uploaded object has served its purpose. Outside any rollback and
         // scheduled rather than awaited, for the same reasons as every other upload
-        // path. The photo Airtable previously held is simply overwritten, which is
-        // what the recorder asked for; its Blob object was already deleted after its
-        // own ingest, so nothing is orphaned by the swap.
+        // path. The photo Airtable previously held, where there was one, is simply
+        // overwritten, which is what the recorder asked for; its Blob object was already
+        // deleted after its own ingest, so nothing is orphaned by the swap.
         after(() =>
             confirmIngestThenDelete([
                 {

@@ -556,7 +556,7 @@ about four minutes if you want screenshots.
 
 | URL | Sentence |
 |---|---|
-| `/deliveries` | `No deliveries recorded yet. Record one as material is delivered — the packing list photo is what makes it a record.` |
+| `/deliveries` | `No deliveries recorded yet. Record one as material is delivered.` |
 
 > **Why the third needs its own step.** `/deliveries` picks its empty sentence
 > from the jobs the reader can reach. With **zero** jobs on the base that list is

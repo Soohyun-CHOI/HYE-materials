@@ -23,7 +23,9 @@ now.
   for, less what was canceled of them. A request canceled whole counts for nothing, as
   a withdrawn order does, so a material whose every request was canceled is no row
   unless something else names it.
-- **Delivered** is what the job's recorded deliveries hold, over-deliveries included.
+- **Delivered** is what the job's recorded deliveries hold, over-deliveries included,
+  GC-furnished ones too: what the GC furnished counts as delivered where it was
+  delivered, and fills the job's requests to GC.
 - **In stock** is delivered and received less issued and sent, plus what count edits
   changed, counted where each delivery and each receipt was recorded.
   Material on its way is in no address's stock, and what was written off as never

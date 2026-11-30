@@ -138,7 +138,10 @@ export default function DeliveriesListClient({ rows, options, initialFilters, in
                                             {row.deliveryId}
                                         </Link>
                                     </td>
-                                    <td className="py-2">{row.vendorName}</td>
+                                    {/* #694 — where no vendor delivered, the GC did: the word stands
+                                        where a vendor's name would, gray, as a source rather than a
+                                        name the vendor picker offers. */}
+                                    <td className={row.fromGc ? "py-2 text-zinc-500" : "py-2"}>{row.vendorName}</td>
                                     <td className="py-2">{row.receivedDate || "—"}</td>
                                     <td className="py-2">
                                         {row.summary ? (

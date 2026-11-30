@@ -29,11 +29,16 @@ and its own `Save` button.
 its own `Replace photo` button, disabled until an upload has completed. Above it,
 the photo currently on the record, as a control that opens it over this page in the
 shared viewer — the reader is about to replace it and this is where they check
-which one they are replacing.
+which one they are replacing. **On a delivery recorded without one (#700)** the line
+above reads `Current packing list: none` and the form attaches one: `Attach a packing
+list photo`, `Attach photo`, `Attaching…` — the same form and the same write, named
+for what it does to this record.
 
 **identity — the delivery address it stands at**, as a line among the job, the
 vendor and the current packing list: the fact the third form changes, stated once
-above it.
+above it. On a GC-furnished delivery (#694) the vendor line says `GC-furnished` in
+gray, as the delivery's own page does, and the line under the facts says only the item
+and the quantity are fixed, since it has no vendor or order to name.
 
 **action — the address form:** `Delivery address`, a line saying to correct it
 when the delivery was recorded at the wrong address and that what it delivered is
@@ -58,7 +63,7 @@ upload already uses and needs no room of its own; the limit is one number for
 every upload in the app.
 
 **While a form is working:** that form's own button reflects it — `Saving…`,
-`Replacing…` or `Correcting…` — and the others stay usable.
+`Replacing…` (`Attaching…` for a first photo) or `Correcting…` — and the others stay usable.
 
 **When the address cannot be corrected,** a red line under its dropdown, the pick
 kept: the address it would leave holds less than has been issued from it, naming
@@ -79,7 +84,7 @@ The address stands above either way.
 
 ## What must agree elsewhere
 
-**The photo is replaced, never re-submitted.** The write path refuses any URL that
+**The photo is attached or replaced, never re-submitted.** The write path refuses any URL that
 is not a fresh upload, which is why this is its own form with its own button. A
 design that made the photo part of a larger Save would break a guarantee the code
 enforces.

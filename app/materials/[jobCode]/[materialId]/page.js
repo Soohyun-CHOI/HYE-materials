@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/authz";
 import { withOpsLabel } from "@/lib/airtableOps";
 import { getAllJobs } from "@/lib/airtable/jobs";
 import { getUsersByRecordIds } from "@/lib/airtable/users";
-import { GC_REQUEST_COPY, gcRequestActivityWords } from "@/lib/gcRequest";
+import { GC_FURNISHED_COPY, GC_REQUEST_COPY, gcRequestActivityWords, isGcFurnished } from "@/lib/gcRequest";
 import { itemLabel } from "@/lib/materialIdentity";
 import {
     INVENTORY_COPY,
@@ -65,6 +65,10 @@ const COPY = INVENTORY_COPY.material;
  * left — on a closed job too. Each request and each cancel is an activity row. A material only
  * requested is on this page, since the job's inventory names it; one whose every request was canceled
  * is not, unless something else names it.
+ *
+ * A GC-FURNISHED DELIVERY (#694) is a delivery here as any is — `Delivered` and in stock where it was
+ * delivered — and its activity row says so after its quantity; what it holds is what the requests
+ * above received, oldest first.
  */
 export default async function JobMaterialPage(props) {
     return withOpsLabel("/materials/[jobCode]/[materialId]", () => renderJobMaterialPage(props));
@@ -120,10 +124,14 @@ async function renderJobMaterialPage({ params }) {
         "inStock",
     ];
     const today = new Date().toISOString().slice(0, 10);
+    // #694 — which of the job's deliveries the GC furnished, asked of the one reading of it.
+    const gcFurnishedIds = new Set(read.deliveries.filter(isGcFurnished).map((delivery) => delivery.id));
     const words = (row) =>
         row.gc
             ? gcRequestActivityWords(row, unit, requestById)
-            : transitActivityWords(row, unit, { sendById: read.sendById, addressLabel: label, jobCode: jobCodeOf, plain: activityWords });
+            : gcFurnishedIds.has(row.deliveryRecordId)
+              ? `${activityWords(row, unit)} · ${GC_FURNISHED_COPY.mark}`
+              : transitActivityWords(row, unit, { sendById: read.sendById, addressLabel: label, jobCode: jobCodeOf, plain: activityWords });
 
     return (
         <UndrawnPage measure="list">

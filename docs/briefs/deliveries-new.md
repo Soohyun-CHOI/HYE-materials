@@ -25,6 +25,11 @@ at the address it was delivered to, and it waits on the deliveries list as
 `No order, office to check` until the office links it to an order. The words for it
 are the design's (Materials 2a).
 
+**Material the GC furnishes under the contract is a GC-furnished delivery (#694)** — no
+vendor and no order, every item named through the catalog. It counts as stock at the
+address it was delivered to and fills the job's requests to GC, oldest first; it waits
+on nobody, so none of #277's sentences is said of it.
+
 Two facts shape everything about it. The reader is transcribing a **paper packing
 list at the point the material is delivered**, which is site work and not desk work —
 though which devices that means in practice is not something this repository
@@ -45,7 +50,17 @@ alone (#488):** a closed job — one whose `Closed Date` holds a day — takes n
 delivery, and a delivery sent naming one, from a form drawn before the job closed or
 from no form at all, is refused with `{Job Code} is closed.` above the button.
 
-**action — a checkbox in a bordered box:** `The packing list shows a PO number`.
+**action — `GC-furnished` (#694), a checkbox in a bordered box under the job,**
+disabled until a job is chosen, with a gray line under it once one is: `Material the
+GC furnishes under the contract: no vendor and no order. It goes into stock where it was
+delivered and fills {job}'s requests to GC, oldest first.` Ticking it takes the PO
+number and the vendor off the form, starts the rows again as rows named through the
+catalog, and keeps a picked address, which is one of the job's either way. The button
+stays `Record delivery`. A truck bringing material the GC furnished and material a
+vendor sent is two deliveries.
+
+**action — a checkbox in a bordered box:** `The packing list shows a PO number`,
+not drawn on a GC-furnished delivery.
 It is disabled until a job is chosen. Ticking it reveals a text field with the
 placeholder `HYE-PO-YYMMDD-##`, which is the app's own ID format spelled out as
 the hint. It read `YYYYMMDD` until #313 moved purchase orders onto the two-digit
@@ -89,7 +104,8 @@ because both describe how the list itself was built:
   and to keep the packing list and tell the office; #277 records such an item with
   no order, so that clause went.
 - that the app decides which order each item belongs to, and asks when only an
-  order shipping elsewhere could take it (#679), and that correcting an item or a
+  order shipping elsewhere could take it (#679) — not said on a GC-furnished delivery,
+  whose items belong to no order — and that correcting an item or a
   quantity later means deleting the delivery and entering it again.
 
 **action — `Received Date`.**
@@ -124,9 +140,11 @@ list, one click away, but the app does not assert one: this is the field
 inventory is counted by, so a prefilled guess a busy reader accepts puts stock in
 the wrong place and leaves nothing on screen to say so.
 
-**action — `Packing list photo`,** a file input accepting PDF, JPEG or PNG.
-Required — the deliveries list's own empty state tells readers that the photo is
-what makes a delivery a record.
+**action — `Packing list photo (optional)`,** a file input accepting PDF, JPEG or
+PNG, with `(optional)` inside the label in lighter weight as `Notes` has it. Optional
+since #700: material can come with no packing list, or before anyone can photograph
+one, and the delivery is recorded either way — one can be attached later on its edit
+screen. The button waits while a photo is uploading, and never for want of one.
 
 **action — `Notes (optional)`,** with `(optional)` inside the label in lighter
 weight, and the placeholder `Damage, a partial pallet, who signed for it…` — three
@@ -241,8 +259,10 @@ unanswered with the question's own words.
 too, and `Delivered elsewhere` the list's word for the same fact (#679).** `Delivered`
 and not `arrived`, the word this app spends on nothing.
 
-**The photo requirement matches the quotation on the request form and the file on
-the invoice form.** In all three the document is what makes the record a record.
+**The photo is optional where the quotation on the request form and the file on
+the invoice form are required (#700).** Those two are the documents the request and
+the invoice are entered from; a delivery is recorded from material on the ground, which
+can come with no packing list at all.
 
 **`No order` is the delivery detail's word for an item recorded with no order
 (#277).** The preview said `Not against any order` for a planned row naming no order,

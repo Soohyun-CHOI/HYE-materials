@@ -130,14 +130,25 @@ deciding to remove it.
 
 ## `/deliveries/new`
 
-Twelve refusals; **nine unreachable, two reachable, one needing a failure.** The
-submit is gated on one expression that covers most of them: photo uploaded, job set,
-vendor set, at least one filled row, every started row complete, and a received date.
+Fourteen refusals judged here; **eleven unreachable, two reachable, one needing a
+failure.** #277's and #679's own refusals — the catalog row's, the address's and the
+order choice's — are not judged in this list. The submit is gated on one expression
+that covers most of them: no photo still uploading, job set, vendor set (or the
+delivery GC-furnished), at least one filled row, every started row complete, and a
+received date.
 
 - **`Select a job.`**, **`Select the vendor who delivered.`**, **`Received Date is
   required.`**, **`Add at least one item.`**, **`Every item needs to be picked from
-  the list.`**, **`Every item needs how much was delivered.`**, **`Attach a photo of
-  the packing list.`** — seven clauses of that one gate.
+  the list.`**, **`Every item needs how much was delivered.`** — six clauses of that
+  one gate. `Select the vendor who delivered.` was reachable on a job with no
+  discipline, every vendor refused there, until #694 found and fixed it.
+- **`Attach a photo of the packing list.`** — a clause of the gate until #700 made the
+  photo optional; now the refusal of a url not on this app's Blob store, which the
+  form's own upload never sends.
+- **`A GC-furnished delivery names no vendor and no PO. Nothing was recorded.`**,
+  **`Every item on a GC-furnished delivery is named from the catalog. Nothing was
+  recorded.`** (#694) — the form takes the vendor, the PO number and the rows on an
+  order off itself once `GC-furnished` is ticked.
 - **`You can only record deliveries on a job you are assigned to.`** — the job
   dropdown offers only jobs the reader is assigned to.
 - **`That job no longer exists.`** — the job must be deleted mid-form.
@@ -246,15 +257,18 @@ claim actions, whose offering rules are `lib/prWait.js`'s and were not traced.
 
 ## `/deliveries/[deliveryId]` and `/deliveries/[deliveryId]/edit`
 
-Ten refusals, shared between the two screens; **six judged unreachable, four not
-judged.**
+Eleven refusals, shared between the two screens; **seven judged unreachable, four
+not judged.**
 
 - **`That delivery no longer exists.`**, **`That delivery item no longer exists.`** —
   the record must go between the load and the submit.
 - **`Received Date is required.`** — the edit form's control is `required`.
 - **`Something went wrong saving this delivery. Please try again.`**, **`Something
-  went wrong replacing the photo. Please try again.`**, **`Couldn't open the request
-  draft. Please try again.`** — need Airtable to fail.
+  went wrong replacing the photo. Please try again.`** — `attaching` for a delivery
+  holding none (#700) — and **`Couldn't open the request draft. Please try again.`**
+  — need Airtable to fail.
+- **`A GC-furnished delivery has no order to link.`** (#694) — no GC-furnished
+  delivery's page offers the link.
 
 Not judged: `Upload a photo first.`, `Nothing to correct.`, `This over-delivery
 cannot be corrected.`, `Couldn't find the request behind that order.` The last three

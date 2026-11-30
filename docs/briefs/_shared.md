@@ -546,7 +546,7 @@ comparable:
 - `No purchase orders yet. One is generated automatically when a purchase request is fully approved.`
 - `No purchase orders to show. You see a purchase order when you can see the request behind it.`
 - `No purchase orders match these filters.`
-- `No deliveries recorded yet. Record one as material is delivered — the packing list photo is what makes it a record.`
+- `No deliveries recorded yet. Record one as material is delivered.`
 - `No deliveries to show. You see a delivery when it is on a job you are assigned to. An Admin can add you to a job in Airtable.`
 - `No deliveries match these filters.`
 - `No invoices yet.`

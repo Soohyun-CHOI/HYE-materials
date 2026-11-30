@@ -418,8 +418,9 @@ async function deliver({ scenarioName, rows, receivedDate, packingListPO = null,
         recordedByUserId: requester.id,
         notes: noteFor(scenarioName, notes),
         // No packing-list photo, on purpose: it gives the delivery detail's
-        // "reload in a moment if it was just uploaded" state for free, and every
-        // delivery recorded live during the demo will have one to contrast with.
+        // `Packing list: none` for free — a delivery recorded without one, which
+        // #700 made an ordinary record — and a delivery recorded live during the
+        // demo with a photo has one to contrast with.
         file: [],
     });
     for (const r of rows) {

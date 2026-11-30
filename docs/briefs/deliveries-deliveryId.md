@@ -38,9 +38,15 @@ link or the word
 `none`, who recorded it and when, and the
 packing list photo as a control that opens it over this page in the shared viewer
 (`_shared.md`, "A file opens over the screen that named it"), titled
-`Packing list photo · {filename}`. `PO on packing list` is named at that length on
+`Packing list photo · {filename}`, or the word `none` for a delivery recorded without
+one (#700). `PO on packing list` is named at that length on
 purpose: a bare `PO` would read as the order the delivery was recorded against,
 which is a different thing living on the rows below and reached another way.
+
+**A GC-furnished delivery (#694) says so on its `Vendor` line**, `GC-furnished` in
+gray where a vendor's name would stand — the GC is who furnished it, the list's `Vendor`
+cell says the same, and a GC's own name will take the place — and draws no `PO on
+packing list`, since no order stands behind it.
 
 **`Delivery address` is where the material was delivered, not where it was ordered
 to.** The order's own address is on the purchase order's page and says where it was
@@ -73,7 +79,11 @@ rows to the order named, or else oldest order first among those shipping to the
 delivery's address (#679), skipping ones already fully delivered, and that the
 item, quantity, vendor and order cannot be edited. Always present, because it
 describes how every row above it came to be — but its first sentence is left out of
-a delivery recorded wholly with no order (#277), which the app allocated nothing of.
+a delivery recorded wholly with no order (#277), which the app allocated nothing of,
+and of a GC-furnished one (#694), which also has no vendor or order to name, so its
+second says the item and the quantity alone. Its rows' `Order` cells read `No order`,
+the true word for an item no order holds; it draws no `Recorded without an order` line
+and offers no `Link to an order`, since nobody is asked to link what the GC furnished.
 
 **action.** An `Edit` link beside the heading, and a link back to the list.
 
@@ -202,12 +212,14 @@ addresses is #677's sending and receiving.
 
 **When the delivery has notes:** one more line in the facts block.
 
-**When the packing list photo is not attached:** an amber sentence in its place
-saying to reload in a moment if it was just uploaded. This is the one place the
-app admits an upload is still in flight.
+**When the delivery holds no packing list photo (#700):** `none` in its place, a
+fact of the record as the line above says of a packing list naming no PO. It was an
+amber sentence saying to reload in a moment if the photo was just uploaded, while a
+photo was required; a photo is on the record from its create, so only deliveries
+seeded without one ever met it. One is attached on the edit screen.
 
 **Five actions land here and none of them says so.** Recording the delivery,
-editing it, replacing the packing list photo, correcting its address and linking an
+editing it, attaching or replacing the packing list photo, correcting its address and linking an
 item to an order (#277) all finish on this screen, and each one is visible on it: the
 record, the edited facts, the new photo, the new address and the item's order, each of
 the last two with its line under `Activity`. Attaching and
@@ -224,7 +236,9 @@ longer withheld from a reader who can reach the invoice. The voices are not warn
 but accounts of
 what becomes inconsistent in the meantime, because deletion here is the only
 correction mechanism there is and a recorder fixing a typo is doing the expected
-thing.
+thing. **Each names the packing list photo only where the delivery holds one (#700)**,
+and a delivery recorded against no order — with no order (#277) or GC-furnished (#694) —
+is told it is removed for good and nothing of ordered items.
 
 ## What must agree elsewhere
 
