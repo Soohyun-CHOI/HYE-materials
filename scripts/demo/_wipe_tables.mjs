@@ -31,6 +31,9 @@ export const ORDER = [
     // The inventory's ledger (#675): a row names a job's address and a material, so it goes
     // before the materials, and before the deliveries its stock is counted beside.
     TABLES.MATERIAL_LOG,
+    // The requests to GC recorded on a job (#693): a row names a job and a material, and a cancel
+    // names its request in the same table, so the table goes before the materials.
+    TABLES.GC_REQUEST_LOG,
     // The delivery side. A delivery's `Delivery Log` rows name it and two addresses (#680), so
     // they go before it.
     TABLES.DELIVERY_LOG,

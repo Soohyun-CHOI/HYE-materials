@@ -1,0 +1,256 @@
+// Requests to GC (#693): what each asked for and what is left of it, what a job counts as ordered
+// from them, who records and cancels, and why one is refused.
+//
+// WHAT IT HOLDS, from `lib/gcRequest.js` and `lib/materialStock.js`'s fold:
+//   1. A REQUEST'S FIGURES: its quantity less its cancels, what the GC-furnished deliveries filled of
+//      it, and what is left; a cancel whose request is not among the rows counts for nothing.
+//   2. THE FILL #694 HANDS A TOTAL TO: oldest first by the day the GC was asked, then by the order
+//      recorded, each request up to what it still asks for.
+//   3. WHAT IS ORDERED: what the job's orders hold plus what its requests still ask for — a request
+//      canceled whole counts for nothing, so a material whose every request was canceled is no row,
+//      as one whose every order was withdrawn is none — and a material only requested is a row.
+//   4. EACH REFUSAL, and the words a material's page and its activity say.
+//   5. THE WRITES' SHAPE, by source: who is asked first; a request refuses a closed job and a cancel
+//      does not; a cancel finds its request among the job's own rows, under the request's lock,
+//      before and after its write, and takes its row back when the request is canceled past what it
+//      had; one that ends a material's requests arrives on the job's list.
+//
+// WHAT IT CANNOT SEE: whether two processes race as `lib/gcRequest.server.js` says — measured on the
+// test base and recorded in `docs/notes/materials.md` — and anything a page renders.
+//
+// EXIT CODES, per docs/notes/verification.md: 0 all clear, 1 something failed.
+
+import { readFileSync } from "node:fs";
+import {
+    GC_REQUEST_COPY,
+    GC_REQUEST_EVENTS,
+    countsAsRequested,
+    gcCancelRefusal,
+    gcRequestActivityWords,
+    gcRequestPath,
+    gcRequestRefusal,
+    gcRequestsOf,
+    requestedByMaterial,
+} from "../../../lib/gcRequest.js";
+import { foldJobInventory, inventoryRows, materialActivity } from "../../../lib/materialStock.js";
+import { callsTo, parseFile, repoPath, resolveFunction } from "./_ast.mjs";
+import { isMain, standalone } from "./_harness.mjs";
+
+export const title = "Requests to GC, counted as ordered (#693)";
+
+const E = GC_REQUEST_EVENTS;
+const JOB = "recJOB";
+const PIPE = "recPIPE";
+const VALVE = "recVALVE";
+const CAP = "recCAP";
+const U = "recU1";
+
+const row = (id, event, qty, material, extra = {}) => ({
+    id,
+    gcRequestLogId: `HYE-GCR-${id.slice(3)}`,
+    job: [JOB],
+    material: [material],
+    event,
+    qty,
+    eventDate: "2026-11-25",
+    gcRequestCode: "",
+    notes: "",
+    recordedBy: [U],
+    recordedAt: "2026-11-30T15:00:00.000Z",
+    request: [],
+    ...extra,
+});
+
+const R1 = row("rec261130-01", E.REQUESTED, 40, PIPE, { gcRequestCode: "GC-1001", notes: "South header." });
+const C1 = row("rec261130-02", E.CANCELED, -10, PIPE, { eventDate: "2026-11-30", request: [R1.id] });
+const R2 = row("rec261130-03", E.REQUESTED, 12, VALVE, { eventDate: "2026-11-26" });
+const R3 = row("rec261130-04", E.REQUESTED, 5, CAP, { eventDate: "2026-11-27" });
+const C3 = row("rec261130-05", E.CANCELED, -5, CAP, { eventDate: "2026-11-30", request: [R3.id] });
+const ORPHAN = row("rec261130-06", E.CANCELED, -7, PIPE, { eventDate: "2026-11-28", request: ["recGONE"] });
+const ENTRIES = [R1, C1, R2, R3, C3, ORPHAN];
+
+const ordered = (id, materialRecordId, qty, poStatus = "Signed") => ({ id, materialRecordId, qty, orderedQty: poStatus === "Withdrawn" ? 0 : qty, poStatus });
+
+export function run({ check, assert, log }) {
+    // ── 1: a request's figures ───────────────────────────────────────────────
+    log("a request's figures:");
+    const requests = gcRequestsOf(ENTRIES);
+    const of = (id) => requests.find((r) => r.id === id);
+    check("one per Requested row, oldest first", requests.map((r) => r.id).join(" "), `${R1.id} ${R2.id} ${R3.id}`);
+    check(
+        "a request less its cancels, nothing received, the rest left",
+        ["qty", "canceled", "received", "remaining"].map((k) => of(R1.id)[k]).join(" "),
+        "40 10 0 30"
+    );
+    check("  a cancel naming a request not among the rows counts for nothing", of(R1.id).canceled, 10);
+    check("  one canceled whole has nothing left", of(R3.id).remaining, 0);
+    check("whether each counts as ordered", requests.map((r) => countsAsRequested(r)).join(" "), "true true false");
+    check(
+        "what the job has requested of each material, less its cancels, a request canceled whole left out",
+        JSON.stringify([...requestedByMaterial(requests)]),
+        JSON.stringify([
+            [PIPE, 30],
+            [VALVE, 12],
+        ])
+    );
+
+    // ── 2: the fill #694 hands a total to ────────────────────────────────────
+    log("");
+    log("what GC-furnished deliveries fill, oldest first:");
+    const OLDER = row("rec261130-07", E.REQUESTED, 8, PIPE, { eventDate: "2026-11-20" });
+    const SAME_DAY = row("rec261130-08", E.REQUESTED, 6, PIPE, { eventDate: "2026-11-25" });
+    const filled = gcRequestsOf([R1, C1, OLDER, SAME_DAY], new Map([[PIPE, 20]]));
+    const at = (id) => filled.find((r) => r.id === id);
+    check(
+        "the request asked first is filled first, a request recorded later but asked earlier among them",
+        [OLDER.id, R1.id, SAME_DAY.id].map((id) => `${at(id).received}/${at(id).remaining}`).join(" "),
+        "8/0 12/18 0/6"
+    );
+    check("  on one day, the one recorded first", filled.map((r) => r.id).join(" "), `${OLDER.id} ${R1.id} ${SAME_DAY.id}`);
+    const flooded = gcRequestsOf([R1, C1], new Map([[PIPE, 100]]));
+    check("  each up to what it still asks for, never past it", `${flooded[0].received}/${flooded[0].remaining}`, "30/0");
+    check("  and another material's total fills none of these", gcRequestsOf([R1, C1], new Map([[VALVE, 100]]))[0].received, 0);
+
+    // ── 3: what is ordered ───────────────────────────────────────────────────
+    log("");
+    log("what a job counts as ordered:");
+    const orderedItems = [ordered("recPOI1", PIPE, 80), ordered("recPOI2", CAP, 9, "Withdrawn")];
+    const inventory = foldJobInventory({ orderedItems, requestedFromGc: requestedByMaterial(requests) });
+    const figures = (m) => ["ordered", "poOrdered", "gcRequested"].map((k) => inventory.get(m)?.[k]).join(" ");
+    check("ordered is what the orders hold plus what is still requested", figures(PIPE), "110 80 30");
+    check("  a material only requested is a row, with nothing on orders", figures(VALVE), "12 0 12");
+    check("  one whose request was canceled whole and whose order was withdrawn is none", inventory.has(CAP), false);
+    const materialById = new Map([
+        [PIPE, { itemName: "Pipe", size: '4"', unit: "EA" }],
+        [VALVE, { itemName: "Valve", size: '2"', unit: "EA" }],
+    ]);
+    check(
+        "the list carries both, by label, with their ordered figures",
+        inventoryRows({ inventory, materialById, addressLabelById: new Map() })
+            .rows.map((r) => `${r.label}=${r.ordered}`)
+            .join(" | "),
+        'Pipe 4"=110 | Valve 2"=12'
+    );
+    const onlyCanceled = foldJobInventory({ requestedFromGc: requestedByMaterial(gcRequestsOf([R3, C3])) });
+    check("  a job whose one request was canceled whole lists nothing", onlyCanceled.size, 0);
+
+    // ── 4: refusals and words ────────────────────────────────────────────────
+    log("");
+    log("refusals and words:");
+    const asked = { categoryCode: "0108005001", unit: "EA", qty: 40, requestedDate: "2026-11-25", today: "2026-11-30" };
+    check(
+        "a request is refused for each field, in order",
+        [
+            gcRequestRefusal(asked),
+            gcRequestRefusal({ ...asked, categoryCode: "" }),
+            gcRequestRefusal({ ...asked, unit: "Box" }),
+            gcRequestRefusal({ ...asked, qty: 2.5 }),
+            gcRequestRefusal({ ...asked, qty: 0 }),
+            gcRequestRefusal({ ...asked, requestedDate: "" }),
+            gcRequestRefusal({ ...asked, requestedDate: "2026-12-01" }),
+            gcRequestRefusal({ ...asked, requestedDate: "2026-11-30" }),
+        ]
+            .map(String)
+            .join(" "),
+        "null no-category no-unit not-a-quantity not-a-quantity no-date future-date null"
+    );
+    check(
+        "a cancel takes no more than is left",
+        [
+            gcCancelRefusal({ qty: 30, remaining: 30 }),
+            gcCancelRefusal({ qty: 31, remaining: 30 }),
+            gcCancelRefusal({ qty: 1, remaining: 0 }),
+            gcCancelRefusal({ qty: 0, remaining: 30 }),
+            gcCancelRefusal({ qty: Number.NaN, remaining: 30 }),
+        ]
+            .map(String)
+            .join(" "),
+        "null more-than-remaining nothing-left not-a-quantity not-a-quantity"
+    );
+    check("every refusal key has words", ["no-category", "no-unit", "not-a-quantity", "no-date", "future-date", "not-allowed", "failed"].every((k) => typeof GC_REQUEST_COPY.refusals[k] === "string"), true);
+    check("  a closed job's says so with its code", GC_REQUEST_COPY.refusals.closed("26-DEMO-08"), "26-DEMO-08 is closed. Nothing was recorded.");
+    check("  and one for more than is left names what is", GC_REQUEST_COPY.cancel.refusals["more-than-remaining"](30, "EA"), "Only 30 EA of this request is not yet received. Nothing was canceled.");
+    check(
+        "a material's page says what is ordered and how much is requested from GC",
+        `${GC_REQUEST_COPY.ordered(110, "EA")} · ${GC_REQUEST_COPY.orderedSplit(80, 30)}`,
+        "Ordered 110 EA · PO 80 + requested from GC 30"
+    );
+    check("  each request's figures, its cancels only where there are some", `${GC_REQUEST_COPY.figures(of(R1.id), "EA")} | ${GC_REQUEST_COPY.figures(of(R2.id), "EA")}`, "40 EA requested · 10 EA canceled · 0 EA received · 30 EA not yet received | 12 EA requested · 0 EA received · 12 EA not yet received");
+    const activity = materialActivity({ materialRecordId: PIPE, gcRequestEntries: ENTRIES });
+    check("the activity holds the material's rows from the log, marked, at no address", activity.map((r) => `${r.kind}:${r.gc}:${r.addressRecordId}`).join(" "), "Canceled:true:null Canceled:true:null Requested:true:null");
+    const requestById = new Map(requests.map((r) => [r.id, r]));
+    check(
+        "a request says the GC's number for it, and a cancel the day its request was made",
+        activity.map((r) => gcRequestActivityWords(r, "EA", requestById)).join(" | "),
+        "Canceled 10 EA of a request to GC, requested 2026-11-25 | Canceled 7 EA of a request to GC | Recorded a request to GC for 40 EA · GC request #GC-1001"
+    );
+    check("  and keeps a request's notes", activity.find((r) => r.kind === E.REQUESTED).notes, "South header.");
+    check("where a request is recorded", gcRequestPath("26-DEMO-08"), "/materials/26-DEMO-08/request-to-gc");
+
+    // ── 5: the writes' shape, by source ──────────────────────────────────────
+    log("");
+    log("the writes' shape:");
+    const server = parseFile("lib/gcRequest.server.js");
+    const fn = (name) => resolveFunction(server.ast, name) ?? { type: "Program", body: [] };
+    const text = (node) => server.source.slice(node.start ?? 0, node.end ?? 0);
+    const record = text(fn("recordGcRequest"));
+    const order = (body, ...marks) => marks.map((m) => body.indexOf(m)).every((at, i, all) => at > 0 && (i === 0 || at > all[i - 1]));
+    check("a request asks who, then its fields, reads the job, refuses it closed, finds the material and writes", order(record, "canAccessJobInventory(", "gcRequestRefusal(", "getJobByRecordId(", "closedJobRefusal(", "upsertMaterial(", "createGcRequestLogEntry("), true);
+    const cancel = text(fn("recordGcRequestCancel"));
+    check("a cancel asks who first, and nothing of a closed job", [cancel.indexOf("canAccessJobInventory(") > 0, cancel.includes("closedJobRefusal") || cancel.includes("isClosed")].join(" "), "true false");
+    const create = cancel.indexOf("createGcRequestLogEntry(");
+    check(
+        "  under the request's lock it reads the request, writes, and reads it again",
+        [/withKeyLock\(requestLockKey\(requestRecordId\)/.test(cancel), cancel.indexOf("readRequest(") > 0 && cancel.indexOf("readRequest(") < create, cancel.indexOf("readRequest(", create) > create].join(" "),
+        "true true true"
+    );
+    check(
+        "  and takes its row back when the request is canceled past what it had, saying no figure",
+        [/after && after\.remaining >= 0/.test(cancel), cancel.indexOf("takeBackGcRequestLogEntry(entry.id)", create) > create, /after \? "raced" : "request-gone"/.test(cancel)].join(" "),
+        "true true true"
+    );
+    const read = text(fn("readRequest"));
+    check("a request is found among the job's own rows, read fresh", [read.indexOf("getJobByRecordId(jobRecordId)") > 0, read.indexOf("readJobGcRequestEntries(job)") > 0].join(" "), "true true");
+    const writer = readFileSync(repoPath("lib/airtable/gcRequestLog.js"), "utf8");
+    check(
+        "the writer refuses a row whose sign or request does not fit its event",
+        [/Math\.sign\(qty\) !== \(requested \? 1 : -1\)/.test(writer), /requested === Boolean\(requestRecordId\)/.test(writer)].join(" "),
+        "true true"
+    );
+    const stock = parseFile("lib/materialStock.server.js");
+    const inventoryFn = resolveFunction(stock.ast, "readJobInventory");
+    const readInventory = stock.source.slice(inventoryFn?.start ?? 0, inventoryFn?.end ?? 0);
+    const roundStart = readInventory.indexOf("await Promise.all([");
+    const round = roundStart < 0 ? "" : readInventory.slice(roundStart, readInventory.indexOf("]);", roundStart));
+    check("the inventory reads the job's requests beside its stock, in one round", round.includes("readJobGcRequestEntries(job)") && round.includes("readJobStock("), true);
+    check("  and hands the fold what they still ask for", /requestedFromGc: requestedByMaterial\(gcRequests\)/.test(readInventory), true);
+    const actions = parseFile("app/materials/[jobCode]/[materialId]/actions.js");
+    const cancelAction = resolveFunction(actions.ast, "cancelGcRequestAction");
+    const asks = callsTo(cancelAction ?? {}, "canAccessJobInventory")[0];
+    const cancels = callsTo(cancelAction ?? {}, "recordGcRequestCancel")[0];
+    check("the cancel action asks who before it cancels", Boolean(asks && cancels && asks.start < cancels.start), true);
+    check(
+        "  and a cancel ending the material's requests arrives on the job's list",
+        /if \(result\.ok && !result\.stillRequested\) redirect\(inventoryPath\(result\.job\.jobCode\)\)/.test(actions.source.slice(cancelAction?.start ?? 0, cancelAction?.end ?? 0)),
+        true
+    );
+    const listPage = readFileSync(repoPath("app/materials/[jobCode]/page.js"), "utf8");
+    check("the job's list offers a request only on an open job", /\{isClosed\(job\) \? null : \(\s*<Link href=\{gcRequestPath\(job\.jobCode\)\}/.test(listPage), true);
+    const zone = (file) =>
+        `${(readFileSync(repoPath(file), "utf8").match(/name="timeZone" value=\{timeZone\}/g) || []).length}/${(readFileSync(repoPath(file), "utf8").match(/const timeZone = useReaderTimeZone\(\);/g) || []).length}`;
+    check(
+        "both forms send the zone their browser is in",
+        `${zone("app/materials/[jobCode]/request-to-gc/RequestToGcForm.js")} ${zone("app/materials/[jobCode]/[materialId]/CancelGcRequestForm.js")}`,
+        "1/1 1/1"
+    );
+
+    // ── anti-vacuity ─────────────────────────────────────────────────────────
+    log("");
+    log("anti-vacuity — this check is seen to be able to fail:");
+    assert("the fixture's rows are read as requests and cancels, not passed over", requests.length === 3 && of(R1.id).canceled > 0);
+    assert("a fold handed no requests is seen to differ", foldJobInventory({ orderedItems }).get(PIPE)?.ordered === 80 && !foldJobInventory({ orderedItems }).has(VALVE));
+    assert("the ordering reader is seen to say no", order("b a", "a", "b") === false);
+    assert("the source reader found the functions it reads", [record, cancel, read, readInventory].every((body) => body.length > 100));
+}
+
+if (isMain(import.meta.url)) standalone(title, run);

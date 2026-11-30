@@ -95,6 +95,7 @@ const SECTION_OF_ROUTE = {
     "/materials": "inventory",
     "/materials/[jobCode]": "inventory",
     "/materials/[jobCode]/[materialId]": "inventory",
+    "/materials/[jobCode]/request-to-gc": "inventory",
     "/invoices": "invoices",
     "/invoices/[invoiceId]": "invoices",
     "/invoices/[invoiceId]/edit": "invoices",

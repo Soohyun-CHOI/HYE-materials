@@ -74,9 +74,11 @@ const UNDRAWN_PAGES = {
     "app/invoices/new/page.js": ["notice", "invoice-entry"],
     "app/invoices/page.js": ["list"],
     // #675 — the three Inventory screens, built before their design at Soo's call, in the box
-    // the screens the design has not drawn stand in until a design-matching issue takes them.
+    // the screens the design has not drawn stand in until a design-matching issue takes them;
+    // #693's page recording a request to GC is a fourth, on the same call.
     "app/materials/[jobCode]/[materialId]/page.js": ["list", "list"],
     "app/materials/[jobCode]/page.js": ["list", "list"],
+    "app/materials/[jobCode]/request-to-gc/page.js": ["list", "list"],
     "app/materials/page.js": ["list"],
     "app/prices/[materialId]/page.js": ["list", "list"],
     "app/prices/page.js": ["list"],

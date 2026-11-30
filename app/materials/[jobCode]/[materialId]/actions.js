@@ -1,11 +1,14 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireUser, withAdminAction } from "@/lib/authz";
 import { withOpsLabel } from "@/lib/airtableOps";
 import { getAddressByRecordId } from "@/lib/airtable/addresses";
 import { getMaterialByRecordId } from "@/lib/airtable/materials";
-import { INVENTORY_COPY, canAccessJobInventory, readFigure, readQty } from "@/lib/materialStock";
+import { GC_REQUEST_COPY } from "@/lib/gcRequest";
+import { recordGcRequestCancel } from "@/lib/gcRequest.server";
+import { INVENTORY_COPY, canAccessJobInventory, inventoryPath, readFigure, readQty } from "@/lib/materialStock";
 import { recordCountEdit, recordIssue } from "@/lib/materialStock.server";
 import { TRANSIT_COPY, todayIn } from "@/lib/materialTransit";
 import { recordReceipt, recordSend, recordSendCancel, recordWriteOff } from "@/lib/materialTransit.server";
@@ -250,6 +253,54 @@ export async function cancelSendAction(prevState, formData) {
         return { error: await sendRefusalSentence(words, result) };
     });
 }
+
+/**
+ * Cancel what a request to GC has not yet received, or some of it (#693). A `requireUser()`
+ * exemption, `issueMaterialsAction`'s: who may is `canAccessJobInventory` on the job the form names,
+ * asked here and again by `recordGcRequestCancel`, which finds the request among that job's own rows
+ * and holds it to what it has left, under its lock and again after its write. A closed job cancels as
+ * an open one does.
+ *
+ * EVERY CALL SITE BINDS THE RETURN (`useActionState`), so a refusal returns `{ error }`; one saying
+ * the request moved is said over a fresh render, since the figures on the page are out of date (#378).
+ * A cancel that leaves no request for the material counting arrives on the job's list instead (#321):
+ * the material is off it unless something else names it, and its own page would then read not found.
+ */
+export async function cancelGcRequestAction(prevState, formData) {
+    return withOpsLabel("cancelGcRequestAction", async () => {
+        const user = await requireUser();
+        const words = GC_REQUEST_COPY.cancel.refusals;
+        const jobRecordId = String(formData.get("jobRecordId") ?? "");
+        if (!canAccessJobInventory(user, jobRecordId)) return { error: words["not-allowed"] };
+        let result;
+        try {
+            result = await recordGcRequestCancel({
+                user,
+                jobRecordId,
+                requestRecordId: String(formData.get("requestRecordId") ?? ""),
+                qty: readQty(formData.get("qty")),
+                today: todayIn(String(formData.get("timeZone") ?? "")),
+            });
+        } catch (error) {
+            console.error("cancelGcRequestAction failed", error);
+            return { error: words.failed };
+        }
+        if (result.ok && !result.stillRequested) redirect(inventoryPath(result.job.jobCode));
+        if (result.ok) {
+            refresh();
+            return { canceled: result.entry.gcRequestLogId };
+        }
+        let sentence = words[result.refusal] ?? words.failed;
+        if (typeof sentence === "function") {
+            sentence = sentence(Math.max(0, result.request?.remaining ?? 0), await unitOf(result.request?.materialRecordId));
+        }
+        if (GC_STALE.has(result.refusal)) refresh();
+        return { error: sentence };
+    });
+}
+
+/** A cancel's refusals that say the page is out of date, said over a fresh render (#378). */
+const GC_STALE = new Set(["nothing-left", "more-than-remaining", "request-gone", "raced"]);
 
 /**
  * Write off all that never arrived of a send (#677) — the office's alone, so `withAdminAction`,

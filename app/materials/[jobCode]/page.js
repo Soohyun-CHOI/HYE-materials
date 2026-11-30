@@ -3,6 +3,8 @@ import UndrawnPage from "@/app/components/UndrawnPage";
 import { requireUser } from "@/lib/authz";
 import { withOpsLabel } from "@/lib/airtableOps";
 import { getAllJobs } from "@/lib/airtable/jobs";
+import { isClosed } from "@/lib/closedJob";
+import { GC_REQUEST_COPY, gcRequestPath } from "@/lib/gcRequest";
 import { INVENTORY_COPY, canAccessJobInventory, inventoryRows, offersAddressView, showsCountEdits, showsTransit } from "@/lib/materialStock";
 import { readJobInventory } from "@/lib/materialStock.server";
 import InventoryTable from "./InventoryTable";
@@ -14,6 +16,10 @@ import InventoryTable from "./InventoryTable";
  * changed once one did (#678) — and, for a job holding
  * material at two addresses or more, the same by address. A job outside the reader's reach reads as one
  * that does not exist.
+ *
+ * `Ordered` HOLDS WHAT IS REQUESTED FROM GC TOO (#693), and a material only requested is a row. An open
+ * job offers `Record a request to GC`, which leads to its own page; a closed job offers none, since a
+ * closed job takes no new request (`lib/gcRequest.js`). The page admits only readers who may record.
  *
  * WHAT IT READS: the jobs (which carry each job's deliveries and log rows, and the Sent rows coming
  * to it), those by id, the rows settling its sends that stand on other jobs, the ordered items
@@ -54,6 +60,11 @@ async function renderJobInventoryPage({ params }) {
                 {INVENTORY_COPY.heading} · {job.jobCode}
             </h1>
             {job.jobName ? <p className="mt-1 text-sm text-zinc-600">{job.jobName}</p> : null}
+            {isClosed(job) ? null : (
+                <Link href={gcRequestPath(job.jobCode)} className="mt-4 inline-block rounded border border-zinc-300 px-4 py-2 text-sm">
+                    {GC_REQUEST_COPY.open}
+                </Link>
+            )}
             {rows.length === 0 ? (
                 <p className="mt-6 text-sm text-zinc-600">{INVENTORY_COPY.list.empty}</p>
             ) : (

@@ -16,7 +16,7 @@
 //      place a job is newly chosen, which must call what asks the rule, or one that only shows a
 //      job, listed with why. A new reader that is neither fails, and so does a stale entry — so a
 //      new screen choosing a job cannot skip the rule without a line here saying it does not
-//      choose. The four writes that read a job off the request each ask the refusal before their
+//      choose. The five writes that read the job they name each ask the refusal before their
 //      write and outside every `try`, the request's two pass the draft they re-target, and the two
 //      screens whose choice closed jobs can empty say why, in words their briefs quote.
 //
@@ -70,6 +70,11 @@ const CHOOSES = [
     // closed job read afresh. The send's action reads no job itself; its module does.
     ["a send's destination", "app/materials/[jobCode]/[materialId]/page.js", ["destinationChoices"]],
     ["a send's destination", "lib/materialTransit.server.js", ["destinationRefusal"]],
+    // #693 — a request to GC brings new material to the job whose inventory the page is: the page
+    // draws no form on a closed one, and the write refuses one read afresh. A cancel of one is no new
+    // choice and asks nothing, as #677's cancel of a send asks nothing.
+    ["a request to GC", "app/materials/[jobCode]/request-to-gc/page.js", ["isClosed"]],
+    ["a request to GC", "lib/gcRequest.server.js", ["closedJobRefusal"]],
 ];
 
 /** The module functions the places above reach the rule through, and what each asks of it. */
@@ -99,7 +104,7 @@ const SHOWS = [
     ["app/deliveries/[deliveryId]/edit/page.js", "the delivery's own job, which an edit does not change"],
     ["lib/materialPriceView.server.js", "the job each price's order was raised on"],
     ["app/materials/page.js", "the jobs whose inventory a reader may open, closed ones too (#675)"],
-    ["app/materials/[jobCode]/page.js", "the job whose inventory it is"],
+    ["app/materials/[jobCode]/page.js", "the job whose inventory it is, and whether it offers a request to GC (#693)"],
     ["lib/materialStock.server.js", "the job whose stock an issue and a delivery's delete read again"],
     ["lib/deliveryAddress.server.js", "the delivery's own job, which a correction of its address does not change and refuses closed (#680)"],
     ["lib/deliveryLink.server.js", "the delivery's own job, whose orders a link may name, closed or open: a link adds no delivery to it (#277)"],
@@ -107,12 +112,13 @@ const SHOWS = [
     ["lib/poPdf.js", "the order's job, printed on its document"],
 ];
 
-/** The four writes that read the job they are about to name, each before its first write. */
+/** The five writes that read the job they are about to name, each before its first write. */
 const WRITES = [
     ["app/deliveries/new/actions.js", "createDeliveryAction", "createDelivery"],
     ["app/invoices/new/actions.js", "createDirectPurchaseHandler", "createDirectPurchase"],
     ["app/admin/disciplines/new/actions.js", null, "createDiscipline"],
     ["app/prs/new/actions.js", "jobRefusal", null],
+    ["lib/gcRequest.server.js", "recordGcRequest", "upsertMaterial"],
 ];
 
 /** The files under `app/` and `lib/` (not `lib/airtable/`) that import a reader of the jobs. */
@@ -303,7 +309,7 @@ export function run({ check, assert, log }) {
             const { ast } = parseFile(file);
             return formOf(callsTo((fnName ? resolveFunction(ast, fnName) : ast) ?? {}, "closedJobRefusal")[0]);
         }).join(" "),
-        "default default default default"
+        "default default default default default"
     );
     check(
         "  two forms only while /deliveries/new still says `Select a job.` — once it does not, `refusal` drops its period and `assetRefusal` goes",

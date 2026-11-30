@@ -402,6 +402,20 @@ const EXEMPTIONS = [
         mustCall: "requireUser",
         reason: INVENTORY_JOB_AXIS,
     },
+    // #693 — the same axis: the job a request to GC is recorded on, and the job whose request is
+    // canceled, the request found among that job's own rows (lib/gcRequest.server.js).
+    {
+        file: "app/materials/[jobCode]/request-to-gc/actions.js",
+        name: "recordGcRequestAction",
+        mustCall: "requireUser",
+        reason: INVENTORY_JOB_AXIS,
+    },
+    {
+        file: "app/materials/[jobCode]/[materialId]/actions.js",
+        name: "cancelGcRequestAction",
+        mustCall: "requireUser",
+        reason: INVENTORY_JOB_AXIS,
+    },
     { file: "app/prs/new/actions.js", name: "deleteDraftAction", mustCall: "requireUser", reason: REQUIRE_USER_AXIS },
     { file: "app/prs/new/actions.js", name: "createPRAction", mustCall: "requireUser", reason: REQUEST_JOB_AXIS },
     { file: "app/deliveries/new/actions.js", name: "createDeliveryAction", mustCall: "requireUser", reason: DELIVERY_JOB_AXIS },
