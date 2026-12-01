@@ -73,10 +73,11 @@ import { withOpsLabel } from "@/lib/airtableOps";
  *
  * EIGHT AIRTABLE OPERATIONS, MEASURED: the session twice — the wrapper's gate reads
  * it and drops it, and this body reads it again (#506) — the asset, the job list,
- * THREE for the log row — `generateChildId`'s parent find, the sibling read that
- * finds the highest sequence, and the create — and one for the cache. None of
- * them is per row of anything: the sibling read is one query per 50, so an asset
- * with two hundred events costs eleven rather than two hundred and seven.
+ * THREE for the log row — `generateChildId`'s sibling read that finds the highest
+ * sequence, the create, and the read after it that settles the id (#684), both reads
+ * off `Asset Log` by the asset's printed id — and one for the cache, re-measured on
+ * #684 at eight. None of them is per row of anything: a read is one request per 100
+ * rows, so an asset with two hundred events costs ten rather than two hundred and seven.
  *
  * A REFUSAL COSTS FOUR AND WRITES NOTHING: the session twice, the asset and the
  * job list, which are what the verdict is reached from — three of them measured
@@ -85,10 +86,11 @@ import { withOpsLabel } from "@/lib/airtableOps";
  * sentence names who recorded first and when (1k), so `refuseStale` reads the asset's
  * latest `Asset Log` row and the person who recorded it, one operation each.
  *
- * SEVEN ON THE FIRST EVENT AFTER A REGISTRATION THAT LOST ITS LOG ROW, because
- * `findChildRecords` on an empty link array costs nothing. That is #338's
- * unlogged state, and it is why this figure is stated as the ordinary case
- * rather than as a law.
+ * THE FIRST EVENT AFTER A REGISTRATION THAT LOST ITS LOG ROW COSTS EIGHT TOO SINCE
+ * #684. It was seven while the siblings were read off the asset's link array, whose
+ * empty read cost nothing; a read by the printed id costs one whatever it finds. That
+ * is #338's unlogged state, and the figure is still stated as the ordinary case rather
+ * than as a law.
  *
  * NO LOCK, AND THAT IS FORCED RATHER THAN CHOSEN. Wrapping this in
  * `withKeyLock` on the asset would NEST with the per-parent lock
@@ -272,7 +274,7 @@ async function retireAssetHandler(prevState, formData) {
  * no loan's, so the half-done loan reads as none and is finished in Airtable.
  *
  * NINE OPERATIONS: the session twice, the asset, the job list, its latest entry, THREE for the
- * entry (`generateChildId`'s parent find, the sibling read and the create) and one for the item.
+ * entry (`generateChildId`'s sibling read, the create and the read after it, #684) and one for the item.
  * A half-done one's finish is the first five and the item; a refusal is at most the first five and
  * the page drawn again, and one somebody got in front of two more, `refuseStale`'s.
  *

@@ -125,6 +125,8 @@ Read `docs/notes/data-model.md` before touching `lib/airtable/**` or a field or 
 
 `docs/notes/id-generation.md` holds the counter rule, the daily families and the child relations.
 
+- **A mint reads its table again after its write and moves a colliding row before it returns (#684), so a `createFn` creates its rows and answers with them, and no ID becomes a link, an address, a sentence or a label before the mint has returned.**
+
 ## Querying parent/child data
 
 `filterByFormula` cannot match a link field against a record ID. Read the parent's reverse-link field via `.find(parentRecordId)` (`getLinkedRecords()`), never filter the child table directly. **The children themselves are read in one query per 50 ids, never one `find()` per child (#193)** — `findChildRecords`, which keeps the link array's order and throws on an id that does not resolve. Exception: `materialPrices.js:getMaterialPrice` uses the `Material Record ID` / `Vendor Record ID` lookups, because a price row is keyed by two links and has no parent whose reverse-link would do.

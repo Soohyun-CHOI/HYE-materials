@@ -23,8 +23,10 @@
 //      builds.
 //   2. SOURCE SHAPE of lib/idSequence.server.js — that no daily counter reads a date field any
 //      more, that generateChildId reads its siblings' IDs rather than the
-//      array's length, and, since #470, that generateFirstChildIds reads nothing
-//      and takes no lock. Parsed, not text-matched.
+//      array's length — off the child table by the parent's own ID since #684 —
+//      that every mint reads again after its write before it returns (#684), and,
+//      since #470, that generateFirstChildIds reads nothing and takes no lock.
+//      Parsed, not text-matched.
 //   3. EVERY generateChildId CALL SITE under lib/, enumerated rather than listed,
 //      so a new child table cannot ship with an unregistered ID shape or still
 //      passing a shape of its own (which would now be silently ignored) — and
@@ -44,7 +46,10 @@
 // Whether FIND(...) = 1 selects the day's siblings, and whether a parent's link
 // array is populated in time to be counted, are Airtable's properties: both are
 // measured in scripts/tests/verify-invoice-ids-164.mjs, which also creates two
-// invoices in one run, and three children with the middle one deleted.
+// invoices in one run, and three children with the middle one deleted. And the
+// read after the write is safe only if a read started after another process's
+// write was answered holds that write (#684) — measured, with two processes
+// racing in four families, in scripts/tests/verify-cross-process-ids-684.mjs.
 
 import {
     CHILD_KINDS,
@@ -58,6 +63,7 @@ import {
     formatSequentialId,
     nextChildId,
     nextSequence,
+    readBackAfterWrite,
     sequenceOf,
 } from "../../../lib/idSequence.js";
 import { prefixMatch } from "../../../lib/airtableFormula.js";
@@ -507,6 +513,45 @@ export function run({ check, log, assert }) {
         dupes.length === 0
     );
 
+    // #684 — THE READ AFTER THE WRITE. Who keeps an ID and who moves is a judgment over
+    // record ids and IDs alone, so it is pinned here by value; that the read is made, and
+    // made before anything is returned, is Part 2's.
+    log("");
+    log("the read after the write — who keeps an ID and who moves first, by value (#684):");
+    const row = (recordId, id) => ({ recordId, id });
+    const alone = readBackAfterWrite(["recM"], [row("recA", "HYE-ML-261201-01"), row("recM", "HYE-ML-261201-02")]);
+    check("a row no other row shares its ID with keeps it", `${alone.clash} ${alone.movesFirst}`, "false false");
+    // Two writers, each reading the same rows in its own order — a read hands rows back
+    // in no order this rule may lean on.
+    const race = [row("recQ", "HYE-ML-261201-02"), row("recB", "HYE-ML-261201-02"), row("recZ", "HYE-ML-261201-01")];
+    const raceQ = readBackAfterWrite(["recQ"], race);
+    const raceB = readBackAfterWrite(["recB"], [...race].reverse());
+    check("two rows on one ID both read the clash", `${raceQ.clash} ${raceB.clash}`, "true true");
+    check("  and exactly one moves first, the lower record id, whichever order each read came in", `${raceQ.movesFirst} ${raceB.movesFirst}`, "false true");
+    // A batch is decided at the ID it shares, by the rows holding THAT ID — not by the
+    // batch's lowest record id, which here is below the other writer's and would say
+    // the opposite.
+    const batchRead = [row("recA1", "HYE-AST-261201-001"), row("recX2", "HYE-AST-261201-002"), row("recC9", "HYE-AST-261201-002")];
+    const batchA = readBackAfterWrite(["recA1", "recX2"], batchRead);
+    const batchC = readBackAfterWrite(["recC9"], batchRead);
+    check("a batch sharing one of its IDs reads the clash", batchA.clash, true);
+    check("  decided by the rows holding the shared ID: recC9 is below recX2", `${batchA.movesFirst} ${batchC.movesFirst}`, "false true");
+    // Sequence order, not string order: `-100` sorts before `-99` as text.
+    const wide = readBackAfterWrite(["recM100", "recM99"], [row("recM100", "HYE-ML-261201-100"), row("recM99", "HYE-ML-261201-99")]);
+    check("a writer's rows come back in sequence order, -99 before -100", wide.mine.map((r) => r.id).join(" "), "HYE-ML-261201-99 HYE-ML-261201-100");
+    const wideRace = readBackAfterWrite(
+        ["recM99", "recM100"],
+        [row("recM99", "HYE-ML-261201-99"), row("recM100", "HYE-ML-261201-100"), row("recA", "HYE-ML-261201-100"), row("recZ", "HYE-ML-261201-99")]
+    );
+    check("  and the lowest shared ID is -99, where recM99 is below recZ", wideRace.movesFirst, true);
+    let missing = "";
+    try {
+        readBackAfterWrite(["recGone"], [row("recA", "HYE-ML-261201-01")]);
+    } catch (error) {
+        missing = error.message;
+    }
+    assert("a row of the writer's that the read does not hold throws, naming it", missing.includes("recGone"));
+
     // --- Part 2: lib/idSequence.server.js's shape --------------------------------------
     log("");
     log("lib/idSequence.server.js — no daily counter reads a date field (parsed, fail-closed):");
@@ -543,20 +588,23 @@ export function run({ check, log, assert }) {
     );
     assert("IS_SAME is gone with it", !literals.some((text) => text.includes("IS_SAME")));
 
-    // The four generators must go through the shared helper, or "one rule" is a
+    // Every generator must go through the shared helper, or "one rule" is a
     // comment rather than a fact. Each body is one return of mintDailyId(...).
     // #335 ADDED A PLURAL HELPER AND THE SINGULAR NOW DELEGATES TO IT, so this
     // accepts either — but only either. `mintDailyIds` owns the lock and the one
     // query; `mintDailyId` is `mintDailyIds(..., 1, ...)`. A generator reaching past
     // both to build its own is what this is here to catch.
-    const GENERATORS = [
-        "generateNextPRId",
-        "generateNextPOId",
-        "generateNextInvoiceId",
-        "generateNextDeliveryId",
-        "generateNextDirectPurchaseId",
-        "generateNextAssetIds",
-    ];
+    //
+    // THE GENERATORS ARE READ OFF THE FILE SINCE #684, every exported `generateNext…`.
+    // This was a list of six, and `Material Log` (#675) and `GC Request Log` (#693)
+    // shipped beside it unchecked. A family is one generator, so the count is held to
+    // `ID_KINDS`', which is a second path to it.
+    const GENERATORS = [];
+    walk(ids.ast, (node) => {
+        const fn = node.type === "ExportNamedDeclaration" ? node.declaration : null;
+        if (fn?.type === "FunctionDeclaration" && /^generateNext/.test(fn.id?.name ?? "")) GENERATORS.push(fn.id.name);
+    });
+    check("one generator per family in ID_KINDS", GENERATORS.length, Object.keys(ID_KINDS).length);
     const delegating = [];
     walk(ids.ast, (node) => {
         if (node.type !== "FunctionDeclaration" || !GENERATORS.includes(node.id?.name)) return;
@@ -587,7 +635,10 @@ export function run({ check, log, assert }) {
         return src;
     })();
     assert("generateChildId exists", Boolean(childBody));
-    assert("it batches the siblings through findByRecordIds", /findByRecordIds\(/.test(childBody ?? ""));
+    // #684: off the child table, by the parent's own ID, through the one reader — the
+    // parent is not found, so a sibling its link array does not name is read too.
+    assert("it reads the siblings off the child table by the parent's ID, through the one reader", /readIds\(childTableName, kind, prefix\)/.test(childBody ?? ""));
+    assert("  and finds no parent", !/\.find\(|findByRecordIds\(/.test(childBody ?? ""));
     // #470 moved the composition into lib/idSequence.js, where the first child of a new
     // parent asks it too — so the claim is that this asks it and builds none of its own.
     assert("and takes its ID from nextChildId, the composition the first child shares", /nextChildId\(/.test(childBody ?? ""));
@@ -602,6 +653,49 @@ export function run({ check, log, assert }) {
         "it asks CHILD_KINDS for the shape rather than defaulting one",
         /childKind\(/.test(childBody ?? "")
     );
+
+    // #684: EVERY MINT READS AGAIN AFTER ITS WRITE BEFORE IT RETURNS. The rows `createFn`
+    // made go through `confirmIds` — the one place that reads them back and moves a row
+    // another row's ID collides with — and the mint never returns `createFn`'s answer
+    // itself, which is the shape it had until #684 and the one a row leaves unconfirmed by.
+    log("");
+    log("every mint reads again after its write before it returns (#684):");
+    const readBackFacts = ({ ast }, name) => {
+        let fn = null;
+        walk(ast, (node) => {
+            if (node.type === "FunctionDeclaration" && node.id?.name === name) fn = node;
+        });
+        if (!fn) return "missing";
+        const created = callsTo(fn, "createFn");
+        const confirms = callsTo(fn, "confirmIds");
+        let returnsCreate = false;
+        walk(fn, (node) => {
+            const value = node.type === "ReturnStatement" ? node.argument : node.type === "ArrowFunctionExpression" && node.expression ? node.body : null;
+            const inner = value?.type === "AwaitExpression" ? value.argument : value;
+            if (inner && created.includes(inner)) returnsCreate = true;
+        });
+        const after = created.length === 1 && confirms.length === 1 && created[0].start < confirms[0].end;
+        return `creates ${created.length}, confirms ${confirms.length}, after ${after}, returns its answer ${returnsCreate}`;
+    };
+    for (const name of ["mintDailyIds", "generateChildId"]) {
+        check(`  ${name}`, readBackFacts(ids, name), "creates 1, confirms 1, after true, returns its answer false");
+    }
+    let confirmReads = 0;
+    walk(ids.ast, (node) => {
+        if (node.type === "FunctionDeclaration" && node.id?.name === "confirmIds") confirmReads = callsTo(node, "readIds").length;
+    });
+    check("  confirmIds reads back through the one reader the mint counted with", confirmReads, 1);
+    const plantedReadBack = parseSource(
+        "async function mintDailyIds(tableName, kind, count, createFn) {\n" +
+            "  return withKeyLock(k, async () => { await readIds(tableName, kind, prefix); return createFn(ids); });\n" +
+            "}\n" +
+            "async function generateChildId(c, createFn) {\n" +
+            "  return withKeyLock(k, async () => { await confirmIds({}, nextIds); return createFn(id); });\n" +
+            "}\n",
+        "<planted-read-back>"
+    );
+    check("  a mint returning its createFn's answer unread is seen", readBackFacts(plantedReadBack, "mintDailyIds"), "creates 1, confirms 0, after false, returns its answer true");
+    check("  and one reading before its write is seen", readBackFacts(plantedReadBack, "generateChildId"), "creates 1, confirms 1, after false, returns its answer true");
 
     // #470: THE FIRST CHILD OF A PARENT JUST MADE. No lock and no read are the point of
     // it — a registration's `Created` rows go ten to a request because nothing is read

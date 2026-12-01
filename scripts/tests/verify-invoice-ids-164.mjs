@@ -9,10 +9,11 @@
 //       fields, and the eight child relations' parent table + link field + child ID
 //       field. A rename in Airtable's UI is invisible to every file-only check —
 //       the third tier docs/notes/verification.md describes — and here it is not
-//       cosmetic: a renamed link field makes parentRecord.get() return undefined,
-//       which generateChildId reads as a childless parent, restarting a live
-//       sequence at 1. Part A also prints the link-field-name census behind
-//       CHILD_KINDS' composite key.
+//       cosmetic: a renamed link field makes parentRecord.get() return undefined to
+//       every reader of a parent's children, and until #684 generateChildId was one,
+//       reading it as a childless parent and restarting a live sequence at 1 (it
+//       reads the child table by the parent's ID since). Part A also prints the
+//       link-field-name census behind CHILD_KINDS' composite key.
 //   B — the defect, on the real rows: `IS_SAME({Issue Date}, TODAY(), 'day')`
 //       against the population the sequence actually has to be unique within, plus
 //       the `LEFT({Invoice ID}, 13)` the issue was filed with, which matches 0 rows
@@ -39,12 +40,13 @@
 //       {PR ID}-### and a Quotation is {PR ID}-Q##, and neither may shift the
 //       other. The live gap is on both at once (HYE-PR-260722-09 carries -002 and
 //       -Q02), so one function covering both shapes has to keep them apart.
-//   I — the guarantee the child fix RESTS on: a parent's link array holds the child
-//       on the FIRST read after it is created, with no polling. Re-measured rather
-//       than cited, because it is what made the parent's array the right source
-//       instead of a prefixMatch on the child table — which was measured seeing a
-//       fresh sibling 6 times out of 6 and being ~2x faster, and was still not
-//       chosen. See generateChildId for why.
+//   I — the guarantee the child fix RESTED on until #684: a parent's link array
+//       holds the child on the FIRST read after it is created, with no polling. It
+//       is what made the parent's array the source instead of a prefixMatch on the
+//       child table — which was measured seeing a fresh sibling 6 times out of 6
+//       and being ~2x faster — until #684 took the prefixMatch, for the reasons in
+//       generateChildId's header. The readers of a parent's children still rest on
+//       it, so it is still measured.
 //
 // Everything calls production functions; nothing reimplements a rule.
 //
@@ -195,10 +197,12 @@ try {
 
     // The child registry names a PARENT TABLE, a LINK FIELD on it, and an ID FIELD
     // on the child. All three are Airtable-side names, so a rename in the UI is
-    // invisible to every file-only check — and the failure is the one this whole
-    // issue is about: `parentRecord.get(link)` on a renamed field returns
-    // undefined, generateChildId reads that as a childless parent, and the
-    // sequence restarts at 1 on a parent that already has children.
+    // invisible to every file-only check — and until #684 the failure was the one
+    // this whole issue is about: `parentRecord.get(link)` on a renamed field returns
+    // undefined, generateChildId read that as a childless parent, and the sequence
+    // restarted at 1 on a parent that already had children. It reads the child
+    // table by the parent's ID since; the readers of a parent's children still meet
+    // the undefined.
     console.log("\n  the eight child relations, against the live schema:");
     const linkNameCensus = new Map();
     for (const t of tables) {
@@ -593,12 +597,12 @@ try {
     );
 
     // -----------------------------------------------------------------------
-    // Why the parent's link array and not a prefixMatch on the child table. The
-    // filter was measured seeing a fresh sibling in 6 of 6 rounds and is ~2x
-    // faster, so this is not a lag reproduction — it is the measurement that the
-    // array, which generateChildId already depended on, is populated on the FIRST
-    // read after a child is created. That is the guarantee the choice rests on, so
-    // it is re-measured rather than cited.
+    // Why the parent's link array and not a prefixMatch on the child table, until
+    // #684 chose the filter. The filter was measured seeing a fresh sibling in 6 of 6
+    // rounds and is ~2x faster, so this is not a lag reproduction — it is the
+    // measurement that the array, which generateChildId depended on until then and
+    // the readers of a parent's children still do, is populated on the FIRST read
+    // after a child is created, re-measured rather than cited.
     console.log("\nPart I — the parent's link array on the first read after a child is created:");
     const prD = await createPR({ requesterId: user.id, disciplineId: disciplines[0].id, vendorId: vendor.id, notes: `${TAG} D` });
     track("prs", prD.id);
