@@ -2,6 +2,8 @@ import Link from "next/link";
 import UndrawnPage from "@/app/components/UndrawnPage";
 import { requireUser } from "@/lib/authz";
 import { getAllJobs } from "@/lib/airtable/jobs";
+import { getGcsByRecordIds } from "@/lib/airtable/gcs";
+import { jobGcs } from "@/lib/gcRequest";
 import { getAllAddresses } from "@/lib/airtable/addresses";
 import { getDeliveryCandidates } from "@/lib/deliveryAllocation.server";
 import { accessibleJobs as jobsFor } from "@/lib/deliveryAccess";
@@ -78,9 +80,12 @@ async function renderNewDeliveryPage() {
     // `/prs/new` already pays for the same control. The DEFAULT itself costs
     // nothing: each candidate ordered item carries its order's address id already
     // (lib/deliveryAllocation.server.js), so what this buys is the words, not the answer.
-    const [{ orderedItems, vendorNameById }, addresses] = await Promise.all([
+    // #699 — the GCs the offered jobs work under, by the ids their rows already carry: one query
+    // for every job's, none where no job is linked to a GC.
+    const [{ orderedItems, vendorNameById }, addresses, gcs] = await Promise.all([
         getDeliveryCandidates(jobs),
         getAllAddresses(),
+        getGcsByRecordIds(jobs.flatMap((j) => j.gcs ?? [])),
     ]);
 
     // #210's INVOICE CANDIDATES WERE READ HERE, for a dropdown pairing the new delivery
@@ -103,6 +108,7 @@ async function renderNewDeliveryPage() {
                     jobCode: j.jobCode,
                     jobName: j.jobName,
                     deliveryAddress: j.deliveryAddress || [],
+                    gcs: jobGcs(j, gcs),
                 }))}
                 orderedItems={orderedItems}
                 addresses={addresses}

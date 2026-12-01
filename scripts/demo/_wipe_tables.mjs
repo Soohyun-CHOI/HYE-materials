@@ -40,7 +40,10 @@ export const ORDER = [
     TABLES.DELIVERY_ITEMS,
     TABLES.DELIVERIES,
     // The item axis. Prices before materials: a price row is keyed on a material and
-    // a vendor, so clearing the cache first leaves nothing pointing at a gap.
+    // a vendor, so clearing the cache first leaves nothing pointing at a gap. A GC's
+    // numbers (#699) are keyed on a material and a GC the same way, and are written by the
+    // requests and deliveries cleared above.
+    TABLES.GC_MATERIAL_CODES,
     TABLES.MATERIAL_PRICES,
     TABLES.MATERIALS,
     // The order side.
@@ -105,6 +108,9 @@ export const KEPT = [
     TABLES.ASSET_CATEGORY_GROUPS,
     TABLES.ASSETS,
     TABLES.ASSET_LOG,
+    // #699's GCs: added and linked to a job by the office in Airtable, a hand edit in no
+    // file, and no script in this directory makes one — so reference data, as the catalog is.
+    TABLES.GCS,
 ];
 
 /**

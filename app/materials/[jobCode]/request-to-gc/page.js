@@ -4,8 +4,9 @@ import { requireUser } from "@/lib/authz";
 import { withOpsLabel } from "@/lib/airtableOps";
 import { getAllJobs } from "@/lib/airtable/jobs";
 import { getCategoryTree } from "@/lib/airtable/materialCategories";
+import { getGcsByRecordIds } from "@/lib/airtable/gcs";
 import { isClosed } from "@/lib/closedJob";
-import { GC_REQUEST_COPY } from "@/lib/gcRequest";
+import { GC_REQUEST_COPY, jobGcs } from "@/lib/gcRequest";
 import { INVENTORY_COPY, canAccessJobInventory, inventoryPath } from "@/lib/materialStock";
 import RequestToGcForm from "./RequestToGcForm";
 
@@ -17,6 +18,11 @@ import RequestToGcForm from "./RequestToGcForm";
  * GC furnishes may be one no order on the base has ever named. Then how much, the day the GC was
  * asked, the GC's own number for the request and a note. Recording it arrives on the material's page
  * on the job, where the request stands with what it has not yet received.
+ *
+ * #699 — THE REQUEST IS TO ONE OF THE JOB'S GCs, AND STARTS AT THE GC'S NUMBER FOR THE MATERIAL. A
+ * number the GC has names its material and the catalog is not asked; one it has none for is named
+ * through the catalog as above and kept for the GC. A job the office has linked no GC to says so in
+ * place of the form, as a closed job does.
  *
  * ITS OWN PAGE RATHER THAN A FORM ON THE JOB'S LIST, because the catalog is the whole tree in one
  * read (`getCategoryTree`, eight operations) and the list should not pay it on every view. Built
@@ -48,7 +54,10 @@ async function renderRequestToGcPage({ params }) {
     }
 
     const closed = isClosed(job);
-    const categories = closed ? [] : await getCategoryTree();
+    // #699 — the job's GCs, off the ids its row carries; a job linked to none says so in place of the
+    // form and reads no catalog, as a closed job does.
+    const gcs = closed ? [] : jobGcs(job, await getGcsByRecordIds(job.gcs ?? []));
+    const categories = closed || gcs.length === 0 ? [] : await getCategoryTree();
 
     return (
         <UndrawnPage measure="list">
@@ -59,10 +68,12 @@ async function renderRequestToGcPage({ params }) {
             <p className="mt-1 text-sm text-zinc-600">{job.jobCode}</p>
             {closed ? (
                 <p className="mt-6 text-sm">{GC_REQUEST_COPY.closedJob(job.jobCode)}</p>
+            ) : gcs.length === 0 ? (
+                <p className="mt-6 max-w-2xl text-sm">{GC_REQUEST_COPY.noGc(job.jobCode)}</p>
             ) : (
                 <>
                     <p className="mt-4 max-w-2xl text-sm text-zinc-700">{GC_REQUEST_COPY.lead(job.jobCode)}</p>
-                    <RequestToGcForm jobRecordId={job.id} categories={categories} />
+                    <RequestToGcForm jobRecordId={job.id} gcs={gcs} categories={categories} />
                 </>
             )}
         </UndrawnPage>

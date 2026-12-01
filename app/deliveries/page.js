@@ -4,10 +4,11 @@ import { requireUser } from "@/lib/authz";
 import { getAllJobs } from "@/lib/airtable/jobs";
 import { getDeliveriesByRecordIds } from "@/lib/airtable/deliveries";
 import { getAllVendors } from "@/lib/airtable/vendors";
+import { getGcsByRecordIds } from "@/lib/airtable/gcs";
 import { accessibleJobs as jobsFor } from "@/lib/deliveryAccess";
 import { summarizeDelivery } from "@/lib/deliveryAllocation";
 import { holdsItemWithoutOrder } from "@/lib/deliveryLink";
-import { GC_FURNISHED_COPY, isGcFurnished } from "@/lib/gcRequest";
+import { GC_FURNISHED_COPY, deliveryGc, isGcFurnished } from "@/lib/gcRequest";
 import { deliveredElsewhere } from "@/lib/deliveryAddress";
 import { getDeliveryInvoicing } from "@/lib/deliveryStatus.server";
 import { describeDeliveryColumn } from "@/lib/deliveryStatus";
@@ -91,8 +92,13 @@ async function renderDeliveriesListPage({ searchParams }) {
     // come back from that call now, and the list summarizes what was delivered from
     // them. A read per delivery would still be the per-row round trip #143 ruled
     // out; this is one batched read for the whole page, down from two.
-    const { byDelivery: invoicingByDelivery, slices: allItems, orderedItems } =
-        await getDeliveryInvoicing(deliveries);
+    // #699 — the names of the GCs that furnished the listed deliveries, beside it: one query, none
+    // where no listed delivery is GC-furnished.
+    const [{ byDelivery: invoicingByDelivery, slices: allItems, orderedItems }, gcs] = await Promise.all([
+        getDeliveryInvoicing(deliveries),
+        getGcsByRecordIds(deliveries.map(deliveryGc).filter(Boolean)),
+    ]);
+    const gcNameById = new Map(gcs.map((gc) => [gc.id, gc.gcName]));
     // #679 — where each ordered item's order ships, off the ordered items that call read anyway
     // (`PO Items."PO Delivery Address"`), so `Delivered elsewhere` costs this list no operation.
     const orderedItemById = new Map(orderedItems.map((orderedItem) => [orderedItem.id, orderedItem]));
@@ -124,6 +130,7 @@ async function renderDeliveriesListPage({ searchParams }) {
             );
             // #694 — a GC-furnished delivery names no vendor: the GC furnished it, and the row says
             // so where a vendor's name stands, gray, which the search box reads as it reads a name.
+            // #699 — in the GC's own name, where #694 said `GC-furnished`.
             const fromGc = isGcFurnished(d);
             return {
                 deliveryId: d.deliveryId,
@@ -136,7 +143,7 @@ async function renderDeliveriesListPage({ searchParams }) {
                 // reading the strings the columns show; nobody can type one.
                 jobName: jobById.get(d.job?.[0])?.jobName ?? null,
                 vendorId: d.vendor?.[0] ?? null,
-                vendorName: fromGc ? GC_FURNISHED_COPY.mark : vendorNameById.get(d.vendor?.[0]) ?? "Unknown vendor",
+                vendorName: fromGc ? gcNameById.get(deliveryGc(d)) || GC_FURNISHED_COPY.mark : vendorNameById.get(d.vendor?.[0]) ?? "Unknown vendor",
                 fromGc,
                 // #324 — `Recorded By` is the axis this document has, and #382 gave
                 // `Invoices` the same field, so all four lists carry a reader's-own

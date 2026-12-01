@@ -43,14 +43,15 @@ that no longer matches what is there?
   `Delivered`, `Issued` and `In stock` in its unit. A material only ordered or only
   requested from GC is at none, and the table is not drawn.
 - **Requests to GC**, while any of the material's requests on the job has something
-  not yet received: one entry per request — the day the GC was asked, the GC's number
-  for it if one was given, who recorded it, and how much was requested, canceled,
-  received and is not yet received — and under each, **Cancel request**: how much of
-  what is not yet received to cancel, all of it unless fewer are typed, on a closed job
-  too. **What was received is what the job's GC-furnished deliveries hold of the
-  material**, filling its requests oldest first — by the day the GC was asked, then the
-  order recorded — each up to what it still asks for; a cancel may take only what is not
-  yet received, and a request received in full leaves the list. What a GC-furnished
+  not yet received: one entry per request — the day the GC was asked, the GC it is to and
+  its `GC material #` (#699), the GC's number for the request if one was given, who
+  recorded it, and how much was requested, canceled, received and is not yet received —
+  and under each, **Cancel request**: how much of what is not yet received to cancel,
+  all of it unless fewer are typed, on a closed job too. **What was received is what the
+  job's deliveries from the same GC hold of the material** (#699), filling that GC's
+  requests oldest first — by the day the GC was asked, then the order recorded — each up
+  to what it still asks for, so another GC's delivery fills none of them; a cancel may
+  take only what is not yet received, and a request received in full leaves the list. What a GC-furnished
   delivery brings beyond the requests, or with none, is stock and nothing more. A cancel that leaves none of the material's requests counting lands on the
   job's list, where the material is no longer a row unless something else names it.
 - **A material that was sent or received** carries `Received`, `Sent` and
@@ -89,13 +90,14 @@ that no longer matches what is there?
 - **A count below zero** is shown as it is, as on the list, and an edit to 0 or more
   puts it right.
 - **Activity**, once there is a row, newest first by the day it happened: each
-  delivery of the material as `Delivered` and its quantity, `· GC-furnished` after it
-  for one the GC furnished, naming the delivery and linking to it; each issue as `Issued`; each send as `Sent`, naming where it went;
+  delivery of the material as `Delivered` and its quantity, `· GC-furnished by {GC}`
+  after it for one a GC furnished (#699), naming the delivery and linking to it; each issue as `Issued`; each send as `Sent`, naming where it went;
   each receipt as `Received`, naming where it came from and the day it was sent; each
   cancel as `Send canceled` and each write-off as `Written off`, naming the day the
   send left and where it was going; each count edit as `Count edited`, the count before
   and after, and its reason, with its notes under it; each request to GC as recorded,
-  with the GC's number for it and its notes under it, dated the day the GC was asked;
+  with the GC it is to, its `GC material #` and its `GC request #` (#699) and its notes
+  under it, dated the day the GC was asked;
   each cancel of one, naming the day its request was made, at no address — with the address, who recorded
   it and when. The
   day it happened and the moment it was recorded are two columns, so a receipt shows
@@ -120,7 +122,9 @@ that no longer matches what is there?
   on its way among them, and one more once the job sent any material to another job
   or received any from one — 14 for a material on `26-DEMO-01` never sent, measured
   with #678 — and a count edit costs it nothing more; and one more once the job has a
-  request to GC — 11 for a material on `26-DEMO-08`, only ordered and requested.
+  request to GC — 11 for a material on `26-DEMO-08`, only ordered and requested — and
+  one more for the GCs' names where a request or a GC-furnished delivery names one
+  (#699), 12 there.
   Recording a cancel costs 9 — the session, the job and its requests before the write
   and again after it, the job's deliveries and the GC-furnished ones' items once, the
   id and the row; a refusal for the quantity 6, for who 1. Recording an issue costs 11: the

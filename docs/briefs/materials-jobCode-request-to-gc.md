@@ -18,13 +18,25 @@ elsewhere, and this records it.
 
 - The job's code, a way back to its inventory, and one sentence saying what the page
   is for.
-- **The material**, named through HQ's catalog as a purchase request names an item:
-  four levels, each narrowing the next, the item's name shown once the four resolve
-  to one; then its size and maker, typed, and its unit, picked from the list every
-  item uses. The same category, size, maker and unit name the same material an
-  order or a delivery names, so a material requested and later ordered or delivered
-  is one row on the job's list.
-- **Quantity requested**, a whole number above 0, in the unit picked.
+- **The GC** the request is to — one of the GCs the office has linked to the job. A job
+  linked to one GC names it (`GC: Test GC`) and asks nothing; one linked to several
+  offers them by name and the reader picks.
+- **GC material #**, the GC's own number for the material, required: the number the
+  site asks the GC by. It is looked up at that GC as it is typed, its case and its
+  spacing ignored.
+  - **A number the GC has** names its material under the field (`Test GC's number for`
+    and the material's line), and nothing else about the material is asked.
+  - **A number the GC has none for** says so (`A number new to Test GC. Name the material
+    it stands for, and it is kept for Test GC.`) and the material is named through HQ's
+    catalog as a purchase request names an item: four levels, each narrowing the next,
+    the item's name shown once the four resolve to one; then its size and maker, typed,
+    and its unit, picked from the list every item uses. The same category, size, maker
+    and unit name the same material an order or a delivery names, so a material
+    requested and later ordered or delivered is one row on the job's list. Recording
+    keeps the number for that GC, so the next request by it is the case above.
+  - While the lookup is on its way it says so; one that cannot be made says the number
+    is checked when the request is recorded, and the catalog is offered.
+- **Quantity requested**, a whole number above 0, in the material's unit.
 - **Date requested**, the day the GC was asked, starting at the reader's today and
   movable back, never forward.
 - **GC request #**, the GC's own number for the request, and **Notes**, both optional.
@@ -36,19 +48,34 @@ elsewhere, and this records it.
 - **A job that has closed** shows one sentence saying no request to GC can be
   recorded on it, in place of the form. A job closed while the form was open refuses
   the press and the page is drawn again with that sentence.
-- **A refusal** says which field is wrong — no category, no unit, a quantity that is
-  not a whole number above 0, no date or one later than today — or that the reader
-  may not record on the job, and that nothing was recorded. What was picked and typed
-  stays.
+- **A job linked to no GC** shows one sentence in place of the form: no request to GC
+  can be recorded on it, and the office links a job's GCs. The office does so in
+  Airtable until the job's page does. A GC unlinked while the form was open refuses the
+  press and the page is drawn again with the GCs it has.
+- **A refusal** says which field is wrong — no GC material #, no GC picked, no
+  category or no unit for a new number, a quantity that is not a whole number above 0,
+  no date or one later than today — or that the reader may not record on the job, and
+  that nothing was recorded. What was picked and typed stays.
+- **A number and a material that do not fit the GC's numbering** are refused with both
+  named: a new number for a material the GC already numbers otherwise (`Test GC already
+  numbers {material} as GC material #TG-100 — check the number.`), a number the GC
+  already has for another material, and a number a hand edit left standing for two
+  materials, which the office corrects. Within a GC a number names one material and a
+  material holds one number.
 
 ## What must agree elsewhere
 
 - A request that stood lands on the material's page on the job, where it is listed
   with what it has not yet received and is the newest activity row; the job's list
   counts it in `Ordered`.
-- A request is a row of `GC Request Log` with the event `Requested`; the material is
-  found or made on the identity an order and a delivery recorded with no order use. A
-  GC-furnished delivery of the material on the job fills it, oldest request first.
-- The page costs 10 operations — the session, the jobs and the catalog's eight — and
-  2 on a closed job. Recording costs 6, and 7 when the material is new to the base; a
-  refusal for who or for a field 1, and for a closed job 2.
+- A request is a row of `GC Request Log` with the event `Requested`, naming its GC and
+  keeping the number it was recorded with — the number as the GC's `GC Material Codes`
+  row keeps it, so a number the office corrects later leaves the request as it was. The
+  material is the number's, or found or made on the identity an order and a delivery
+  recorded with no order use. A GC-furnished delivery from the same GC of the material
+  on the job fills it, oldest request first; another GC's delivery does not.
+- The page costs 11 operations — the session, the jobs, the job's GCs and the
+  catalog's eight — 2 on a job linked to no GC and 2 on a closed job. Looking a number
+  up costs 3, 2 for one the GC has none for. Recording by a number the GC has costs 6;
+  by a new number 12, 13 when the material is new to the base too; a refusal for the
+  number and the material 6 to 10; for who or for a field 1, and for a closed job 2.

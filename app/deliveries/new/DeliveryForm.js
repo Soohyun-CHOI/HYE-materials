@@ -24,7 +24,9 @@ import {
     describeDeliveredElsewhere,
 } from "@/lib/deliveryAddress";
 import { LINK_COPY, NO_ORDER_COPY, noOrderItemNaming, orderedMaterialKeys } from "@/lib/deliveryLink";
-import { GC_FURNISHED_COPY } from "@/lib/gcRequest";
+import { GC_COPY, GC_FURNISHED_COPY } from "@/lib/gcRequest";
+import { GC_MATERIAL_CODE_COPY } from "@/lib/gcMaterialCode";
+import { useGcMaterialCodeLookups } from "@/lib/gcMaterialCodeLookup";
 import { addressesOnJob } from "@/lib/jobAddresses";
 import { CANONICAL_UNITS } from "@/lib/units";
 
@@ -43,7 +45,8 @@ import { CANONICAL_UNITS } from "@/lib/units";
 // recorded with no order for the office to link (`lib/deliveryLink.js`).
 // #679 — `orderChoice` is what the recorder chose where the row's orders ship elsewhere: an
 // order's record id, `NONE`, or "" for nothing yet. Read only while the row asks for it.
-const EMPTY_ROW = { mode: "order", materialRecordId: "", qty: "", orderChoice: "", codes: ["", "", "", ""], size: "", maker: "", unit: "" };
+// #699 — `gcMaterialCode` is the GC's number on a GC-furnished delivery's row, read on no other.
+const EMPTY_ROW = { mode: "order", materialRecordId: "", qty: "", orderChoice: "", codes: ["", "", "", ""], size: "", maker: "", unit: "", gcMaterialCode: "" };
 const NONE = "none";
 const NO_ORDER_ROW = { ...EMPTY_ROW, mode: "noOrder" };
 
@@ -91,6 +94,13 @@ const NO_ORDER_ROW = { ...EMPTY_ROW, mode: "noOrder" };
  * of that item's sentences, since nobody is asked to link it. It goes into stock where it was
  * delivered and fills the job's requests to GC (`lib/gcRequest.js`).
  *
+ * #699 — AND IT NAMES ONE OF THE JOB'S GCs, AND EVERY ROW THE GC'S NUMBER FOR ITS MATERIAL. A job
+ * linked to one GC names it; one linked to several asks which; one linked to none holds the choice
+ * and says the office links a job's GCs. A row's number is looked up as it is typed
+ * (`lib/gcMaterialCodeLookup.js`): one the GC has names its material and asks no category, and one
+ * it has none for is named through the catalog and kept for the GC when the delivery is recorded.
+ * The catalog is read only once a row needs it.
+ *
  * THE PHOTO IS OPTIONAL (#700). Material can come with no packing list, or before anyone can
  * photograph one, and a delivery is recorded either way; one can be attached later on its edit
  * screen. The button waits only while a photo is uploading, so a delivery is never recorded
@@ -108,6 +118,8 @@ export default function DeliveryForm({
     // one is a step with no decision in it.
     const [jobRecordId, setJobRecordId] = useState(jobs.length === 1 ? jobs[0].id : "");
     const [gcFurnished, setGcFurnished] = useState(false);
+    // #699 — the GC picked where the job has several; a job with one names it.
+    const [gcPick, setGcPick] = useState("");
     const [hasPoNumber, setHasPoNumber] = useState(false);
     const [poId, setPoId] = useState("");
     const [vendorId, setVendorId] = useState("");
@@ -125,6 +137,13 @@ export default function DeliveryForm({
     const [photo, setPhoto] = useState({ status: "empty" });
 
     const selectedJob = jobs.find((j) => j.id === jobRecordId) || null;
+    // #699 — the job's GCs, and the one this delivery names: the job's only one, or the one picked.
+    const jobGcList = selectedJob?.gcs ?? [];
+    const gcRecordId = jobGcList.length === 1 ? jobGcList[0].id : jobGcList.some((gc) => gc.id === gcPick) ? gcPick : "";
+    const gcName = jobGcList.find((gc) => gc.id === gcRecordId)?.gcName ?? "";
+    const answerFor = useGcMaterialCodeLookups({ gcRecordId: gcFurnished ? gcRecordId : "", codes: gcFurnished ? rows.map((row) => row.gcMaterialCode) : [] });
+    /** Whether a GC-furnished row names its material through the catalog: its number is not one the GC has. */
+    const namesThroughCatalog = (row) => ["unknown", "failed", "ambiguous"].includes(answerFor(row.gcMaterialCode).status);
 
     // Everything below narrows within the selected job's ordered items, so no
     // downstream control can offer something from another job.
@@ -264,7 +283,10 @@ export default function DeliveryForm({
     // #277 — THE CATALOG, READ ONCE THE FIRST ROW IS RECORDED WITH NO ORDER. Every material's key
     // comes with it, so the row can say the design's first sentence only where no order on the
     // job, from any vendor, holds the item.
-    const needsCatalog = (gcFurnished || Boolean(effectiveVendorId)) && rows.some((row) => modeOf(row) === "noOrder");
+    // #699 — on a GC-furnished delivery, only once a row's number is one the GC has none for.
+    const needsCatalog = gcFurnished
+        ? rows.some(namesThroughCatalog)
+        : Boolean(effectiveVendorId) && rows.some((row) => modeOf(row) === "noOrder");
     const [catalog, setCatalog] = useState({ status: "idle", categories: [], keyById: new Map() });
     useEffect(() => {
         if (!needsCatalog || catalog.status !== "idle") return;
@@ -298,7 +320,10 @@ export default function DeliveryForm({
     function pickJob(id) {
         setJobRecordId(id);
         // Everything downstream was narrowed by the old job, so none of it can
-        // survive the change.
+        // survive the change. #699 — a GC is the old job's, and a job with none takes no
+        // GC-furnished delivery.
+        setGcPick("");
+        if (!(jobs.find((j) => j.id === id)?.gcs ?? []).length) setGcFurnished(false);
         setVendorId("");
         setPoId("");
         setHasPoNumber(false);
@@ -384,6 +409,23 @@ export default function DeliveryForm({
             };
         }
         const naming = noOrderNaming(row);
+        if (gcFurnished) {
+            // #699 — the GC's number, and the material through the catalog only where the GC has none
+            // for the number; a number still being looked up holds the button.
+            const answer = answerFor(row.gcMaterialCode);
+            const known = answer.status === "known";
+            const filled = Boolean(row.gcMaterialCode.trim()) && Number(row.qty) > 0 && (known || (namesThroughCatalog(row) && naming.lack === null));
+            return {
+                row,
+                naming,
+                answer,
+                filled,
+                begun: Boolean(row.gcMaterialCode.trim()) || row.codes.some(Boolean) || row.qty !== "" || Boolean(row.size || row.maker || row.unit),
+                sent: known
+                    ? { noOrder: true, gcMaterialCode: row.gcMaterialCode, qty: row.qty }
+                    : { noOrder: true, gcMaterialCode: row.gcMaterialCode, categoryCode: naming.categoryCode, size: row.size, maker: row.maker, unit: row.unit, qty: row.qty },
+            };
+        }
         return {
             row,
             naming,
@@ -413,8 +455,8 @@ export default function DeliveryForm({
         // not recorded without the photo its recorder is attaching. One that failed is no photo.
         photo.status !== "uploading" &&
         Boolean(jobRecordId) &&
-        // #694 — a GC-furnished delivery names no vendor.
-        (gcFurnished || Boolean(effectiveVendorId)) &&
+        // #694 — a GC-furnished delivery names no vendor; #699 — it names one of the job's GCs.
+        (gcFurnished ? Boolean(gcRecordId) : Boolean(effectiveVendorId)) &&
         filledRows.length > 0 &&
         filledRows.length === sentRows.filter((r) => r.begun).length &&
         Boolean(receivedDate) &&
@@ -438,6 +480,7 @@ export default function DeliveryForm({
         <form onSubmit={submit} className="mt-6 space-y-6">
             <input type="hidden" name="jobRecordId" value={jobRecordId} />
             <input type="hidden" name="gcFurnished" value={gcFurnished ? "1" : ""} />
+            <input type="hidden" name="gcRecordId" value={gcFurnished ? gcRecordId : ""} />
             <input type="hidden" name="vendorRecordId" value={gcFurnished ? "" : effectiveVendorId} />
             <input type="hidden" name="poId" value={!gcFurnished && usingPo ? poId.trim() : ""} />
             <input type="hidden" name="itemsJson" value={JSON.stringify(filledRows)} />
@@ -483,13 +526,38 @@ export default function DeliveryForm({
                     <input
                         type="checkbox"
                         checked={gcFurnished}
-                        disabled={!jobRecordId}
+                        disabled={!jobRecordId || jobGcList.length === 0}
                         onChange={(e) => pickGcFurnished(e.target.checked)}
                     />
                     {GC_FURNISHED_COPY.mark}
                 </label>
-                {selectedJob && (
+                {/* #699 — a job the office has linked no GC to takes no GC-furnished delivery. */}
+                {selectedJob && jobGcList.length === 0 && (
+                    <p className="mt-2 text-xs text-zinc-500">{GC_FURNISHED_COPY.noGc(selectedJob.jobCode)}</p>
+                )}
+                {selectedJob && jobGcList.length > 0 && (
                     <p className="mt-2 text-xs text-zinc-500">{GC_FURNISHED_COPY.hint(selectedJob.jobCode)}</p>
+                )}
+                {/* #699 — which GC: named where the job has one, asked where it has several. */}
+                {gcFurnished && jobGcList.length === 1 && (
+                    <p className="mt-3 text-sm">
+                        {GC_COPY.label}: <span className="font-medium">{jobGcList[0].gcName}</span>
+                    </p>
+                )}
+                {gcFurnished && jobGcList.length > 1 && (
+                    <div className="mt-3">
+                        <label htmlFor="gcSelect" className="block text-sm font-medium">
+                            {GC_COPY.label}
+                        </label>
+                        <select id="gcSelect" value={gcPick} onChange={(e) => setGcPick(e.target.value)} className={inputClass}>
+                            <option value="">{GC_COPY.placeholder}</option>
+                            {jobGcList.map((gc) => (
+                                <option key={gc.id} value={gc.id}>
+                                    {gc.gcName}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
                 )}
             </div>
 
@@ -607,10 +675,74 @@ export default function DeliveryForm({
                         // list gives, then how much. Its sentence is the design's 2a, said once
                         // the item is named, and its first half only where no order on the job
                         // holds the item (`noOrderSentence`).
-                        if (modeOf(row) === "noOrder") {
-                            const naming = sentRows[i].naming;
+                        // #699 — A GC-FURNISHED DELIVERY'S ROW STARTS AT THE GC'S NUMBER: one the GC has
+                        // names its material here, and one it has none for is named through the
+                        // catalog below it, as #694's row was.
+                        if (gcFurnished || modeOf(row) === "noOrder") {
+                            const { naming, answer } = sentRows[i];
+                            // #699 — on a GC-furnished delivery the catalog names the material only for
+                            // a number the GC has none for, under the number.
+                            const showCatalog = !gcFurnished || namesThroughCatalog(row);
+                            const knownUnit = answer?.status === "known" ? answer.material.unit : "";
+                            const qtyInput = (
+                                <input
+                                    aria-label={`Qty, item ${i + 1}`}
+                                    placeholder={knownUnit ? `Qty (${knownUnit})` : "Qty"}
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    value={row.qty}
+                                    onChange={(e) => updateRow(i, "qty", e.target.value)}
+                                    className={inputClass}
+                                />
+                            );
+                            const removeButton = (
+                                <div className="flex items-end">
+                                    <button
+                                        type="button"
+                                        onClick={() => removeRow(i)}
+                                        disabled={rows.length === 1}
+                                        aria-label={`Remove item ${i + 1}`}
+                                        className="px-2 py-2 text-sm text-zinc-500 disabled:opacity-30"
+                                    >
+                                        ×
+                                    </button>
+                                </div>
+                            );
                             return (
                                 <div key={i} className="rounded border border-zinc-200 p-3">
+                                    {gcFurnished && (
+                                        <>
+                                            <div className="flex gap-3">
+                                                <div className="flex-1">
+                                                    <label htmlFor={`gc-code-${i}`} className="block text-xs text-zinc-500">
+                                                        {GC_MATERIAL_CODE_COPY.field}
+                                                    </label>
+                                                    <input
+                                                        id={`gc-code-${i}`}
+                                                        autoComplete="off"
+                                                        value={row.gcMaterialCode}
+                                                        onChange={(e) => updateRow(i, "gcMaterialCode", e.target.value)}
+                                                        className={inputClass}
+                                                    />
+                                                </div>
+                                                <div className="flex w-32 items-end">{qtyInput}</div>
+                                                {removeButton}
+                                            </div>
+                                            {answer.status === "looking" && <p className="mt-2 text-xs text-zinc-500">{GC_MATERIAL_CODE_COPY.lookup.looking}</p>}
+                                            {answer.status === "known" && (
+                                                <p className="mt-2 text-sm">
+                                                    <span className="text-zinc-500">{GC_MATERIAL_CODE_COPY.lookup.known(gcName)}</span>{" "}
+                                                    <span className="font-medium">{answer.material.label}</span>
+                                                </p>
+                                            )}
+                                            {answer.status === "unknown" && <p className="mt-2 text-xs text-zinc-500">{GC_MATERIAL_CODE_COPY.lookup.unknown(gcName)}</p>}
+                                            {answer.status === "failed" && <p className="mt-2 text-xs text-amber-700">{GC_MATERIAL_CODE_COPY.lookup.failed}</p>}
+                                            {answer.status === "ambiguous" && <p className="mt-2 text-xs text-amber-700">{GC_MATERIAL_CODE_COPY.lookup.ambiguous(gcName)}</p>}
+                                        </>
+                                    )}
+                                    {showCatalog && (
+                                    <div className={gcFurnished ? "mt-3" : ""}>
                                     <CategoryPicker
                                         categories={catalog.categories}
                                         codes={row.codes}
@@ -647,28 +779,11 @@ export default function DeliveryForm({
                                                 </option>
                                             ))}
                                         </select>
-                                        <input
-                                            aria-label={`Qty, item ${i + 1}`}
-                                            placeholder="Qty"
-                                            type="number"
-                                            min="1"
-                                            step="1"
-                                            value={row.qty}
-                                            onChange={(e) => updateRow(i, "qty", e.target.value)}
-                                            className={inputClass}
-                                        />
-                                        <div className="flex items-end">
-                                            <button
-                                                type="button"
-                                                onClick={() => removeRow(i)}
-                                                disabled={rows.length === 1}
-                                                aria-label={`Remove item ${i + 1}`}
-                                                className="px-2 py-2 text-sm text-zinc-500 disabled:opacity-30"
-                                            >
-                                                ×
-                                            </button>
-                                        </div>
+                                        {!gcFurnished && qtyInput}
+                                        {!gcFurnished && removeButton}
                                     </div>
+                                    </div>
+                                    )}
                                     {/* #694 — not on a GC-furnished delivery: its item waits for no
                                         office and no order is expected to hold it. */}
                                     {naming.sentence && !gcFurnished && (

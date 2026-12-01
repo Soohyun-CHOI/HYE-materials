@@ -285,6 +285,17 @@ const EXEMPTIONS = [
             "the session is the whole gate, one gate and no field to select, which is what lets an exemption be " +
             "the whole coverage.",
     },
+    {
+        file: "app/api/gc-material-codes/route.js",
+        name: "GET",
+        mustCall: "getActiveUser",
+        reason:
+            "Any-active-user rather than Admin (#699), on the catalog route's terms: the request to GC's page and the " +
+            "delivery form it backs are open to readers no role names, and withAdminApi would refuse the site staff " +
+            "they exist for. Nothing it returns is a Job's — a GC's number is the GC's and the material it names is " +
+            "one /prices lists to every reader — and it is display only, both writers reading the number again — so " +
+            "the session is the whole gate.",
+    },
     { file: "app/pos/[poId]/actions.js", name: "withdrawPOAction", mustCall: "requireUser", reason: REQUIRE_USER_AXIS },
     {
         file: "app/pos/[poId]/actions.js",

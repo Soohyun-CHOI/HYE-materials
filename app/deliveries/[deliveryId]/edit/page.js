@@ -12,7 +12,8 @@ import { closedJobRefusal } from "@/lib/closedJob";
 import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { correctionOptions } from "@/lib/deliveryAddress";
 import { isAddressOnJob } from "@/lib/jobAddresses";
-import { GC_FURNISHED_COPY, isGcFurnished } from "@/lib/gcRequest";
+import { GC_FURNISHED_COPY, deliveryGc, isGcFurnished } from "@/lib/gcRequest";
+import { getGcsByRecordIds } from "@/lib/airtable/gcs";
 import AddressCorrectionForm from "./AddressCorrectionForm";
 import DeliveryEditForm from "./DeliveryEditForm";
 import { withOpsLabel } from "@/lib/airtableOps";
@@ -79,14 +80,16 @@ async function renderEditDeliveryPage({ params }) {
         );
     }
 
-    const [job, vendor, addresses] = await Promise.all([
+    const fromGc = isGcFurnished(delivery);
+    // #699 — the GC that furnished it, read where a vendor's delivery reads its vendor.
+    const [job, vendor, gc, addresses] = await Promise.all([
         delivery.job?.[0] ? getJobByRecordId(delivery.job[0]) : null,
         delivery.vendor?.[0] ? getVendorByRecordId(delivery.vendor[0]) : null,
+        fromGc ? getGcsByRecordIds([deliveryGc(delivery)]).then((gcs) => gcs[0] ?? null) : null,
         getAllAddresses(),
     ]);
 
     const photo = delivery.packingListFile?.[0] ?? null;
-    const fromGc = isGcFurnished(delivery);
     const standingAddressId = delivery.deliveryAddress?.[0] ?? "";
     const standingAddress = addresses.find((address) => address.id === standingAddressId) ?? null;
     const closed = closedJobRefusal(job);
@@ -110,7 +113,7 @@ async function renderEditDeliveryPage({ params }) {
                 </p>
                 <p>
                     <span className="text-zinc-500">Vendor:</span>{" "}
-                    {fromGc ? <span className="text-zinc-500">{GC_FURNISHED_COPY.mark}</span> : vendor?.vendorName ?? "—"}
+                    {fromGc ? <span className="text-zinc-500">{gc?.gcName || GC_FURNISHED_COPY.mark}</span> : vendor?.vendorName ?? "—"}
                 </p>
                 <p>
                     <span className="text-zinc-500">{ADDRESS_CHOICE_COPY.label}:</span>{" "}

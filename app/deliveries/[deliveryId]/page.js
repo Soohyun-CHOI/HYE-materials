@@ -29,7 +29,9 @@ import { canDeleteDelivery, resolveDeleteCopy } from "@/lib/deliveryDelete";
 import { describeOveragePreview, tieBreakLabel } from "@/lib/overage";
 import { getOverageContext } from "@/lib/overage.server";
 import { LINK_COPY, NO_ORDER_COPY, itemsWithoutOrder } from "@/lib/deliveryLink";
-import { GC_FURNISHED_COPY, isGcFurnished } from "@/lib/gcRequest";
+import { GC_FURNISHED_COPY, deliveryGc, isGcFurnished } from "@/lib/gcRequest";
+import { GC_MATERIAL_CODE_COPY } from "@/lib/gcMaterialCode";
+import { getGcsByRecordIds } from "@/lib/airtable/gcs";
 import { readLinkChoices } from "@/lib/deliveryLink.server";
 import DeleteDeliveryButton from "./DeleteDeliveryButton";
 import LinkOrderDialog from "./LinkOrderDialog";
@@ -159,9 +161,11 @@ async function renderDeliveryDetailPage({ params }) {
     //
     // #679 — A DELIVERY STANDING ELSEWHERE NAMES WHERE ITS ORDER SHIPS, so it reads the address
     // table whole in place of its one row too: one operation either way.
-    const [job, vendor, addressRows] = await Promise.all([
+    // #699 — the GC that furnished it, read where a vendor's delivery reads its vendor.
+    const [job, vendor, gc, addressRows] = await Promise.all([
         delivery.job?.[0] ? getJobByRecordId(delivery.job[0]) : null,
         delivery.vendor?.[0] ? getVendorByRecordId(delivery.vendor[0]) : null,
+        fromGc ? getGcsByRecordIds([deliveryGc(delivery)]).then((gcs) => gcs[0] ?? null) : null,
         logged || offersLink || elsewhere.length > 0
             ? getAllAddresses()
             : delivery.deliveryAddress?.[0]
@@ -202,6 +206,8 @@ async function renderDeliveryDetailPage({ params }) {
             poRecordId: po?.id ?? null,
             poId: po?.poId ?? null,
             poItemId: poItem?.poItemId ?? null,
+            // #699 — the GC's number the item was recorded with, on a GC-furnished delivery.
+            gcMaterialCode: item.gcMaterialCode ?? "",
         };
     });
 
@@ -437,11 +443,11 @@ async function renderDeliveryDetailPage({ params }) {
                     <span className="text-zinc-500">Job:</span>{" "}
                     {job ? `${job.jobCode} — ${job.jobName}` : "—"}
                 </p>
-                {/* #694 — where no vendor delivered, the GC did: the word stands where the
-                    vendor's name would, gray, as the list's `Vendor` column says it. */}
+                {/* #694 — where no vendor delivered, the GC did: its name stands where the
+                    vendor's would, gray, as the list's `Vendor` column says it (#699). */}
                 <p>
                     <span className="text-zinc-500">Vendor:</span>{" "}
-                    {fromGc ? <span className="text-zinc-500">{GC_FURNISHED_COPY.mark}</span> : vendor?.vendorName ?? "—"}
+                    {fromGc ? <span className="text-zinc-500">{gc?.gcName || GC_FURNISHED_COPY.mark}</span> : vendor?.vendorName ?? "—"}
                 </p>
                 <p>
                     <span className="text-zinc-500">Received Date:</span>{" "}
@@ -564,6 +570,10 @@ async function renderDeliveryDetailPage({ params }) {
                                 >
                                     <td className="py-2">
                                         {itemLabel(row)}
+                                        {/* #699 — the GC's number the item was recorded with, under it. */}
+                                        {row.gcMaterialCode ? (
+                                            <span className="block text-xs text-zinc-500">{GC_MATERIAL_CODE_COPY.mark(row.gcMaterialCode)}</span>
+                                        ) : null}
                                     </td>
                                     {/* A `not against any order` cell stood in the
                                         else branch here and #278 removed it, for a row

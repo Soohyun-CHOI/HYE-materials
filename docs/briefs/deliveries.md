@@ -69,11 +69,13 @@ the bar.
 **evidence — the table, six columns.** Delivery, Vendor, Received, Delivered,
 Invoiced, Job.
 
-**A GC-furnished delivery's `Vendor` cell says `GC-furnished`, in gray (#694).** No
-vendor delivered it; the GC did, and the cell is where a GC's own name will stand. Its
+**A GC-furnished delivery's `Vendor` cell says the GC's name, in gray (#694, #699).** No
+vendor delivered it; the GC did, so its name stands where a vendor's would, gray to tell
+it from one — `GC-furnished` stands there only where the GC's row cannot be read. Its
 `Delivered` cell carries no tag for it, its `Invoiced` cell reads `—` as any delivery
 holding no item on an order does, and the vendor picker does not offer it while the
-search box finds it by the word.
+search box finds it by the GC's name. Reading the names costs one operation, none on a
+list holding no GC-furnished delivery.
 
 **`Delivered` is a folded summary, not a quantity.** The cell carries the first
 item's label with its quantity and unit, and — when the delivery had more than one
