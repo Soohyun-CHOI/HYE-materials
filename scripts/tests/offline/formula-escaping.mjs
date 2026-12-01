@@ -195,6 +195,13 @@ export function run({ check, log, assert }) {
         'OR({Material Record ID} = "recA", {Material Record ID} = "a\\"b")'
     );
     check("an empty value list matches nothing", orByField("F", []), "FALSE()");
+    // #699 — a GC's number compared ignoring case: the field lowered in the formula, the value
+    // lowered before it is escaped, and still escaped.
+    check(
+        "orByField ignoringCase lowers both sides and still escapes",
+        orByField("GC Material Code", ["AB-1", 'x"Y'], { ignoringCase: true }),
+        'OR(LOWER({GC Material Code}) = "ab-1", LOWER({GC Material Code}) = "x\\"y")'
+    );
     // The field name is a {reference}, not a string literal, so escaping it would
     // be wrong. It is always our own constant, so a brace in it is a bug: the
     // builder refuses rather than emitting a formula that means something else.

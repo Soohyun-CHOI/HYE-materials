@@ -13,7 +13,7 @@ The reasoning behind each area lives under `docs/notes/`, not here. These are in
 | `app/deliveries/**`, `app/invoices/**`, `lib/delivery*.js`, `lib/overage*.js`, `lib/invoice*.js`, `lib/variance.js`, `lib/directPurchase*.js` | `docs/notes/deliveries-and-invoices.md` |
 | `app/pos/**`, `lib/po*.js` | `docs/notes/purchase-orders.md` |
 | `app/prs/**`, `lib/prSigning.js`, `lib/prDraft.js`, `lib/prItemMerge.js`, `lib/prKind.js`, `lib/prWait.js`, `lib/editLogFields.js`, `lib/rollbackReport.js`, `lib/closedJob.js` | `docs/notes/purchase-requests.md` |
-| `app/materials/**`, `app/prices/**`, `lib/material*.js`, `lib/gcRequest*.js`, `lib/typedText.js` | `docs/notes/materials.md` |
+| `app/materials/**`, `app/prices/**`, `lib/material*.js`, `lib/gcRequest*.js`, `lib/gcMaterialCode*.js`, `lib/typedText.js` | `docs/notes/materials.md` |
 | `lib/listFilters.js`, `app/components/ListFilterBar.js` | `docs/notes/deliveries-and-invoices.md` |
 | `app/addresses/**`, `lib/address*.js`, `lib/jobAddresses.js` | `docs/notes/addresses.md` |
 | `app/(assets)/**`, `lib/asset*.js`, `lib/xlsxWorkbook.js` | `docs/notes/tools.md` |

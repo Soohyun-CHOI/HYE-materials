@@ -5,7 +5,8 @@ import { requireUser } from "@/lib/authz";
 import { withOpsLabel } from "@/lib/airtableOps";
 import { getAllJobs } from "@/lib/airtable/jobs";
 import { getUsersByRecordIds } from "@/lib/airtable/users";
-import { GC_FURNISHED_COPY, GC_REQUEST_COPY, gcRequestActivityWords, isGcFurnished } from "@/lib/gcRequest";
+import { getGcsByRecordIds } from "@/lib/airtable/gcs";
+import { GC_FURNISHED_COPY, GC_REQUEST_COPY, deliveryGc, gcRequestActivityWords, isGcFurnished } from "@/lib/gcRequest";
 import { itemLabel } from "@/lib/materialIdentity";
 import {
     INVENTORY_COPY,
@@ -112,8 +113,13 @@ async function renderJobMaterialPage({ params }) {
     const requestById = new Map(requests.map((request) => [request.id, request]));
     const openRequests = requests.filter((request) => request.remaining > 0);
     const people = [...activity.map((row) => row.recordedBy), ...outgoing.map((send) => send.sentBy), ...incoming.map((send) => send.sentBy)];
-    const users = await getUsersByRecordIds([...new Set(people.filter(Boolean))]);
+    // #694 — which of the job's deliveries the GC furnished, asked of the one reading of it; #699 — and
+    // which GC, named beside the GCs this material's requests are to, in one read with the people.
+    const gcOfDelivery = new Map(read.deliveries.filter(isGcFurnished).map((delivery) => [delivery.id, deliveryGc(delivery)]));
+    const gcIds = [...new Set([...requests.map((request) => request.gcRecordId), ...activity.map((row) => gcOfDelivery.get(row.deliveryRecordId))].filter(Boolean))];
+    const [users, gcs] = await Promise.all([getUsersByRecordIds([...new Set(people.filter(Boolean))]), getGcsByRecordIds(gcIds)]);
     const nameOf = new Map(users.map((u) => [u.id, userName(u)]));
+    const gcNameById = new Map(gcs.map((gc) => [gc.id, gc.gcName]));
     const issuable = addresses.filter((at) => at.inStock > 0).map(({ addressRecordId, label: addressLabel, inStock }) => ({ addressRecordId, label: addressLabel, inStock }));
     const columns = INVENTORY_COPY.list.columns;
     const activityColumns = COPY.activityColumns;
@@ -124,13 +130,11 @@ async function renderJobMaterialPage({ params }) {
         "inStock",
     ];
     const today = new Date().toISOString().slice(0, 10);
-    // #694 — which of the job's deliveries the GC furnished, asked of the one reading of it.
-    const gcFurnishedIds = new Set(read.deliveries.filter(isGcFurnished).map((delivery) => delivery.id));
     const words = (row) =>
         row.gc
-            ? gcRequestActivityWords(row, unit, requestById)
-            : gcFurnishedIds.has(row.deliveryRecordId)
-              ? `${activityWords(row, unit)} · ${GC_FURNISHED_COPY.mark}`
+            ? gcRequestActivityWords(row, unit, requestById, gcNameById)
+            : gcOfDelivery.has(row.deliveryRecordId)
+              ? `${activityWords(row, unit)} · ${GC_FURNISHED_COPY.furnishedBy(gcNameById.get(gcOfDelivery.get(row.deliveryRecordId)))}`
               : transitActivityWords(row, unit, { sendById: read.sendById, addressLabel: label, jobCode: jobCodeOf, plain: activityWords });
 
     return (
@@ -223,7 +227,9 @@ async function renderJobMaterialPage({ params }) {
                     <ul className="mt-2 divide-y divide-zinc-200 border-y border-zinc-200 text-sm">
                         {openRequests.map((request) => (
                             <li key={request.id} className="py-3">
-                                <p className="font-medium">{GC_REQUEST_COPY.requested(request.requestedDate, request.gcRequestCode, nameOf.get(request.recordedBy))}</p>
+                                <p className="font-medium">
+                                    {GC_REQUEST_COPY.requested({ ...request, gcName: gcNameById.get(request.gcRecordId) ?? "" }, nameOf.get(request.recordedBy))}
+                                </p>
                                 <p className="text-zinc-600">{GC_REQUEST_COPY.figures(request, unit)}</p>
                                 {/* Keyed on what is left, so a cancel that stood draws the form again at the new
                                     remainder, which is its default. */}

@@ -43,10 +43,12 @@ one (#700). `PO on packing list` is named at that length on
 purpose: a bare `PO` would read as the order the delivery was recorded against,
 which is a different thing living on the rows below and reached another way.
 
-**A GC-furnished delivery (#694) says so on its `Vendor` line**, `GC-furnished` in
-gray where a vendor's name would stand — the GC is who furnished it, the list's `Vendor`
-cell says the same, and a GC's own name will take the place — and draws no `PO on
-packing list`, since no order stands behind it.
+**A GC-furnished delivery (#694) says so on its `Vendor` line**, the GC's name in
+gray where a vendor's name would stand (#699) — the GC is who furnished it, and the
+list's `Vendor` cell says the same — and draws no `PO on packing list`, since no order
+stands behind it. **Each of its items carries the GC's number it was recorded with**,
+`GC material #…` in gray under the item's name; an item recorded before #699 carries
+none. Reading the GC's name costs one operation.
 
 **`Delivery address` is where the material was delivered, not where it was ordered
 to.** The order's own address is on the purchase order's page and says where it was
