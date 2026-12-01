@@ -1,8 +1,14 @@
 # ID generation — the reasoning
 
-Governs `lib/idSequence.server.js`, `lib/idSequence.js`. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
+Governs what CLAUDE.md's index binds to this file. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
 
-Moved verbatim out of CLAUDE.md — nothing in this file was rewritten. The migration was audited line by line and the result is in the pull request that created this file.
+Its first sections were moved verbatim out of CLAUDE.md — the migration was audited line by line and the result is in the pull request that created this file — and later issues have added to them and corrected them since.
+
+### Modules
+
+Each module this area owns, with what it owns — moved here from CLAUDE.md's Service layer pattern, which keeps only the modules whose rule binds code outside their own area. Why each owns what it does is in the sections below.
+
+- `lib/idSequence.js` — the daily ID families and the child relations; `lib/idSequence.server.js`, all ID generation: the lock, the query and the create.
 
 ### The daily counter counts the ID prefix, never a date field (#164)
 

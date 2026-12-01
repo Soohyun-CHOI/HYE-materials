@@ -1,6 +1,6 @@
 # Addresses — the reasoning
 
-Governs `app/addresses/**` and `lib/address*.js`. **Read this before editing
+Governs what CLAUDE.md's index binds to this file. **Read this before editing
 there** — CLAUDE.md carries only the rules that bind code outside this area; the
 derivation, the evidence and the alternatives weighed are here.
 
@@ -10,6 +10,13 @@ third required file for one service module would be a hop nobody makes. What is
 here about that module is the reasoning its header points at.
 
 ---
+
+### Modules
+
+Each module this area owns, with what it owns — moved here from CLAUDE.md's Service layer pattern, which keeps only the modules whose rule binds code outside their own area. Why each owns what it does is in the sections below.
+
+- `lib/addressCreation.js` — creating an address (#384): the label key, the refusals and every word the screen says.
+- `lib/jobAddresses.js` — the addresses a job uses (#384), and so where a delivery may stand (#680).
 
 ### Giving a job as many addresses as it uses (#384)
 

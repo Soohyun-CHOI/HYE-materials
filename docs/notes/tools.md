@@ -1,10 +1,33 @@
 # Tools & Equipment — the reasoning
 
-Governs `lib/asset*.js` and `app/(assets)/**`. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
+Governs what CLAUDE.md's index binds to this file. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
 
 The index row named only `lib/tool*.js` until #336, because `offline/notes-index.mjs` fails a glob that matches nothing and there was no `app/tools/` for one to match. #336 created the directory and widened the row in the same commit, and #513 moved both globs to the new names.
 
 `lib/airtable/asset*.js` is additionally governed by `airtable-access.md` and `naming.md`, as all of `lib/airtable/**` is.
+
+## Modules
+
+Each module this area owns, with what it owns — moved here from CLAUDE.md's Service layer pattern, which keeps only the modules whose rule binds code outside their own area. Why each owns what it does is in the sections below.
+
+- `lib/assetStatus.js` — the assets axis's two closed vocabularies and the eight maps over them (#334, #335, #362, #363, #531, #569, #582, #598), the seventh whether any screen shows an asset — and so whether its details may be written (#612) — and the eighth whether a loan moves it. No call site passes `createAssetLogEntry` a string literal.
+- `lib/assetJob.js` — the job an `Asset Log` row is filed against (#363), who records on an item: a site manager on its job (`recordsOn`, #597), the jobs a list offers (`listedJobs`, #598), the one assignment used without asking (#458), and the picker's words.
+- `lib/assetCategory.js` — the asset categories a registration picks from (#507): their six levels (#514), the type, the name's formula, which rows a registration may pick and the walk to one, the `Asset Category Groups` row each type and category is (#528), the one reading of a row, its type and category through `Category Group` (`catalogFieldsOf`, #539), how many items stand under a row (`itemCountOf`, #582), and the catalog's words. **Only the catalog's page writes an `Asset Categories` row (#527).**
+- `lib/assetRegistration.js` — registering assets (#338): the ceiling, what the dialog opens with and may submit (#456), a landing's account (#449), and every word a registration says.
+- `lib/assetView.js` — what one asset's page shows (#340), and every word it says.
+- `lib/assetRoutes.js` — every address on the assets axis (#348), the code a label prints (#411), which search names an id (#541), and what `sort` says (#540). **That code and the printed path's segment are one string.**
+- `lib/assetLabelQR.js` — the QR symbol an asset's label carries (#351).
+- `lib/assetLabelPage.js` — the page an asset's label prints as (#353, #467).
+- `lib/assetTransition.js` — what a person may record against an asset (#362, #363, #531): the press, the menu's acts, a loan's two and where each row goes (`rowJob`, #598), which asks first (#458), the refusals, and every word it says.
+- `lib/assetOfficeActs.js` — what the office may do to an asset whose history holds its `Created` entry alone (#583): the condition, the jobs, a Save's two writes, a deletion's and its landing (#582), a half-done one, and every word. **A deleted asset is a status, and no read of `Assets` hands one back.**
+- `lib/assetNote.js` — an item's note (#533): what a typed one keeps, a press's answers in order, and every word. **No event: it appends no `Asset Log` row.**
+- `lib/assetSerial.js` — an item's serial number (#601): what a typed one keeps, the key two are compared by, which item of its kind holds one, and every word. No event either.
+- `lib/assetListView.js` — the two asset list screens (#339), the app's first paging, which assets a label run is for (#443), the one job they stand on (#509, #520) or all of them (#548), every job open to every reader (#593), what the category list's band narrows by (#520), an item it finds by its id (#541) or serial number (#601) at any job (#599), what a list offers a site manager to record (#597), a job's own items on loan elsewhere (#598), a kind's two empties (#612), the order each stands in (#540), and their own words.
+- `app/(assets)/PageNotFound.js` — 1h's `Page not found`, for a kind no row carries and an address no route answers (#617).
+- `lib/assetStatusMemory.js` — each asset's status, printed id, latest event and serial number (#601) as a server keeps them between list views (#560, #541, #540): one question to the base about what changed per view, a minute's overlap, ten minutes' bound. **No write clears it.**
+- `lib/assetListExport.js` — the list as an Excel file (#553): the press, handed its reads, its sheets and its words. It narrows nothing itself.
+- `lib/xlsxWorkbook.js` — an `.xlsx` written whole (#553): text cells are words, a formula's first character `quotePrefix`'d. Server-only.
+- `lib/assetCatalog.js` — the office's catalog page (#527): every row, that band with a toggle, what an add or an edit may save, its order (#540), and its words.
 
 ## The axis renamed to assets (#513)
 

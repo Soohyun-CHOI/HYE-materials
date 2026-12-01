@@ -1,8 +1,21 @@
 # Materials and the item axis — the reasoning
 
-Governs `app/materials/**`, `lib/material*.js`, `lib/gcRequest*.js`. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
+Governs what CLAUDE.md's index binds to this file. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
 
-Moved verbatim out of CLAUDE.md — nothing in this file was rewritten. The migration was audited line by line and the result is in the pull request that created this file.
+Its first sections were moved verbatim out of CLAUDE.md — the migration was audited line by line and the result is in the pull request that created this file — and later issues have added to them and corrected them since.
+
+### Modules
+
+Each module this area owns, with what it owns — moved here from CLAUDE.md's Service layer pattern, which keeps only the modules whose rule binds code outside their own area. Why each owns what it does is in the sections below.
+
+- `lib/typedText.js` — typed text: `normalizeItemText` (trim, collapse internal whitespace, case untouched), the key two are compared by, `capitalizeWords` (#538), and a query's match tokens (#325).
+- `lib/materialCategory.js` — a category's composed label and the walk that narrows to one (#354, #355, #367), plus the `Category`+`Item Name` pair no call site may spell apart. **Nothing here writes a label.**
+- `lib/materialCategoryCreation.js` — adding a path to the catalog (#368): the 900 block, the resolve-or-mint, the drafted name and every word the screen says.
+- `lib/materialIdentity.js` — what makes two ordered items the same material (#356, #629), and `itemLabel`, the one line any screen names an item by (#629). The lock key, the cache's grouping key and `getMaterialByKey`'s values come from here; `.server.js` finds or makes a catalog-named item's material (#694).
+- `lib/materialsCache.js` — the three writes a generated PO makes to the item axis, and the per-entry best-effort loop.
+- `lib/materialPriceView.js` — the view rules for `/prices` and `/prices/[materialId]`: row ordering, the lowest-price mark, the quantity caveat, and `MATERIAL_SEARCH_COPY` (#357); `lib/materialPriceView.server.js`, their two queries and the per-row identifier gate.
+- `lib/materialStock.js` — a job's material stock (#675): computed from its deliveries and `Material Log`, never stored; who reads and records it, an issue's and a count edit's refusals (#678), a delete's shortfall, and every word; `lib/materialStock.server.js`, its reads, the issue and the count edit, each read again after its write. `lib/gcRequest.js` — a job's requests to GC (#693), counted as ordered: what each has left, its cancel and every word, and a GC-furnished delivery (#694), `isGcFurnished` its one reading; `.server.js`, its reads and two writes.
+- `lib/materialTransit.js` — material sent between addresses (#677): what is in transit, from a Sent row and the rows settling it, who acts, every refusal and word; `lib/materialTransit.server.js`, the four writes, each read again after. **A `Written off` row moves no address's stock.**
 
 ### Material price screens (#19)
 

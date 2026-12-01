@@ -1,8 +1,25 @@
 # Deliveries and invoices — the reasoning
 
-Governs `app/deliveries/**`, `app/invoices/**`, `lib/delivery*.js`, `lib/overage*.js`, `lib/invoice*.js`. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
+Governs what CLAUDE.md's index binds to this file. **Read this before editing there** — CLAUDE.md carries only the rules that bind code outside this area; the derivation, the evidence and the alternatives weighed are here.
 
-Moved verbatim out of CLAUDE.md — nothing in this file was rewritten. The migration was audited line by line and the result is in the pull request that created this file.
+Its first sections were moved verbatim out of CLAUDE.md — the migration was audited line by line and the result is in the pull request that created this file — and later issues have added to them and corrected them since.
+
+## Modules
+
+Each module this area owns, with what it owns — moved here from CLAUDE.md's Service layer pattern, which keeps only the modules whose rule binds code outside their own area. Why each owns what it does is in the sections below.
+
+- `lib/directPurchase.js` — the way out of an invoice with no order (#272): the one predicate the modal and the action share, and `DIRECT_PURCHASE_COPY`; `lib/directPurchase.server.js`, the strip's rows and the Draft a site raises from one.
+- `lib/deliveryAllocation.js` — the allocation rule (`planDelivery`), narrowed by the address unless an order is named (#679), its replay (`recomputeOverDelivery`), `ALLOCATION_COPY`, and the dropdown helpers the form imports; `lib/deliveryAllocation.server.js`, the walk that finds ordered items.
+- `lib/deliveryLog.js` — a delivery's activity (#680): `Delivery Log`'s events and its page's words.
+- `lib/deliveryLink.js` — an item a delivery records with no order and its link to one (#277), and every word; `.server.js`, the link's reads and writes.
+- `lib/deliveryAccess.js` — `canAccessJobDeliveries`, the one Job-scope rule for deliveries.
+- `lib/deliveryDelete.js` — the delete predicate, the three voices of the confirmation, and the guarded write.
+- `lib/overage.js` — the overage request's judgment, the quotation-supplying invoice, and `OVERAGE_COPY` (#217, #219, #265); `lib/overage.server.js`, its reads and writes: the facts, the Draft it creates, and the apply step (#217).
+- `lib/invoiceJob.js` — the job an invoice charges for (#314): one judgment, walked from the orders it charges, **taking no reader** so two readers cannot see two values on one row.
+- `lib/invoiceItemFold.js` — `foldInvoiceItems`: a split invoice item reads as one row again.
+- `lib/invoiceItemsMissing.js` — an invoice holding no item rows (#330): the predicate and the one sentence its screen and `updateInvoiceAction` share. **The create path's refusal is a DIFFERENT fact and keeps its own words.**
+- `lib/invoiceSpread.js` — an item as the vendor wrote it, spread over its orders by `fillOrderedItems` and read back (#660); `lib/invoiceSpread.server.js`, its read.
+- `lib/invoiceDeliveryEntries.js` — the invoice detail's delivery table (#241, #640), one row per folded item.
 
 ## Invoices and deliveries meet through the ordered item (#640)
 
