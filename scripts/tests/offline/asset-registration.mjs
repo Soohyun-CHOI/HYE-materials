@@ -820,8 +820,9 @@ export async function run({ check, assert, log }) {
     // #470: THE TWO WRITERS A REGISTRATION CALLS, read off their own sources, since both
     // reach lib/airtable/client.js. What section 9 runs is `lib/airtableBatch.js` and the
     // ID rule; what makes that the registration is that these hand them their rows —
-    // the assets inside the day-prefix lock, awaited before the lock's callback
-    // returns, and the first log rows minted with no read and named back as unlogged.
+    // the assets inside the day-prefix lock, the run handed back to the mint to await and
+    // read back before it returns (#684), and the first log rows minted with no read and
+    // named back as unlogged.
     log("");
     log("the two writers hand the batch writer their rows (#470):");
     const writerFacts = ({ ast, source }) => {
@@ -833,16 +834,26 @@ export async function run({ check, assert, log }) {
             const callback = mint?.arguments[1];
             const [write] = callback ? callsTo(callback, "createRecords") : [];
             facts.itemsWrite = write ? `${text(write.arguments[0])}, ${text(write.arguments[1])}, ${text(write.arguments[2])}` : "none";
-            let awaited = false;
+            // #684: the callback ANSWERS with the write — its arrow body, or a return of it,
+            // awaited or not — so the mint awaits the whole run inside its lock and reads the
+            // rows back before anything is made of them.
+            const answers = (node) => node === write || (node?.type === "AwaitExpression" && node.argument === write);
+            let answered = Boolean(callback?.expression && answers(callback.body));
             walk(callback ?? {}, (n) => {
-                if (n.type === "AwaitExpression" && n.argument === write) awaited = true;
+                if (n.type === "ReturnStatement" && answers(n.argument)) answered = true;
             });
-            facts.itemsAwaited = awaited;
+            facts.itemsAnswered = answered;
             let created = "none";
-            walk(callback ?? {}, (n) => {
-                if (n.type === "Property" && n.key?.name === "created") created = text(n.value);
+            let createdInMint = false;
+            walk(items, (n) => {
+                if (n.type !== "Property" || n.key?.name !== "created") return;
+                created = text(n.value);
+                walk(callback ?? {}, (inner) => {
+                    if (inner === n) createdInMint = true;
+                });
             });
             facts.created = created;
+            facts.createdInMint = createdInMint;
         }
         const first = resolveFunction(ast, "createFirstAssetLogEntries");
         if (first) {
@@ -869,8 +880,9 @@ export async function run({ check, assert, log }) {
         itemsWriter.itemsWrite,
         'TABLES.ASSETS, "Asset ID", assetIds'
     );
-    check("  awaited inside the day-prefix lock's callback", itemsWriter.itemsAwaited, true);
+    check("  the run is what the mint's callback answers with, so the mint awaits it inside its lock", itemsWriter.itemsAnswered, true);
     check("  answering as created exactly what was written", itemsWriter.created, "written.map(({ record }) => recordToAsset(record))");
+    check("  made into assets only once the mint has read the rows back (#684)", itemsWriter.createdInMint, false);
     const logWriter = writerFacts(parseFile(ASSET_LOG));
     check(
         "createFirstAssetLogEntries mints each first row with no read",
@@ -901,8 +913,9 @@ export async function run({ check, assert, log }) {
         )
     );
     check("  a write to another table is seen", plantedWriters.itemsWrite, "TABLES.ASSET_LOG, 'Asset ID', assetIds");
-    check("  a write the lock's callback does not wait for is seen", plantedWriters.itemsAwaited, false);
+    check("  a write the mint's callback does not answer with is seen", plantedWriters.itemsAnswered, false);
     check("  created answered as what was minted is seen", plantedWriters.created, "assetIds");
+    check("  and assets made inside the mint's callback are seen", plantedWriters.createdInMint, true);
     check("  a first row minted under another parent is seen", plantedWriters.firstMint, "TABLES.ASSET_LOG 'Asset Log' []");
     check("  unlogged read off what was written is seen", plantedWriters.unlogged, "written.map(({ item }) => item)");
     check("  an event spelled as a string is seen", plantedWriters.event, "'Created'");

@@ -117,6 +117,13 @@ const CLASSIFIED = {
     "scripts/tests/verify-tools-schema-334.mjs": { writes: ["create", "createAssetLogEntry"] },
     "scripts/tests/verify-tool-item-ids-335.mjs": { writes: ["create", "register", "destroy"] },
     "scripts/tests/verify-asset-status-memory-560.mjs": { writes: ["create", "update"] },
+    // Two node children of itself mint at one instant (#684): the parent asks before its fixture asset
+    // and the children it starts, and each child asks again before its mint. Its `create` calls are the
+    // fixture kind's, in `Asset Categories`, and the rows the minters' callbacks write, inside the mint
+    // the guard stands before — so the minters are what is listed.
+    "scripts/tests/verify-cross-process-ids-684.mjs": {
+        writes: ["createAssets", "spawnChild", "generateNextMaterialLogId", "generateNextGcRequestLogId", "generateChildId"],
+    },
     "scripts/import/ran/rename_tools_to_assets_513.mjs": { writes: ["apply", "revert"] },
     "scripts/import/ran/replace_asset_catalog_528.mjs": { writes: ["createRecords", "updateRecords", "deleteRecords"] },
     "scripts/demo/remove_demo_catalog_517.mjs": { writes: ["deleteRecords", "create"] },

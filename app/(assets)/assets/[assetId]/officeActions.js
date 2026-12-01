@@ -128,7 +128,7 @@ async function changeAssetJobHandler(prevState, formData) {
  * history — leaves a history the plan no longer admits, so it can only be finished in Airtable.
  *
  * EIGHT OPERATIONS: the session twice — the wrapper's gate and this body — the asset, its rows, THREE
- * for the entry (`generateChildId`'s parent find, the sibling read and the create) and one for the
+ * for the entry (`generateChildId`'s sibling read, the create and the read after it, #684) and one for the
  * status. No job list: the plan asks the office's flag alone of it, and the entry takes the asset's
  * own job. A press finishing a half-done deletion is the first four and the status; a refusal is at
  * most the first four and the page drawn again.

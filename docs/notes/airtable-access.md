@@ -251,7 +251,7 @@ What injection actually is, measured read-only against this base (#18 on `getVen
 
 **The caller list in CLAUDE.md said three and there are more than twice that**, which is the other thing this move fixes — a count nobody could see was stale, in a file that named a fourth caller two sections further down. The durable form of the list is `grep -rn "withKeyLock(" lib/ app/` rather than a number here, and every caller is a read-then-write Airtable cannot make atomic — on a natural key it cannot make unique, on a ceiling it cannot enforce, or on a value the write is compared against. As the code stands:
 
-- `lib/idSequence.server.js:mintDailyIds` — the day's highest id and the rows minted after it, keyed by table and day prefix, so two creates on one day cannot mint one id.
+- `lib/idSequence.server.js:mintDailyIds` — the day's highest id and the rows minted after it, keyed by table and day prefix, so two creates on one day in one process cannot mint one id; between processes the read after the write holds it (#684).
 - `lib/idSequence.server.js:generateChildId` — a parent's children and the child numbered after them, keyed by the parent and its link, for the same reason one level down.
 - `lib/airtable/materials.js:upsertMaterial` — find-or-create on a material's identity, `lib/materialIdentity.js`'s key, so one material is one row.
 - `lib/airtable/materialPrices.js:upsertMaterialPrice` — find-or-update on material + vendor, so one pair is one price row.
@@ -277,7 +277,7 @@ What injection actually is, measured read-only against this base (#18 on `getVen
 
 **The two material locks use different keys on purpose:** identity locks on the `Category` + `Size` + `Unit` key `lib/materialIdentity.js` builds (#356), price on `material + vendor`. Two vendors' prices for one material are two rows and must not serialize against each other; two ordered items of one material from one vendor must. `lib/materialsCache.js` takes them in sequence, never nested.
 
-**The residual is the cross-invocation window, and it is named in three other files rather than solved here** — `deliveries-and-invoices.md` for allocation, `tools.md` twice for the tool item family and the duplicate gate. Two concurrent Vercel invocations each read "nothing exists yet"; no distributed lock is built, because that is new machinery against a risk this base has hit only when two processes were started at one instant on purpose (#675, `id-generation.md`), and the frontend disable-on-click guard is the other half.
+**The residual is the cross-invocation window, and it is named in other files rather than solved here** — `deliveries-and-invoices.md` for allocation, `tools.md` for the duplicate gate. Two concurrent Vercel invocations each read "nothing exists yet"; no distributed lock is built, because that is new machinery against a risk this base has hit only when two processes were started at one instant on purpose (#675, `id-generation.md`), and the frontend disable-on-click guard is the other half. **The minted IDs left it in #684**, which `tools.md` named for the asset family too: the two mints above read their rows again after the write and move a row another row's ID collides with before they return (`id-generation.md`) — a read, as the inventory's writes read their stock again, and no lock.
 
 ### Client bundle safety — an import is an execution (#162)
 
