@@ -318,7 +318,7 @@ export async function run({ check, log }) {
     check(
         "the provider holds its answer as the note's, ending a phone's opening the plan stops offering (#614)",
         [
-            /const serial = useDetail\(updateAssetSerialAction, \{ field: "serialNumber", assetId, drawnJobId: assetJobRecordId, onSent: \(\) => setLastSent\("serial"\) \}\);/.test(provider),
+            /const serial = useDetail\(updateAssetSerialAction, \{ field: "serialNumber", assetId, drawnJobId: assetJobRecordId, listJob, onSent: \(\) => setLastSent\("serial"\) \}\);/.test(provider),
             /if \(serial\.openOn === "phone" && !plan\.mayWriteSerial\) serial\.end\(\);/.test(provider),
             /serial: serial\.saidInOpening \? null : serial\.sentence,/.test(provider),
             /takenBy: saidInOpening \? \(answer\?\.takenBy \?\? null\) : null,/.test(provider),

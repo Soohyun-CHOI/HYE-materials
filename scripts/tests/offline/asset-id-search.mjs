@@ -103,10 +103,10 @@ function holderReadOf(source) {
     return `${label} ${ordered}`;
 }
 
-/** What the way to the item asks for and links to, off its source. */
+/** What the way to the item asks for and links to, off its source: the item's page on the list's job (#710). */
 function foundWayOf(source) {
     return [
-        /<Link\s+href=\{assetPath\(assetId\)\}/.test(source),
+        /export default function FoundItem\(\{ found, job = null \}\)/.test(source) && /<Link\s+href=\{assetPath\(assetId, job\)\}/.test(source),
         /if \(status !== ASSET_STATUS\.OUT \|\| asked\.current\.has\(assetId\)\) return;\s*asked\.current\.add\(assetId\);\s*readFoundHolderAction\(assetId\)\.then\(/.test(source),
         /\(answer\) => setHolders\(\(was\) => \(\{ \.\.\.was, \[assetId\]: answer\?\.holder \?\? null \}\)\)/.test(source),
         /const holder = status === ASSET_STATUS\.OUT \? \(holders\[assetId\] \?\? null\) : null;/.test(source),
@@ -202,10 +202,11 @@ export function run({ check, log }) {
     check(
         "the list hands the search's Enter the way to what it found, and draws the way only while something is found",
         [
-            // Enter opens the one item found; with none it asks at once what the typing has not rested on (#601).
-            /const open = \(\) => \{\s*if \(reading\.found\.length === 1\) router\.push\(assetPath\(reading\.found\[0\]\.assetId\)\);\s*else if \(reading\.found\.length === 0 && reading\.asksBy === "serial"\) askElsewhere\(reading\.asks\);\s*\};/.test(list),
+            // Enter opens the one item found, on the list's job (#710); with none it asks at once what
+            // the typing has not rested on (#601).
+            /const open = \(\) => \{\s*if \(reading\.found\.length === 1\) router\.push\(assetPath\(reading\.found\[0\]\.assetId, job\)\);\s*else if \(reading\.found\.length === 0 && reading\.asksBy === "serial"\) askElsewhere\(reading\.asks\);\s*\};/.test(list),
             /onEnter=\{open\}/.test(list),
-            /found=\{reading\.found\.length > 0 && reading\.found\.map\(\(item\) => <FoundItem key=\{item\.assetId\} found=\{item\} \/>\)\}\s*foundCount=\{reading\.found\.length\}/.test(list),
+            /found=\{reading\.found\.length > 0 && reading\.found\.map\(\(item\) => <FoundItem key=\{item\.assetId\} found=\{item\} job=\{job\} \/>\)\}\s*foundCount=\{reading\.found\.length\}/.test(list),
             /const emptied = reading\.rows\.length === 0 \? emptiedListWords\(reading, \{ jobCode \}\) : null;/.test(list),
         ].join(" "),
         "true true true true"
@@ -221,7 +222,7 @@ export function run({ check, log }) {
     check(
         "  where a planted way asking for every item's holder each time, and drawing any answer, is seen",
         foundWayOf(
-            "<Link href={assetPath(assetId)}>\n    readFoundHolderAction(assetId).then(\n        (answer) => setHolders((was) => ({ ...was, [assetId]: answer?.holder ?? null })),\n    const holder = holders.last;\n    }, [assetId]);\n"
+            "export default function FoundItem({ found, job = null }) {\n<Link href={assetPath(assetId, job)}>\n    readFoundHolderAction(assetId).then(\n        (answer) => setHolders((was) => ({ ...was, [assetId]: answer?.holder ?? null })),\n    const holder = holders.last;\n    }, [assetId]);\n"
         ),
         "true false true false false"
     );

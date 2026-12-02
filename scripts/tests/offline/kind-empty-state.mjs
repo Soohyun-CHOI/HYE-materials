@@ -7,8 +7,10 @@
 // what the page already read — how many it read on its scope, and how many the kind holds at all off
 // the row in hand — so telling them apart reads nothing. An address no kind carries says `Page not
 // found` since #612, where an item's own page keeps `Item not found`. Since #617 the first says
-// under its heading which choice shows the items, `Choose All jobs to see items on other jobs.`,
-// Soo's words. This tier holds:
+// under its heading which choice shows the items, and since #710, when the choice stood on the
+// category list alone, where:
+// `Go back to Equipment & Tools and choose All jobs to see items on other jobs.`, Soo's words.
+// This tier holds:
 //
 //   1. BY VALUE, THE JUDGMENT AND ITS WORDS: each of the two empties, the page with items, a kind on
 //      no job, and every word either draws, with the not-found's two headings.
@@ -120,7 +122,7 @@ export function run({ check, log }) {
             ASSET_COPY.notFoundHeading,
             ASSET_COPY.goToTools,
         ].join(" | "),
-        "No items on 25-USA-13 | Choose All jobs to see items on other jobs. | Nothing added yet | Items show here once you add them. | Items show here once a site manager adds them. | Page not found | Item not found | Go to Equipment & Tools"
+        "No items on 25-USA-13 | Go back to Equipment & Tools and choose All jobs to see items on other jobs. | Nothing added yet | Items show here once you add them. | Items show here once a site manager adds them. | Page not found | Item not found | Go to Equipment & Tools"
     );
     check("  and the list's copy holds no second not-found heading", "notFoundHeading" in ASSET_LIST_COPY, false);
 

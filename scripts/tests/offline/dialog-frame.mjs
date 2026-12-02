@@ -772,7 +772,7 @@ export function run({ check, assert, log }) {
         );
         // THE JOB'S CHIP TAKES EDGE FOCUS FROM THE KEYBOARD ALONE: 1a draws it opened by a press
         // with no border, on Field while its list shows (0b.16, 0f Open; #690).
-        const chipLook = constantOf(CONTROLS, "CHOICE_LOOK").split(/\n\s*chip:/)[1]?.split(/\n\s*crumb:/)[0] ?? "";
+        const chipLook = constantOf(CONTROLS, "CHOICE_LOOK").split(/\n\s*chip:/)[1]?.split(/\n\s*sort:/)[0] ?? "";
         check(
             "the job's chip turns to Edge focus for the keyboard alone",
             [/focus-visible:border-border-focus/.test(chipLook), /(^|[\s"])focus:border-border-focus/.test(chipLook)].join(" "),
@@ -1348,23 +1348,22 @@ export function run({ check, assert, log }) {
         ].join(" "),
         "true true"
     );
-    // A LIST A CHIP OR A BREADCRUMB LEVEL OPENS IS SIZED THE MENU'S WAY (#519): 152 to 280 by its
+    // A LIST A CHIP OPENS IS SIZED THE MENU'S WAY (#519), as a breadcrumb level's was until #710: 152 to 280 by its
     // longest option since the files of 2026-11-30 (#696), 140 until then, whatever the button's
     // width (Invoices 0a.31) — a picker holding a value, the job's chip, the level and the sort, was
     // never narrower than itself from #696 until #706 — from the control's left, the job's chip's
     // since #566, where its list stood against its right end — and 32 rows under them. And the two
     // looks that open them: the job's chip, 1a's 32 behind a pin, 8 before the pin and 8 on its
     // 12 chevron's side, its words at 13 and 500 (#566, #670), as wide as it holds with no face or
-    // border and moved out so the pin stands on the band's edge (0b.16, #690); and the level, the
-    // breadcrumb's 26 with its 12 chevron 6 on.
+    // border and moved out so the pin stands on the band's edge (0b.16, #690). The level, the
+    // breadcrumb's 26 with its 12 chevron 6 on, went with the job's level of the path (#710).
     const choiceLooks = parseFile(CONTROLS).source;
     const looksOf = (source) => {
         const at = source.indexOf("const CHOICE_LOOK");
         return at < 0 ? "" : source.slice(at, source.indexOf("};", at));
     };
     const choiceFrames = looksOf(choiceLooks);
-    const chipLook = choiceFrames.slice(choiceFrames.indexOf("chip:"), choiceFrames.indexOf("crumb:"));
-    const crumbLook = choiceFrames.slice(choiceFrames.indexOf("crumb:"), choiceFrames.indexOf("sort:"));
+    const chipLook = choiceFrames.slice(choiceFrames.indexOf("chip:"), choiceFrames.indexOf("sort:"));
     const sortLook = choiceFrames.slice(choiceFrames.indexOf("sort:"));
     const widthOf = (listSource, controlsSource) =>
         [
@@ -1504,15 +1503,19 @@ export function run({ check, assert, log }) {
                 .filter((t) => /^min-w-/.test(t) || t === "bg-white" || t === "border-border" || /hover-subtle$/.test(t))
                 .join(" "),
             /\{look === "chip" && <Icon name="map-pin" kind="qualifier" className="size-icon-sm shrink-0" \/>\}/.test(choiceLooks),
-            /name="chevron-down"\s*kind=\{look === "crumb" \? "words" : "qualifier"\}/.test(choiceLooks) && /: look === "chip"\s*\? "size-job-chip-chevron shrink-0"/.test(choiceLooks),
+            /name="chevron-down"\s*kind="qualifier"/.test(choiceLooks) && /\{look === "chip" \? "size-job-chip-chevron shrink-0"/.test(choiceLooks),
             /look === "chip" && label|aria-hidden="true" className="shrink-0 text-foreground-subtle">\s*\{label\}/.test(choiceLooks),
         ].join(" · "),
         " ·  · true · true · false"
     );
+    // NO BREADCRUMB LEVEL SINCE #710 (Invoices 0m.14): the path names no job, so `Choice` has no
+    // look standing as one and no chevron in the level's ink.
+    const crumbFacts = (looks, choice) => [/\bcrumb:/.test(looks), /look === "crumb"|"words" : "qualifier"/.test(choice)].join(" ");
+    check("  and no look stands as a breadcrumb level since #710, nor draws its chevron", crumbFacts(choiceFrames, choiceLooks), "false false");
     check(
-        "  the level: the breadcrumb's 26, its side room pulled back, 13 at 600 in Ink 2, the chevron 6 on",
-        ["h-control-inline", "-mx-control-inline-inset-x", "px-control-inline-inset-x", "text-body-sm", "font-semibold", "text-foreground-muted", "gap-breadcrumb-chevron-gap"].filter((t) => !crumbLook.includes(t)).join(" "),
-        ""
+        "  where #519's level and its chevron are seen (anti-vacuity)",
+        crumbFacts('const CHOICE_LOOK = {\n    crumb: () => "h-control-inline",\n', 'kind={look === "crumb" ? "words" : "qualifier"}'),
+        "true true"
     );
     check("  and a chip with no look of its own is seen (anti-vacuity)", looksOf("const X = 1;").length, 0);
     // THE SORT (1a, 1d, 1l, #540): a 32 with no outline, 7 and 8 inside a border kept transparent
@@ -1525,7 +1528,7 @@ export function run({ check, assert, log }) {
                 .filter((t) => !looks.includes(t))
                 .join(" "),
             /\{look === "sort" && <Icon name="arrow-up-down" kind="qualifier" className="size-icon-sm shrink-0" \/>\}/.test(choice),
-            /name="chevron-down"\s*kind=\{look === "crumb" \? "words" : "qualifier"\}/.test(choice) && /: look === "sort"\s*\? "size-sort-chevron shrink-0"/.test(choice),
+            /name="chevron-down"\s*kind="qualifier"/.test(choice) && /: look === "sort"\s*\? "size-sort-chevron shrink-0"/.test(choice),
             /checkSlot=\{look === "sort"\}/.test(choice),
             /checkSlot \? "gap-sort-check-gap" : "gap-gap"/.test(list) &&
                 /\{checkSlot \? \(\s*<span aria-hidden="true" className="flex size-icon-sm shrink-0">\s*\{option\.checked && <Icon name="check" kind="current" className="size-icon-sm" \/>\}\s*<\/span>/.test(list),
@@ -1542,16 +1545,17 @@ export function run({ check, assert, log }) {
     );
     // AN OPTION'S NOTE (#519): a job's name after its code, at Ink 3 and 8 on, cut before the code
     // is — in the list as two boxes of the row, and in the field the same way (1b, 1i). A list
-    // with a note in it, and a level's, sets each label at 500 in even figures (1b, 1d, 1f, 1i).
+    // with a note in it sets each label at 500 in even figures (1b, 1i), as a breadcrumb level's
+    // did until #710.
     const noteOf = ({ list, choice }) => [
         /<span\s+className=\{`\$\{option\.note \? "shrink-0" : `min-w-0 truncate \$\{multiselectable \|\| checkSlot \? "flex-1" : ""\}`\} \$\{option\.strong \? "font-medium tabular-nums" : ""\}`\}\s*>/.test(list),
         /\{option\.note && <span className="min-w-0 flex-1 truncate text-foreground-subtle">\{option\.note\}<\/span>\}/.test(list),
-        /const strong = look === "crumb" \|\| options\.some\(\(option\) => option\.note\);/.test(choice),
+        /const strong = options\.some\(\(option\) => option\.note\);/.test(choice),
         /note: option\.note,\s*strong,/.test(choice),
         /\{chosen >= 0 && options\[chosen\]\.note \? \(\s*<span className="flex min-w-0 flex-1 gap-gap text-foreground-default">\s*<span className="shrink-0">\{options\[chosen\]\.label\}<\/span>\s*<span className="min-w-0 truncate text-foreground-subtle">\{options\[chosen\]\.note\}<\/span>/.test(choice),
     ].join(" ");
     check(
-        "an option's note: after its label at Ink 3, 8 on and cut first, in the list and in the field, and labels at 500 beside one or under a level",
+        "an option's note: after its label at Ink 3, 8 on and cut first, in the list and in the field, and labels at 500 beside one",
         noteOf({ list: fieldListSource, choice: choiceLooks }),
         "true true true true true"
     );
@@ -2354,7 +2358,7 @@ export function run({ check, assert, log }) {
                 /aria-readonly=\{formBusy \|\| undefined\}/.test(choice),
                 /const onKeyDown = \(event\) => \{\s*if \(formBusy\) return;/.test(choice),
                 /onClick=\{\(\) => \{\s*if \(formBusy\) return;/.test(choice),
-                // Each look's hover is gated as the field's is (#519): the chip and the crumb stand
+                // Each look's hover is gated as the field's is (#519): the chip and the sort stand
                 // in no busy form today, and the gate keeps one that comes to.
                 /not-aria-readonly:hover:bg-hover-subtle/.test(choiceLook) && !/(?<!not-aria-readonly:)hover:/.test(choiceLook),
             ].join(" "),

@@ -28,13 +28,13 @@ import CategoryCaption from "../../CategoryCaption";
 import PageNotFound from "../../PageNotFound";
 import RegistrationShortfall from "./RegistrationShortfall";
 import RegistrationUnlogged from "./RegistrationUnlogged";
-import CategoryJobChoice from "./CategoryJobChoice";
 import CategorySort from "./CategorySort";
 import AssetList from "./AssetList";
 
 // `All jobs` is the document lists' job picker's own word, read where it is built, as the job
-// choice beside this page reads it (`JobChoice.js`): the sentence under a job's own empty points
-// the reader at that choice by its word (1d, #617).
+// choice on the list reads it (`JobChoice.js`): the line under the title names it for a list on
+// every job (1d, #710), and the sentence under a job's own empty points the reader at that choice
+// by its word (1d, #617).
 const ALL_JOBS_LABEL = axesFor(FILTERED_LISTS[0]).find((axis) => axis.param === "job").words.all;
 
 /*
@@ -124,16 +124,17 @@ export async function generateMetadata() {
  * job since #593, and all of them for a reader assigned to none and, since #656, for the
  * office — and the head counts what this
  * category holds there; from #509 it started from all of the reader's jobs, counted `N of M`
- * once a job narrowed it. **The job is chosen in the breadcrumb since #519**, a level after
- * `Equipment & Tools`, as 1d draws it, wherever there are two jobs to choose between — every
- * reader since #593, where a reader on one job of their own was drawn none; it stood in the
- * head beside the opener until #519. A category
+ * once a job narrowed it. **The job is chosen on the list alone since #710** (Invoices 0m.14),
+ * and this page names it in the line under its title, `All jobs` included (1d); the way back
+ * leads to the list on the same job. From #519 until #710 it was chosen here too, a level of
+ * the breadcrumb after `Equipment & Tools`, and it stood in the head beside the opener until
+ * #519. A category
  * with assets, none of them on the job, says `No items on` the job under its head since #612
  * (`kindEmptyState`), where `Nothing added yet` would be false; from #509 it drew the head
  * alone. An asset off the job still
  * opens from its label. **On all jobs (#548)** the array is cut to the assets
- * on any of them, and each row says its job in a column after its id (1d), which the breadcrumb
- * says for all of them on one job.
+ * on any of them, and each row says its job in a column after its id (1d), which the line under
+ * the title says for all of them on one job.
  *
  * AND WHATEVER IS SELECTED (#443). Which assets a label run is for rides in the
  * address as `id`, and this page never reads it: `AssetList.js` beside it reads
@@ -174,8 +175,9 @@ export async function generateMetadata() {
  * levels it asks start on this kind's values (#514). A row discontinued while it is open is
  * the action's refusal.
  *
- * WHAT THE KIND IS, IN THE CAPTION UNDER ITS NAME (#507): its type and its category since #519,
- * and its class until #552, off the row already read (`CategoryCaption`).
+ * WHAT THE KIND IS, IN THE CAPTION UNDER ITS NAME (#507): the job the list stands on since #710,
+ * then its type and its category since #519 — and its class until #552 — off the row and the job
+ * list already read (`CategoryCaption`).
  *
  * A READER WHO IS NOT A SITE MANAGER READS THIS PAGE WITHOUT WHAT A SITE MANAGER DOES ON
  * IT (#506): no opener, no box on a row or on the page and no selection bar — so no label
@@ -184,7 +186,8 @@ export async function generateMetadata() {
  * fills it, `Items show here once a site manager adds them.`, where a site manager is told it
  * fills when they add, over the opener (1d, #519) — when nothing anywhere stands under the kind;
  * one with items on other jobs and none on this one says `No items on 25-USA-13` since #612
- * (`kindEmptyState`), and `Choose All jobs to see items on other jobs.` under it since #617.
+ * (`kindEmptyState`), and under it since #617 which choice shows the items, on the category list
+ * since #710: `Go back to Equipment & Tools and choose All jobs to see items on other jobs.`
  * **So does a site manager on another job's
  * list since #597** (1d `Another job`, `No items · another job`), and **on all jobs one meets
  * the opener and no box** (1d `All jobs`) — **one on no job reads what anybody does, there too,
@@ -249,10 +252,8 @@ async function renderCategoryPage({ params, searchParams }) {
     // THE ARRAY IS CUT TO THE JOB'S ASSETS FIRST (#509, #520), off ids already in hand, so only the
     // scope's are read.
     const scope = assetListScope(user, jobs, sp.job);
-    // What the breadcrumb's choice holds and every write carries: a job, or all of them (#548).
+    // What the list's choice held and every write carries: a job, or all of them (#548).
     const job = scope.choice;
-    // Whether the reader chooses a job at all: wherever there is more than one (1d, #519, #593).
-    const choosesJob = scope.jobs.length > 1;
     // The order the address asks for, the page's start when it asks for none it offers (#540).
     const sort = readSort(sp.sort, LIST_SORTS.items);
     const page = pageOfAssets(await getAssetsByRecordIds(idsInScope(category.assets, scope.shown)), sp.page, sort);
@@ -274,38 +275,17 @@ async function renderCategoryPage({ params, searchParams }) {
     const registrableJobs = registrationJobs(user, jobs).map(({ id, jobCode, jobName }) => ({ id, jobCode, jobName }));
     const listJobId = scope.job?.id ?? null;
 
-    // The way back is the breadcrumb's one level since #460, the list's own heading behind a
-    // chevron (1d) — and wherever there are jobs to choose between a path, the list's heading and then the job
-    // the list stands on, which the reader changes there (#519). The category's name is the
-    // heading and there is no heading word, which is the shape the asset's page takes.
+    // The way back is the breadcrumb's one level, the list's own heading behind a chevron (1d,
+    // #460) — a path with the job the list stands on after it, which the reader changed there, from
+    // #519 until #710 (Invoices 0m.14). The category's name is the heading and there is no heading
+    // word, which is the shape the asset's page takes.
     // Registering more under this category (#451) is the head's one control, so a category with
     // nothing under it keeps it while the catalog offers it — there it is the way to write what a
     // registration did not. It
     // opens the dialog on this category (#456). The way back keeps the job the list stands on
     // (#509). The bar names the category once its heading has scrolled under it (1d, #519).
     const top = (
-        <Breadcrumb
-            levels={[
-                { label: COPY.heading, href: assetCategoriesPath(1, job) },
-                ...(choosesJob
-                    ? [
-                          {
-                              key: "job",
-                              control: (
-                                  <CategoryJobChoice
-                                      jobs={scope.jobs.map(({ id, jobCode }) => ({ id, jobCode }))}
-                                      job={job}
-                                      categoryRecordId={category.id}
-                                      selects={recording.selects}
-                                      sort={sort}
-                                  />
-                              ),
-                          },
-                      ]
-                    : []),
-            ]}
-            title={category.itemName}
-        />
+        <Breadcrumb levels={[{ label: COPY.heading, href: assetCategoriesPath(1, job) }]} title={category.itemName} />
     );
     // The dialog on this kind (#507): the row as the page read it, and the catalog it may pick
     // from, which is this row alone — a row the catalog no longer offers draws no opener and no
@@ -314,6 +294,9 @@ async function renderCategoryPage({ params, searchParams }) {
     const opened = { id: category.id, itemName: category.itemName };
     const catalog = registrationCatalog([category]);
     const registration = { opener: ASSET_REGISTRATION_COPY.heading, jobs: registrableJobs, listJobId, category: opened, catalog };
+    // THE JOB THE LIST STANDS ON, FIRST IN THE LINE UNDER THE TITLE (1d, Invoices 0m.14, #710): its
+    // code, or `All jobs` on every job, as 1d writes it — off the job list already read.
+    const listedJob = scope.allJobs ? ALL_JOBS_LABEL : (scope.job?.jobCode ?? null);
     // The head's controls stand in a column at its right (1c, 1d, 1e; #540): `Add items` for a site
     // manager, or its room for anybody else since #617 and on a kind the catalog no longer offers since
     // #620, centered on the title's line, and 8 under it, while the list has rows to order, the sort —
@@ -324,7 +307,7 @@ async function renderCategoryPage({ params, searchParams }) {
             title={category.itemName}
             count={page.total}
             noun={COPY.itemNoun(page.total)}
-            caption={<CategoryCaption category={category} className="text-body text-foreground-subtle" />}
+            caption={<CategoryCaption category={category} job={listedJob} className="text-body text-foreground-subtle" />}
             underBreadcrumb
             stacked
         >
@@ -356,7 +339,7 @@ async function renderCategoryPage({ params, searchParams }) {
                 {empty.heading && (
                     <div className="flex flex-col items-center pt-list-empty-state-inset-top text-center">
                         <h2 className="text-heading font-semibold">{empty.heading}</h2>
-                        {/* The choice that shows the kind's items (1d, #617), in the job choice's own words. */}
+                        {/* The choice that shows the kind's items (1d, #617), in the job choice's own words, on the list one level back (#710). */}
                         <p className="mt-gap max-w-empty-state text-body-sm text-pretty text-foreground-muted">
                             {COPY.chooseAllJobs(ALL_JOBS_LABEL)}
                         </p>
@@ -401,7 +384,8 @@ async function renderCategoryPage({ params, searchParams }) {
     // last scanned on from #463.
     const latest = new Map((await getAssetLogEntriesByRecordIds(holderRowIds(assets, scope.lent))).map((entry) => [entry.id, entry]));
     // On all jobs each row says the job its asset is on (1d, #548), by the code
-    // the job list already read carries, so it costs nothing; on one job the breadcrumb says it.
+    // the job list already read carries, so it costs nothing; on one job the line under the title
+    // says it.
     const codeOf = new Map(scope.jobs.map((each) => [each.id, each.jobCode]));
     return (
         <AssetList

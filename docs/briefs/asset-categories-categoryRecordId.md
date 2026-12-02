@@ -31,11 +31,13 @@ and an id no row carries is answered as no page (below).
 **Which job the list stands on**, as the category list's (`asset-categories.md`):
 all jobs for the office whatever it is assigned to; otherwise the first of the
 reader's own jobs by its code, or all jobs for a reader assigned to none; or
-whichever job or all jobs the reader chooses. Choosing keeps the selection
-and goes to the first page. A job the address asks for that the list does not offer
-is answered where the list starts.
+whichever job or all jobs the reader chose on the category list, the one place a job
+is chosen (Invoices 0m.14). A job the address asks for that the list does not offer
+is answered where the list starts. The breadcrumb names no job and leads back to the
+category list on the same one.
 
-**What the kind is**, its type and category from the catalog row, which its name does
+**What the kind is**, under its name after the job the list stands on — its code, or
+`All jobs` — its type and category from the catalog row, which its name does
 not say; a level the row lacks is left out. The type changes nothing an asset does.
 
 **How many assets the kind has on what the list stands on** — a fact about the list,
@@ -55,8 +57,8 @@ its job.
 **The order is the reader's** (`LIST_SORTS.items`): newest change first, where the
 page starts and a registration lands, so a registration's assets begin the first
 page and a scanned one rises to it; or by printed id, the order a label run prints
-in. A change of order goes to the first page; a box, a step and the job's choice
-keep it, and a visit afresh starts newest first. The day each row says is the moment
+in. A change of order goes to the first page; a box and a step keep it, and a visit
+afresh starts newest first. The day each row says is the moment
 it is ordered by.
 
 **A page holds `ASSET_PAGE_SIZE` assets, 50**, and the page says which rows it
@@ -152,7 +154,9 @@ control does not act — it still takes focus and says why
 **When the job holds none of this kind and another job does**
 (`lib/assetListView.js:kindEmptyState`): `ASSET_LIST_COPY.noItemsOn`, naming the job,
 and `ASSET_LIST_COPY.chooseAllJobs`, which names the job choice's own word for all
-jobs. The head counts none and still offers the way to add to whoever may add.
+jobs and sends the reader back to the category list, named as the breadcrumb's level
+names it, since that is the one place the job is chosen. The head counts none
+and still offers the way to add to whoever may add.
 
 **When the kind has no assets anywhere:** `ASSET_LIST_COPY.noAssetsHeading`, and who
 fills it — `ASSET_LIST_COPY.untilYouAdd` over a second way to add for whoever may add,

@@ -18,6 +18,10 @@ import { readFoundHolderAction } from "./actions";
  * a dot between each — and a 16 chevron in the Accent at its end, 16 from them at least. The
  * whole line is the way to the item's own page, and Enter in the search is too.
  *
+ * THE WAY THERE CARRIES THE JOB THE LIST STANDS ON (#710), `job` — the list's choice, `all` on
+ * every job — whatever job the item is on, so the item's breadcrumb leads back to the list it was
+ * found from (Invoices 0m.14).
+ *
  * EVERY LINE SAYS ITS ITEM'S JOB (#612), by its code after the name and behind the same dot, in
  * Ink 2 with tabular figures — 1d's job column's look, as 1a3's `Item ID` line draws it since the
  * files of 2026-11-02. `jobCode` is the job the item stands on, the list's own for an item in the
@@ -46,7 +50,7 @@ import { readFoundHolderAction } from "./actions";
  * an effect run twice for one id — React's development check runs every effect twice on mounting
  * — asks once, where the first build of this line asked twice and counted six operations.
  */
-export default function FoundItem({ found }) {
+export default function FoundItem({ found, job = null }) {
     const { assetId, status, itemName, jobCode = null, serialNumber = null } = found;
     const [holders, setHolders] = useState({});
     const asked = useRef(new Set());
@@ -62,7 +66,7 @@ export default function FoundItem({ found }) {
 
     return (
         <Link
-            href={assetPath(assetId)}
+            href={assetPath(assetId, job)}
             className="flex h-found-item items-center gap-found-item-inline rounded-control border border-transparent bg-selected px-found-item-inset-x text-body text-primary outline-none hover:bg-selected-hover hover:text-primary-hover focus-visible:border-border-focus"
         >
             {/* The line is a link and takes a link's Accent, lifting under the pointer, which its

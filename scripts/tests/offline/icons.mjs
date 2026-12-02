@@ -296,7 +296,8 @@ const KINDS_BY_FILE = {
         "check:words",
         "chevron-down:qualifier",
         "chevron-down:qualifier",
-        "chevron-down:qualifier|words",
+        // `Choice`'s, in its words' ink for the breadcrumb's level until #710.
+        "chevron-down:qualifier",
         "chevron-down:qualifier|words",
         "circle-alert:words",
         "info:words",

@@ -390,7 +390,7 @@ export function run({ check, assert, log }) {
         const provider = parseFile(PROVIDER).source;
         assert(
             "the provider holds which event is on its way, set by every send, which is then the one sent last (#583)",
-            /const post = \(formData, via\) => \{\s*setSending\(String\(formData\.get\("event"\) \?\? ""\)\);\s*setLastSent\("event"\);\s*setEventVia\(via\);\s*if \(via === "dialog"\) setEventSentFor\(opening\);\s*startTransition\(\(\) => formAction\(formData\)\);\s*\};/.test(provider) &&
+            /const post = \(formData, via\) => \{\s*setSending\(String\(formData\.get\("event"\) \?\? ""\)\);\s*setLastSent\("event"\);\s*setEventVia\(via\);\s*if \(via === "dialog"\) setEventSentFor\(opening\);\s*startTransition\(\(\) => formAction\(carryListJob\(formData, listJob\)\)\);\s*\};/.test(provider) &&
                 /const send = \(formData, via\) => \{\s*if \(via === "desk"\) pressedOn\.current = document\.activeElement instanceof HTMLElement \? document\.activeElement : null;\s*post\(formData, via\);\s*\};/.test(provider)
         );
         assert("  and splits the wait: the press's, and the menu's sending", /pending: pending && !repairing,\s*repairPending: pending && repairing,/.test(provider) && /const repairing = sending === ASSET_EVENT\.SENT_FOR_REPAIR;/.test(provider));
@@ -422,8 +422,8 @@ export function run({ check, assert, log }) {
         );
         const dialogSource = parseFile(DIALOG).source;
         assert(
-            "the desk's press posts no job but the one the page was drawn on (#597)",
-            /\{!asks && \(\s*<>\s*<input type="hidden" name="assetId" value=\{assetId\} \/>\s*<input type="hidden" name="drawnJobId" value=\{drawnJobId \?\? ""\} \/>\s*<input type="hidden" name="event" value=\{plan\.event\} \/>\s*<\/>\s*\)\}/.test(dialogSource) &&
+            "the desk's press posts no job to record on but the one the page was drawn on (#597), and the list's its landing keeps (#710)",
+            /\{!asks && \(\s*<>\s*<input type="hidden" name="assetId" value=\{assetId\} \/>\s*<input type="hidden" name="drawnJobId" value=\{drawnJobId \?\? ""\} \/>\s*<input type="hidden" name="event" value=\{plan\.event\} \/>\s*\{listJob && <input type="hidden" name="job" value=\{listJob\} \/>\}\s*<\/>\s*\)\}/.test(dialogSource) &&
                 !/name="jobId"/.test(dialogSource)
         );
         assert("  says which event it sends", /if \(!asks\) \{\s*sends\(plan\.event, "desk"\);\s*return;\s*\}/.test(dialogSource));
@@ -1125,11 +1125,13 @@ export function run({ check, assert, log }) {
 
     // NOTHING BUT THE ASSET'S ID AND THE JOB THE PAGE WAS DRAWN ON CROSS THE WIRE FOR A
     // RETIREMENT. One direction means nothing a stale page could have named wrongly; and the
-    // job is the asset's own, so the drawn one is compared and never written (#597).
+    // job is the asset's own, so the drawn one is compared and never written (#597). The list's
+    // job rides beside them since #710, read onto the landing's address alone
+    // (`offline/asset-own-job.mjs`).
     const retireFn = resolveFunction(action.ast, "retireAssetAction");
     const retireSource = action.source.slice(retireFn.start, retireFn.end);
     const read = [...retireSource.matchAll(/formData\.get\("([^"]+)"\)/g)].map((m) => m[1]);
-    check(`the retirement reads only the asset id and the drawn job off the form (${read.join()})`, read.join(), "assetId,drawnJobId");
+    check(`the retirement reads only the asset id, the drawn job and the list's job off the form (${read.join()})`, read.join(), "assetId,drawnJobId,job");
     // AND ITS JOB IS THE ASSET'S, READ OFF THE CALL SITE. This is the
     // argument-and-not-the-name assertion for #363's reversal: a form value and the
     // cached link are both "an argument", and only the argument's own source tells them apart.
@@ -1392,7 +1394,7 @@ export function run({ check, assert, log }) {
     check("it asks that of the plan it was handed", callArguments(dialogFn, dialog.source, "asksBeforeRecording").join(" | "), "plan");
     // THE PRESS POSTS NO JOB TO WRITE SINCE #597, where it posted the one job a person on one
     // held: the item's job as the page was drawn, which the action compares and never writes.
-    check("  and the press posts the asset, the job the page was drawn on and the event", attributeSources(dialogFn, dialog.source, "input", "value").join(" | "), '{assetId} | {drawnJobId ?? ""} | {plan.event}');
+    check("  and the press posts the asset, the job the page was drawn on, the event and the list's job (#710)", attributeSources(dialogFn, dialog.source, "input", "value").join(" | "), '{assetId} | {drawnJobId ?? ""} | {plan.event} | {listJob}');
     check("  and no job of its own choosing", initSource(dialogFn, dialog.source, "one"), null);
     check("the press is bound to the action only when it records on the press", attributeSources(dialogFn, dialog.source, "form", "action").join(), "{asks ? undefined : formAction}");
     // ONE BUTTON FOR THE PRESS AND THE OPENER, so a refusal that turns one into the other

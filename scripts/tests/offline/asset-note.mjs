@@ -78,7 +78,7 @@ function actionFacts(handler) {
         stopsFirst: /if \(answer\.ended \|\| answer\.refusal\) return answer;/.test(locked) && locked.indexOf("return answer;") < locked.indexOf("updateAssetNote("),
         ended: /if \(outcome\.ended\) return refuse\(null\);/.test(after),
         refuses: /if \(outcome\.refusal\) return refuse\(outcome\.refusal\);/.test(after),
-        lands: /redirect\(assetPath\(outcome\.landed\)\);/.test(after) && !/redirect\(/.test(locked),
+        lands: /redirect\(assetPath\(outcome\.landed, readListJob\(formData\.get\("job"\)\)\)\);/.test(after) && !/redirect\(/.test(locked),
         noEvent: !/createAssetLogEntry|updateAssetCache|writeEvent/.test(handler),
     };
 }
@@ -277,7 +277,7 @@ export function run({ check, assert, log }) {
                 /formData\.set\("assetId", assetId\);\s*formData\.set\("drawnJobId", drawnOn\.drawnJobId \?\? ""\);\s*formData\.set\(field, typed\);\s*formData\.set\("previous", previous\);/.test(slot),
             /startTransition\(\(\) => formAction\(formData\)\);/.test(slot),
             /const \[answer, formAction, pending\] = useActionState\(action, null\);/.test(slot),
-            /const note = useDetail\(updateAssetNoteAction, \{ field: "note", assetId, drawnJobId: assetJobRecordId, onSent: \(\) => setLastSent\("note"\) \}\);/.test(provider),
+            /const note = useDetail\(updateAssetNoteAction, \{ field: "note", assetId, drawnJobId: assetJobRecordId, listJob, onSent: \(\) => setLastSent\("note"\) \}\);/.test(provider),
             /control\.send\(\{ typed: draft, previous: value, by: "submit" \}\);/.test(functionSource(component, "RowEditor")),
             /control\.send\(\{ typed: draft, previous: value, by: "submit" \}\);/.test(functionSource(component, "DetailSheet")),
         ].join(" "),

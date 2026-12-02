@@ -22,7 +22,7 @@ import {
 } from "@/lib/assetTransition";
 import { readNoteSubmission } from "@/lib/assetNote";
 import { ASSET_SERIAL_COPY, readSerialSubmission, serialHolder, serialKey } from "@/lib/assetSerial";
-import { assetPath } from "@/lib/assetRoutes";
+import { assetPath, readListJob } from "@/lib/assetRoutes";
 import { normalizeItemText } from "@/lib/typedText";
 import { withOpsLabel } from "@/lib/airtableOps";
 
@@ -162,7 +162,7 @@ async function recordAssetEventHandler(prevState, formData) {
         });
         if (failed) return failed;
 
-        redirect(assetPath(asset.assetId));
+        redirect(assetPath(asset.assetId, readListJob(formData.get("job"))));
     });
 }
 
@@ -245,7 +245,7 @@ async function retireAssetHandler(prevState, formData) {
         });
         if (failed) return failed;
 
-        redirect(assetPath(asset.assetId));
+        redirect(assetPath(asset.assetId, readListJob(formData.get("job"))));
     });
 }
 
@@ -304,7 +304,7 @@ async function lendAssetHandler(prevState, formData) {
             halfDone: ASSET_TRANSITION_COPY.lendHalfDone({ to }),
         });
         if (failed) return failed;
-        redirect(assetPath(asset.assetId));
+        redirect(assetPath(asset.assetId, readListJob(formData.get("job"))));
     });
 }
 
@@ -328,7 +328,7 @@ async function returnAssetToOwnerHandler(prevState, formData) {
             halfDone: ASSET_TRANSITION_COPY.returnHalfDone,
         });
         if (failed) return failed;
-        redirect(assetPath(asset.assetId));
+        redirect(assetPath(asset.assetId, readListJob(formData.get("job"))));
     });
 }
 
@@ -437,7 +437,7 @@ async function updateAssetNoteHandler(prevState, formData) {
 
         if (outcome.ended) return refuse(null);
         if (outcome.refusal) return refuse(outcome.refusal);
-        redirect(assetPath(outcome.landed));
+        redirect(assetPath(outcome.landed, readListJob(formData.get("job"))));
     });
 }
 
@@ -507,7 +507,7 @@ async function updateAssetSerialHandler(prevState, formData) {
 
         if (outcome.ended) return refuse(null);
         if (outcome.refusal) return refuse(outcome.refusal, null, outcome.takenBy ?? null);
-        redirect(assetPath(outcome.landed));
+        redirect(assetPath(outcome.landed, readListJob(formData.get("job"))));
     });
 }
 
