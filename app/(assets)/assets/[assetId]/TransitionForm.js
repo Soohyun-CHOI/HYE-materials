@@ -85,6 +85,9 @@ export default function TransitionForm({ open, onClose, plan, available, assetId
                                 placeholder={COPY.namePlaceholder}
                                 listOpen={listOpen}
                                 onListOpenChange={setListOpen}
+                                // Typing narrows every name the job has handed to, which can
+                                // grow past seven, so the list stops at a form's lane (0a.43, #706).
+                                lane
                             />
                         </div>
                         <SheetField value={name} placeholder={COPY.namePlaceholder} onOpen={() => setNaming(true)} />

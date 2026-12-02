@@ -2802,6 +2802,14 @@ A job is closed while its `Closed Date` holds a day (`lib/closedJob.js`; the fie
 
 **THE BASES.** One sign-in token on the test base: `soo@` through `/login` with the code the email carried, read off the `Auth Tokens` row. Nothing else was written: the registration dialog was opened, its chips' lists opened and closed, and closed with nothing registered. The live base was not reached.
 
+## The files of 2026-12-01: a list by where its button sits, and a lane by its rows (#706)
+
+**WHAT THE SENDING CHANGED ON THIS AXIS.** The Design artifact's version 1796137350-052b, read against the app as `design-system.md` (#706) says. **The registration's `Type` and `Category` lists** (1b) stand against their chips' right ends, the two chips being gathered at their row's end; from #696 the type's stood on its chip's left edge and the category's turned at the dialog's. **Every list from the left** — the band's chips, the job's chip and the breadcrumb's level — turns to its button's right end only at the screen's edge, and **every list** opens 6 above its control where under would run past the screen's foot, a dialog's edge no limit to either. **The job's chip, the level and the sort** open lists at least 152, no longer at least their own width. **A list whose options can grow past seven** holds 240 of rows of 32, or 234 of a dialog field's rows of 36, inside its 5, where every lane held 228 of rows: the band's `Category` and `Job` on 1a and 1l, the registration's `Category`, the catalog dialog's `Category` and `Name`, and since #706 the registration's job, the job's chip and the level, the lend and job-change fields and the check-out's names.
+
+**WHAT A BROWSER SHOWED** is in `design-system.md` (#706): each list beside 1b and 1l at 1440, each lane overflowed with its bar, the turns at both edges, an item's page at 373 × 812 under touch as on `main`, and the views' operations as on `main`.
+
+**THE BASES.** One sign-in token on the test base: `soo@` through `/login/confirm` with a link minted by `scripts/demo/mint_session.mjs`. Nothing else was written: the registration, check-out and lend dialogs were opened, their lists opened and closed, and closed by `Cancel` with nothing recorded; the rows that overflowed a list were copies made in the page. The live base was not reached.
+
 ## Three tables, and what each is for
 
 `Tools` is the KIND. `Tool Items` is the object. `Tool Log` is the history.

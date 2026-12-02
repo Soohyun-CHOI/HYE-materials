@@ -60,12 +60,14 @@ export default function JobChoice({ jobs, job, look = "chip", shownAs, categoryR
 
     return (
         <Field label={COPY.jobLabel} labelAs="span" labelHidden>
+            {/* The jobs can grow past seven, so the list stops at a lane (Invoices 0a.43, #706). */}
             <Choice
                 look={look}
                 options={options}
                 value={job ?? ""}
                 onChange={choose}
                 placeholder={shownAs}
+                lane
             />
         </Field>
     );
