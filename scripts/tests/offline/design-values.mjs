@@ -211,12 +211,14 @@ const VALUES = [
     ["--transition-duration-segmented-fade", "120ms", null],
     ["--ease-segmented", "cubic-bezier(0.2, 0, 0, 1)", null],
     // Every menu and every list not from a field, 152 to 280 with its room and its Edge (Invoices
-    // 0a.19, 0a.30, 0a.31): one least width since the files of 2026-11-30 (#696).
+    // 0a.19, 0a.31): one least width since the files of 2026-11-30 (#696).
     ["--min-width-menu", "9.5rem", null],
     ["--max-width-menu", "17.5rem", null],
-    // The most a list drawn as a lane stands before it scrolls in it — 1a's band lists (#566) and,
-    // since the files of 2026-11-13, 1l's band and dialog lists at the same height (#555, #656).
+    // The rows a list whose options can grow past seven holds inside the Menu's 5 before it
+    // scrolls, the next row's words cut through their middle (Invoices 0a.43, #706): 240 of rows
+    // of 32 and 234 of a form's rows of 36. Until #706 the first was the whole list's, 228 of rows.
     ["--max-height-menu-lane", "15rem", null],
+    ["--max-height-menu-lane-lg", "14.625rem", null],
     ["--spacing-menu-offset", "0.375rem", null],
     ["--spacing-menu-inset", "0.3125rem", null],
     // 0a Menu's head, which names what follows (#495).

@@ -1094,24 +1094,28 @@ const TYPEAHEAD_MS = 500;
  * border is transparent and turns to Edge focus for the keyboard alone (#522), as the sort's does.
  * `look="crumb"` is the same choice standing as a breadcrumb level (1d, 1f): the level's 26, its
  * side room pulled back and its 13 at 600 in Ink 2, a 12 chevron 6 after the word, and its list
- * from the level's left with 32 rows. **Each of the three is a picker holding a value**, so its
- * list is at least 152 and never narrower than the control, up to 280 (Invoices 0a.30, `Menu`'s
- * `picker`) — the job's chip's since #670 (160 until then), the level's and the sort's since the
- * files of 2026-11-30 (#696), where they held 140 and the sort its width. `look="sort"` is the
+ * from the level's left with 32 rows. **Each of the three opens a list from a button**, which fits
+ * its options, 152 to 280, whatever the control's width (Invoices 0a.31, #706) — until then a
+ * picker holding a value never opened one narrower than itself. `look="sort"` is the
  * order a list stands in (1a, 1d, 1l, #540): a 32 with no outline, 8 before a 14 `arrow-up-down` in
  * Ink 3 — a chip's 10 less the leading icon's 2 (Invoices 0a.16; 7 until #670) — the order's name
  * at 13 and 500 in Ink and a 12 chevron in Ink 3, 6 between each and 8 after it, Field under the
- * pointer and while its list is open, and its list set against its right
- * end with 32 rows, each holding room for the check at its end so the list does not change width
- * with what is chosen. None of the three shows the field's label, which a screen reader hears as
- * the name.
+ * pointer and while its list is open, and its list set against its right end, gathered there at its
+ * row's end (0a.32), with 32 rows, each holding room for the check at its end so the list does not
+ * change width with what is chosen. The chip's and the level's lists stand on their left edges,
+ * turning only at the screen's edge (0a.33). None of the three shows the field's label, which a
+ * screen reader hears as the name.
+ *
+ * `lane` MARKS A LIST WHOSE OPTIONS CAN GROW PAST SEVEN (Invoices 0a.43, #706): the jobs the chip,
+ * a level or a dialog's field offers, and an order's. It stops at the lane's height for its rows —
+ * 240 under a chip or a level, 234 under a field — and the sort's fixed few take none.
  *
  * AN OPTION MAY CARRY A `note`, SAID AFTER ITS LABEL (#519): a job's name after its code, at Ink
  * 3 and 8 on, in the field and in its list, as 1b and 1i draw a dialog's job. A list with a
  * note in it, and a level's list, sets each label at 500 (`Menu.js`). The type-ahead reads the
  * label alone, so a key goes to the code it starts.
  */
-export function Choice({ name, options, value, onChange, placeholder, look = "field" }) {
+export function Choice({ name, options, value, onChange, placeholder, look = "field", lane = false }) {
     const field = useField();
     const formBusy = Boolean(useContext(FormBusyContext));
     const listId = `${field.control}list`;
@@ -1248,7 +1252,7 @@ export function Choice({ name, options, value, onChange, placeholder, look = "fi
                 shown={open}
                 labelId={field.labelId}
                 fit={look === "field" ? "field" : look === "sort" ? "end" : "start"}
-                picker={look !== "field"}
+                lane={lane}
                 rows={look === "field" ? "lg" : "sm"}
                 checkSlot={look === "sort"}
                 options={options.map((option, index) => ({
@@ -1611,13 +1615,16 @@ const FILTER_CHIP_HELD =
  * leaving the chip chooses what is under visual focus (`lib/controls.js:selectOnlyKey`). Holding
  * one, it says the value alone, as 1b draws it, where a chip taking several says its name before
  * what it holds. Its `values` and `onChange` keep the one shape, an empty list or one value.
- * Its list fits its options, 152 to 280, whatever the chip's width, and stands on the chip's left
- * edge, or on its right end where that would carry it past the dialog or the screen holding it,
- * judged as it opens (`Menu`'s `fit="chip"`, Invoices 0a.31 to 0a.33, #696), where 1b's two were
- * set against their right ends until then. `lane` marks a list drawn as a lane of its own
- * (`Menu`'s, #555): one whose options can grow past seven, which a fixed short list is not (0a.43).
+ *
+ * EVERY CHIP'S LIST FITS ITS OPTIONS, 152 TO 280, WHATEVER THE CHIP'S WIDTH (Invoices 0a.31), AND
+ * STANDS WHERE THE CHIP SITS IN ITS ROW (0a.32, #706): on the chip's left edge, turning to its right
+ * end only where the list would pass the screen's edge (0a.33) — a band's chips — or, for a chip
+ * marked `end`, gathered at the right end of its row, against its right end — 1b's two, where from
+ * #696 the dialog's edge turned the category's and the type's stood on its left. `lane` marks a list
+ * drawn as a lane of its own (`Menu`'s, #555): one whose options can grow past seven, which a fixed
+ * short list is not (0a.43).
  */
-export function FilterChip({ label, options, values, onChange, clearLabel, several, single = false, lane = false }) {
+export function FilterChip({ label, options, values, onChange, clearLabel, several, single = false, end = false, lane = false }) {
     const id = useId();
     const labelId = `${id}label`;
     const listId = `${id}list`;
@@ -1755,7 +1762,7 @@ export function FilterChip({ label, options, values, onChange, clearLabel, sever
                 anchorRef={anchorRef}
                 shown={open}
                 labelId={labelId}
-                fit="chip"
+                fit={end ? "end" : "start"}
                 lane={lane}
                 rows="sm"
                 multiselectable={!single}

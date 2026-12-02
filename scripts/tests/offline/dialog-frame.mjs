@@ -60,6 +60,7 @@ import {
     buttonBusyState,
     comboboxList,
     editableComboboxKey,
+    listPlacement,
     menuButtonKey,
     menuIndex,
     menuKey,
@@ -118,20 +119,26 @@ const key = (name, mods = {}) => ({ key: name, altKey: false, ctrlKey: false, me
 /**
  * What a field's list draws as it scrolls, off `Menu.js` (#555): 0i's bar on every list and its
  * Chain, the bar's 8 reserved by none — as #555 drew every list, and the files of 2026-11-13 draw
- * 1l's again, which from #617 reserved it (#656) — the lane's one height only where a caller marks
- * the list a lane, the height the less of the lane's and the room under the field, and the option it
- * checks scrolled to while no key has moved visual focus.
+ * 1l's again, which from #617 reserved it (#656) — the lane's height, by its rows, on the region
+ * that scrolls and only where a caller marks the list a lane (Invoices 0a.43, #706; the whole
+ * list's one height until then), the list stopping at the room on the side it opens to, and the
+ * option it checks scrolled to while no key has moved visual focus.
  */
 function laneFacts({ ast, source }) {
     const menu = functionNamed(ast, "Menu");
     const body = menu ? source.slice(menu.start, menu.end) : "";
-    // The region inside the popover that scrolls (#555).
+    // The region inside the popover that scrolls (#555), and the frame around it.
     const region = body.match(/<div className=\{`(flex min-h-0 flex-col overflow-y-auto[^`]*)`\}>/)?.[1] ?? "";
+    const frame = body.match(/popover="manual"\s+className=\{`([^`]*)`\}/)?.[1] ?? "";
     return [
         /import \{ SCROLL_LANE \} from "\.\/scrollLane";/.test(source),
         /\boverflow-y-auto overscroll-contain px-menu-inset \$\{SCROLL_LANE\}/.test(region),
-        region !== "" && /\$\{lane \? "max-h-menu-lane" : ""\}/.test(body) && !/scrollbar-gutter|\bgutter\b/.test(body),
-        /list\.style\.maxHeight = "";\s*const own = parseFloat\(getComputedStyle\(list\)\.maxHeight\);\s*list\.style\.maxHeight = `\$\{Number\.isNaN\(own\) \? room : Math\.min\(own, room\)\}px`;/.test(body),
+        /\$\{lane \? LANE_HEIGHT\[rows\] : ""\}/.test(region) &&
+            /const LANE_HEIGHT = \{ sm: "max-h-menu-lane", lg: "max-h-menu-lane-lg" \};/.test(source) &&
+            frame !== "" &&
+            !/max-h-|\blane\b/.test(frame) &&
+            !/scrollbar-gutter|\bgutter\b/.test(body),
+        /list\.style\.maxHeight = "";[\s\S]*?\} = listPlacement\(\{[\s\S]*?list\.style\.maxHeight = `\$\{room\}px`;/.test(body),
         /const index = active >= 0 \? active : checkedIndex;/.test(body) && /\}, \[shown, active, checkedIndex\]\);/.test(body),
     ].join(" ");
 }
@@ -482,7 +489,11 @@ export function run({ check, assert, log }) {
             everyFacts(parseSource("export function Combobox() { const shown = listOpen && suggestions.length > 0; return <input />; }\nexport function FilterChip() { return <Menu />; }\n", "<planted-every>")),
             "false false false false false false false"
         );
-        check("  every field list scrolls in 0i's bar, reserving none of its 8, and a lane stopping at its one height", laneFacts(parseFile(MENU)), "true true true true true");
+        check(
+            "  every field list scrolls in 0i's bar, reserving none of its 8, its rows stopping at its lane's height for their size where it is a lane (0a.43, #706), and the list at the room it opens into",
+            laneFacts(parseFile(MENU)),
+            "true true true true true"
+        );
         check("  and every frame holds the Menu's 5 above and below and its region either side, no frame scrolling (#656)", insetFacts(parseFile(MENU)), "true true true");
         check(
             "  a frame padded and scrolling itself is seen",
@@ -542,23 +553,105 @@ export function run({ check, assert, log }) {
             ).split(" ")[2],
             "false"
         );
-        // #656 — every list drawn as a lane is marked so and nothing more: 1l's dialog's two fields and
-        // its band chips, and 1a's band's chips, each at the Menu's one height, none handing a height
-        // or `gutter` of its own, which 1l's three handed from #617. A band marks a facet's chip by
-        // whether its options can grow past seven (0a.43, #696); `asset-catalog.mjs` holds which chips
-        // are lanes, 1b's category among them.
-        const laneCallers = (file) => {
-            const source = parseFile(file).source;
-            const marks = (source.match(/^\s+lane\s*$|\blane=\{facetScrolls\(facet\)\}/gm) ?? []).length;
-            return `${marks}/${(source.match(/\blane=(?!\{facetScrolls\(facet\)\})|^\s+gutter\b/gm) ?? []).length}`;
-        };
+        // #706 — a lane holds 240 of rows of 32 or 234 of rows of 36 inside the 5 (Invoices 0a.43),
+        // where from #656 it held the whole list at 240, 228 of rows; and a list stops at the room on
+        // the side it opens to, where until #706 it stopped at the room under its opener.
+        const laneHeights = 'const LANE_HEIGHT = { sm: "max-h-menu-lane", lg: "max-h-menu-lane-lg" };\n';
         check(
-            "the lists drawn as lanes are marked so, a band's by facet (0a.43, #696), at the one height, and none hands a height or gutter of its own (#656)",
-            ["app/(assets)/asset-catalog/CatalogDialogs.js", "app/(assets)/asset-catalog/CatalogList.js", "app/(assets)/asset-categories/AssetCategoryList.js"].map(laneCallers).join(" "),
-            "2/0 1/0 2/0"
+            "  and #656's one height on the whole list, a region's one height for both rows, and the room under the opener whatever is above, are seen",
+            [
+                laneFacts(
+                    parseSource(
+                        laneHeights +
+                            'export default function Menu() { return <div popover="manual" className={`inset-auto ${lane ? "max-h-menu-lane" : ""}`}><div className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain px-menu-inset ${SCROLL_LANE} ${lane ? LANE_HEIGHT[rows] : ""}`}></div></div>; }\n',
+                        "<planted-whole-list>"
+                    )
+                ).split(" ")[2],
+                laneFacts(
+                    parseSource(
+                        laneHeights +
+                            'export default function Menu() { return <div popover="manual" className={`inset-auto`}><div className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain px-menu-inset ${SCROLL_LANE} ${lane ? "max-h-menu-lane" : ""}`}></div></div>; }\n',
+                        "<planted-one-height>"
+                    )
+                ).split(" ")[2],
+                laneFacts(
+                    parseSource(
+                        "export default function Menu() { const place = () => { const room = Math.max(0, window.innerHeight - box.bottom - offset); list.style.maxHeight = \"\"; const own = parseFloat(getComputedStyle(list).maxHeight); list.style.maxHeight = `${Number.isNaN(own) ? room : Math.min(own, room)}px`; }; return null; }\n",
+                        "<planted-room-under>"
+                    )
+                ).split(" ")[3],
+            ].join(" "),
+            "false false false"
         );
+        check(
+            "  (a region holding the lane's height by its rows, beside a frame holding none, is read as one)",
+            laneFacts(
+                parseSource(
+                    'import { SCROLL_LANE } from "./scrollLane";\n' +
+                        laneHeights +
+                        'export default function Menu() { const place = () => { list.style.maxHeight = ""; const { room } = listPlacement({}); list.style.maxHeight = `${room}px`; }; useLayoutEffect(() => { const index = active >= 0 ? active : checkedIndex; }, [shown, active, checkedIndex]); return <div popover="manual" className={`inset-auto py-menu-inset`}><div className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain px-menu-inset ${SCROLL_LANE} ${lane ? LANE_HEIGHT[rows] : ""}`}></div></div>; }\n',
+                    "<planted-lane-706>"
+                )
+            ),
+            "true true true true true"
+        );
+        // #656, #706 — every list whose options can grow past seven is marked a lane and nothing more
+        // (Invoices 0a.43): 1l's dialog's two fields, its band's and 1a's band's chips, 1b's category
+        // and its job, the job a list, a level or an item's dialog picks, the names the check-out
+        // offers and the order a delivery's item is linked to, none handing a height or `gutter` of
+        // its own, which 1l's three handed from #617. A band marks a facet's chip by whether its
+        // options can grow past seven (#696); a type's and the sort's fixed few are none. Until #706
+        // the jobs, the names and the orders were none.
+        const laneMarks = ({ ast, source }) => {
+            const out = [];
+            walk(ast, (n) => {
+                if (n.type !== "JSXOpeningElement" || !["Choice", "Combobox", "FilterChip"].includes(n.name?.name)) return;
+                const lane = n.attributes.find((a) => a.name?.name === "lane");
+                const mark = !lane ? "none" : lane.value === null ? "lane" : source.slice(lane.value.start, lane.value.end) === "{facetScrolls(facet)}" ? "by facet" : "lane=";
+                out.push(`${n.name.name} ${mark}${n.attributes.some((a) => a.name?.name === "gutter") ? " gutter" : ""}`);
+            });
+            return out.join(", ");
+        };
+        const LANE_CALLERS = [
+            "app/(assets)/asset-catalog/CatalogDialogs.js",
+            "app/(assets)/asset-catalog/CatalogList.js",
+            "app/(assets)/asset-categories/AssetCategoryList.js",
+            "app/(assets)/asset-categories/RegistrationDialog.js",
+            "app/(assets)/JobChoice.js",
+            "app/(assets)/SortChoice.js",
+            "app/(assets)/assets/[assetId]/LendDialog.js",
+            "app/(assets)/assets/[assetId]/JobChange.js",
+            "app/(assets)/assets/[assetId]/TransitionForm.js",
+            "app/deliveries/[deliveryId]/LinkOrderDialog.js",
+        ];
+        check(
+            "the lists whose options can grow past seven are marked lanes, a band's by facet, and the fixed short ones are not (0a.43, #696, #706), and none hands a height or gutter of its own (#656)",
+            LANE_CALLERS.map((file) => laneMarks(parseFile(file))).join(" | "),
+            "Combobox lane, Combobox lane | FilterChip by facet | FilterChip by facet, FilterChip lane | Choice lane, FilterChip none, FilterChip lane | Choice lane | Choice none | Choice lane | Choice lane | Combobox lane | Choice lane"
+        );
+        check(
+            "  and a list left unmarked, a lane handed its own height and a gutter are seen",
+            laneMarks(
+                parseSource(
+                    "export function A() { return <><Choice name=\"jobId\" /><Combobox lane={HEIGHT} /><FilterChip lane gutter /></>; }\n",
+                    "<planted-lane-marks>"
+                )
+            ),
+            "Choice none, Combobox lane=, FilterChip lane gutter"
+        );
+        // Every file outside these two that draws one of the three is in the list above, so a new
+        // list is marked or left unmarked on purpose.
+        const drawers = listJsFiles(repoPath("app"))
+            .map((abs) => toPosix(abs).slice(toPosix(REPO_ROOT).length + 1))
+            .filter((path) => path !== CONTROLS && path !== MENU && /<(?:Choice|Combobox|FilterChip)\b/.test(readFileSync(repoPath(path), "utf8")))
+            .filter((path) => !LANE_CALLERS.includes(path));
+        check("  and every screen drawing a choice, a typed field or a filter chip is among them", drawers.join(" | "), "");
         const controlsSource = parseFile("app/components/Controls.js").source;
-        check("  and the chip and the field hand the mark on to the list, and nothing else", `${(controlsSource.match(/lane=\{lane\}/g) ?? []).length} ${/\bgutter\b/.test(controlsSource)}`, "2 false");
+        check(
+            "  and the choice, the typed field and the chip hand the mark on to the list, and nothing else (#706: the choice since then)",
+            `${(controlsSource.match(/lane=\{lane\}/g) ?? []).length} ${/\bgutter\b/.test(controlsSource)}`,
+            "3 false"
+        );
         // #617 — a row a finger holds takes 0a's hover fill once the finger has rested, in a field's
         // list and the registration's results alike, and nothing more under a mouse.
         const menuFile = parseFile(MENU);
@@ -1256,10 +1349,10 @@ export function run({ check, assert, log }) {
         "true true"
     );
     // A LIST A CHIP OR A BREADCRUMB LEVEL OPENS IS SIZED THE MENU'S WAY (#519): 152 to 280 by its
-    // longest option since the files of 2026-11-30 (#696), 140 until then; a picker holding a value —
-    // the job's chip, the level and the sort — never narrower than itself (Invoices 0a.30), and a
-    // filter chip's whatever the chip (0a.31); from the control's left, the job's chip's since #566,
-    // where its list stood against its right end — and 32 rows under them. And the two
+    // longest option since the files of 2026-11-30 (#696), 140 until then, whatever the button's
+    // width (Invoices 0a.31) — a picker holding a value, the job's chip, the level and the sort, was
+    // never narrower than itself from #696 until #706 — from the control's left, the job's chip's
+    // since #566, where its list stood against its right end — and 32 rows under them. And the two
     // looks that open them: the job's chip, 1a's 32 behind a pin, 8 before the pin and 8 on its
     // 12 chevron's side, its words at 13 and 500 (#566, #670), as wide as it holds with no face or
     // border and moved out so the pin stands on the band's edge (0b.16, #690); and the level, the
@@ -1273,49 +1366,120 @@ export function run({ check, assert, log }) {
     const chipLook = choiceFrames.slice(choiceFrames.indexOf("chip:"), choiceFrames.indexOf("crumb:"));
     const crumbLook = choiceFrames.slice(choiceFrames.indexOf("crumb:"), choiceFrames.indexOf("sort:"));
     const sortLook = choiceFrames.slice(choiceFrames.indexOf("sort:"));
-    check(
-        "a list a chip, the sort or a level opens is 152 to 280, a picker's never narrower than it, a filter chip's whatever the chip (Invoices 0a.30, 0a.31, #696), 32 rows under them",
+    const widthOf = (listSource, controlsSource) =>
         [
-            /fit === "field" \? "" : "w-max min-w-menu max-w-menu"/.test(fieldListSource),
-            /if \(picker\) list\.style\.minWidth = `max\(var\(--min-width-menu\), \$\{box\.width\}px\)`;/.test(fieldListSource),
-            (fieldListSource.match(/minWidth/g) ?? []).length === 1,
-            /rows === "sm" \? "h-control" : "h-control-lg"/.test(fieldListSource),
-            /fit=\{look === "field" \? "field" : look === "sort" \? "end" : "start"\}/.test(choiceLooks) &&
-                /picker=\{look !== "field"\}/.test(choiceLooks) &&
-                /rows=\{look === "field" \? "lg" : "sm"\}/.test(choiceLooks),
-            (() => {
-                const { ast, source } = parseFile(CONTROLS);
-                const chip = functionNamed(ast, "FilterChip");
-                return Boolean(chip) && /<Menu\b/.test(source.slice(chip.start, chip.end)) && !/picker/.test(source.slice(chip.start, chip.end));
-            })(),
-        ].join(" "),
-        "true true true true true true"
+            /fit === "field" \? "" : "w-max min-w-menu max-w-menu"/.test(listSource),
+            !/minWidth|\bpicker\b/.test(listSource),
+            /rows === "sm" \? "h-control" : "h-control-lg"/.test(listSource),
+            /fit=\{look === "field" \? "field" : look === "sort" \? "end" : "start"\}/.test(controlsSource) &&
+                /rows=\{look === "field" \? "lg" : "sm"\}/.test(controlsSource) &&
+                !/\bpicker\b/.test(controlsSource.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")),
+        ].join(" ");
+    check(
+        "a list a chip, the sort or a level opens is 152 to 280 whatever the button's width (Invoices 0a.31, #696, #706), 32 rows under them",
+        widthOf(fieldListSource, choiceLooks),
+        "true true true true"
     );
-    // A FILTER CHIP'S LIST OPENS FROM THE CHIP'S LEFT EDGE, OR FROM ITS RIGHT END WHERE THAT WOULD
-    // CARRY IT PAST THE DIALOG OR THE SCREEN HOLDING IT (Invoices 0a.32, 0a.33, #696): judged from
-    // the list's own width once it shows, never a side fixed per chip — 1b's two were set against
-    // their right ends until then.
+    check(
+        "  and a picker's list never narrower than the picker, as from #696 until #706, is seen",
+        widthOf(
+            'if (picker) list.style.minWidth = `max(var(--min-width-menu), ${box.width}px)`; fit === "field" ? "" : "w-max min-w-menu max-w-menu"; rows === "sm" ? "h-control" : "h-control-lg"',
+            'fit={look === "field" ? "field" : look === "sort" ? "end" : "start"}\npicker={look !== "field"}\nrows={look === "field" ? "lg" : "sm"}'
+        ),
+        "true false true false"
+    );
+    // A LIST STANDS WHERE ITS BUTTON SITS IN ITS ROW AND TURNS ONLY AT THE SCREEN'S EDGES (Invoices
+    // 0a.32, 0a.33, 0a.44, #706): `lib/controls.js:listPlacement` held by value — on the button's left
+    // edge, or against its right end for a button gathered at its row's end; a list from the left
+    // turned to the right end only where its own width passes the screen's right edge, a dialog's
+    // edge no limit; under its opener, or 6 over it where under runs past the screen's foot, and on
+    // the side with more room where it fits on neither. From #696 a filter chip's list turned at a
+    // dialog's edge too, and until #706 every list opened downward.
+    const listOpener = { left: 600, right: 694, top: 300, bottom: 332 };
+    const placedAt = (overrides) => {
+        const { fromEnd, upward, room } = listPlacement({ opener: listOpener, list: { width: 180, height: 252 }, screen: { width: 1440, height: 900 }, align: "start", offset: 6, ...overrides });
+        return `${fromEnd ? "end" : "start"} ${upward ? "up" : "down"} ${room}`;
+    };
+    check(
+        "a list stands on its button's left edge, under it, with the room under it",
+        placedAt({}),
+        "start down 562"
+    );
+    check(
+        "  against its button's right end where the button is gathered at its row's end, wherever it stands",
+        [placedAt({ align: "end" }), placedAt({ align: "end", opener: { left: 4, right: 98, top: 300, bottom: 332 } })].join(" | "),
+        "end down 562 | end down 562"
+    );
+    check(
+        "  turned to the right end only where its width passes the screen's right edge, never at a dialog's (0a.33)",
+        [
+            placedAt({ opener: { left: 1260, right: 1354, top: 300, bottom: 332 } }),
+            placedAt({ opener: { left: 1261, right: 1355, top: 300, bottom: 332 } }),
+            placedAt({ opener: { left: 1261, right: 1355, top: 300, bottom: 332 }, list: { width: 179, height: 252 } }),
+        ].join(" | "),
+        "start down 562 | end down 562 | start down 562"
+    );
+    check(
+        "  a field's list never turns, whatever its width",
+        placedAt({ align: "field", opener: { left: 1300, right: 1440, top: 300, bottom: 336 } }),
+        "start down 558"
+    );
+    check(
+        "  6 over its opener only where under runs past the screen's foot (0a.44)",
+        [
+            placedAt({ opener: { left: 600, right: 694, top: 610, bottom: 642 } }),
+            placedAt({ opener: { left: 600, right: 694, top: 611, bottom: 643 } }),
+        ].join(" | "),
+        "start down 252 | start up 605"
+    );
+    check(
+        "  and where it fits on neither side, on the side with more room, stopping at it",
+        [
+            placedAt({ list: { width: 180, height: 900 } }),
+            placedAt({ list: { width: 180, height: 900 }, opener: { left: 600, right: 694, top: 500, bottom: 532 } }),
+            placedAt({ list: { width: 180, height: 900 }, opener: { left: 600, right: 694, top: 434, bottom: 466 } }),
+        ].join(" | "),
+        "start down 562 | start up 494 | start down 428"
+    );
+    check(
+        "  and an opener past the foot opens it upward, one taller than the screen under it in no room",
+        [placedAt({ opener: { left: 600, right: 694, top: 880, bottom: 912 } }), placedAt({ opener: { left: 600, right: 694, top: 2, bottom: 950 } })].join(" | "),
+        "start up 874 | start down 0"
+    );
+    // And `Menu` reads it: shown before it is placed, from the opener's box, its own size at rest
+    // and the viewport's, the side its caller hands; set from the answer, and saying both.
     const sideOf = (menuFn, chipFn) =>
         [
             /if \(!list\.matches\(":popover-open"\)\) list\.showPopover\(\);\s*place\(\);/.test(menuFn),
-            /const edge = field\.closest\("dialog"\)\?\.getBoundingClientRect\(\)\.right \?\? page;\s*const fromEnd = fit === "end" \|\| \(fit === "chip" && box\.left \+ list\.offsetWidth > edge\);\s*if \(fromEnd\) \{\s*list\.style\.left = "auto";\s*list\.style\.right = `\$\{page - box\.right\}px`;\s*\} else \{\s*list\.style\.right = "auto";\s*list\.style\.left = `\$\{box\.left\}px`;\s*if \(fit === "field"\) list\.style\.width = `\$\{box\.width\}px`;\s*\}\s*list\.toggleAttribute\("data-from-end", fromEnd\);/.test(
+            /list\.removeAttribute\("data-upward"\);\s*list\.style\.maxHeight = "";\s*if \(fit === "field"\) list\.style\.width = `\$\{box\.width\}px`;\s*const \{ fromEnd, upward, room \} = listPlacement\(\{\s*opener: box,\s*list: \{ width: list\.offsetWidth, height: list\.offsetHeight \},\s*screen: \{ width: clientWidth, height: clientHeight \},\s*align: fit,/.test(
+                menuFn
+            ) && !/closest\("dialog"\)|innerHeight|innerWidth/.test(menuFn),
+            /if \(fromEnd\) \{\s*list\.style\.left = "auto";\s*list\.style\.right = `\$\{clientWidth - box\.right\}px`;\s*\} else \{\s*list\.style\.right = "auto";\s*list\.style\.left = `\$\{box\.left\}px`;\s*\}\s*if \(upward\) \{\s*list\.style\.top = "auto";\s*list\.style\.bottom = `\$\{clientHeight - box\.top\}px`;\s*\} else \{\s*list\.style\.bottom = "auto";\s*list\.style\.top = `\$\{box\.bottom\}px`;\s*\}\s*list\.toggleAttribute\("data-from-end", fromEnd\);\s*list\.toggleAttribute\("data-upward", upward\);/.test(
                 menuFn
             ),
-            /fit="chip"/.test(chipFn) && !/\bfit\b(?!="chip")/.test(chipFn.replace(/fit="chip"/g, "")),
+            /fit=\{end \? "end" : "start"\}/.test(chipFn) && (chipFn.match(/\bfit\b/g) ?? []).length === 1,
         ].join(" ");
     const filterChipFn = (() => {
         const { ast, source } = parseFile(CONTROLS);
         const chip = functionNamed(ast, "FilterChip");
         return chip ? source.slice(chip.start, chip.end) : "";
     })();
-    check("a filter chip's list stands on its left edge, or on its right end where that would pass the dialog or the screen, judged as it shows (0a.33, #696)", sideOf(fieldListSource, filterChipFn), "true true true");
+    check("  and the list reads it as it shows, from the viewport, and a filter chip hands the side its row gives it (#706)", sideOf(fieldListSource, filterChipFn), "true true true true");
     check(
-        "  and a list placed before it shows, a side fixed for every list, and a chip handed a side are seen",
+        "  and a list placed before it shows, one judged against a dialog's edge and a chip handed no side are seen",
         sideOf(
-            'place();\nif (!list.matches(":popover-open")) list.showPopover();\nconst fromEnd = fit === "end";',
-            'export function FilterChip({ fit = "start" }) { return <Menu fit={fit} />; }'
+            'place();\nif (!list.matches(":popover-open")) list.showPopover();\nconst edge = field.closest("dialog")?.getBoundingClientRect().right ?? page;\nlist.style.top = `${box.bottom}px`;',
+            'export function FilterChip() { return <Menu fit="chip" />; }'
         ),
-        "false false false"
+        "false false false false"
+    );
+    check(
+        "  6 under its opener, or 6 over it once it opens upward (0a.20, 0a.44)",
+        [
+            /const LIST_OFFSET = "mt-menu-offset mb-0 data-upward:mt-0 data-upward:mb-menu-offset";/.test(menuSource),
+            /popover="manual"\s+className=\{`inset-auto mx-0 \$\{LIST_OFFSET\} /.test(fieldListSource),
+        ].join(" "),
+        "true true"
     );
     check(
         "  the chip: 32 and as wide as it holds, a chip's 10 less the trim before its pin and 8 on its chevron's side, 6 apart, at 13 and 500 with no face or border, Field under the pointer and held while open, moved out by its inset and its border's 1 (#566, #670, Invoices 0b.16, #690)",
@@ -1410,8 +1574,9 @@ export function run({ check, assert, log }) {
     const entrance = (source, others) =>
         [
             /const MENU_ENTRANCE = "motion-safe:open:animate-menu";/.test(source),
-            /const MENU_FROM = \{\s*"below start": "origin-top-left",\s*"below end": "origin-top-right",\s*"below either": "origin-top-left data-from-end:origin-top-right",\s*"above start": "origin-bottom-left",\s*"above end": "origin-bottom-right",\s*\};/.test(source),
-            /role="listbox"[\s\S]*?\$\{MENU_ENTRANCE\} \$\{menuFrom\(false, fit === "chip" \? "either" : fit === "end"\)\}/.test(source),
+            /const MENU_FROM = \{\s*"below start": "origin-top-left",\s*"below end": "origin-top-right",\s*"above start": "origin-bottom-left",\s*"above end": "origin-bottom-right",\s*\};/.test(source) &&
+                /const LIST_FROM = "origin-top-left data-from-end:origin-top-right data-upward:origin-bottom-left data-upward:data-from-end:origin-bottom-right";/.test(source),
+            /role="listbox"[\s\S]*?\$\{MENU_ENTRANCE\} \$\{LIST_FROM\}/.test(source),
             /role="menu"[\s\S]*?\$\{MENU_ENTRANCE\} \$\{menuFrom\(placement !== "below", look === "record" \|\| look === "end"\)\}/.test(source),
             (source.match(/\$\{MENU_ENTRANCE\}/g) ?? []).length === 2 &&
                 !/animate-menu|origin-/.test(
@@ -1420,6 +1585,7 @@ export function run({ check, assert, log }) {
                         .replace(/\/\/[^\n]*/g, "")
                         .replace(/const MENU_ENTRANCE = [^;]*;/, "")
                         .replace(/const MENU_FROM = \{[^}]*\};/, "")
+                        .replace(/const LIST_FROM = [^;]*;/, "")
                 ),
             others.filter(({ source: s }) => /popover="manual"/.test(s) && /role="(?:menu|listbox)"/.test(s)).map(({ path }) => path).join(" | "),
             others.filter(({ source: s }) => /animate-menu|animate-\[|origin-(?:top|bottom)/.test(s)).map(({ path }) => path).join(" | "),
@@ -1428,7 +1594,7 @@ export function run({ check, assert, log }) {
         .map((abs) => ({ path: toPosix(abs).slice(toPosix(REPO_ROOT).length + 1), source: readFileSync(abs, "utf8") }))
         .filter(({ path }) => path !== MENU);
     check(
-        "every menu and list grows in from 0.98 at the corner by its opener in one class — a chip's from whichever end it opened on (#696) — at once with reduced motion, and no other file draws one (#659)",
+        "every menu and list grows in from 0.98 at the corner by its opener in one class — a list's from whichever end and side it opened on (#696, #706) — at once with reduced motion, and no other file draws one (#659)",
         entrance(menuSource, elsewhere),
         "true ; true ; true ; true ; true ;  ; "
     );

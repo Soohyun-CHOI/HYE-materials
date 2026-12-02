@@ -59,8 +59,9 @@ export function JobChangeForm({ open, onClose, available, assetId, plan, assetJo
         <DialogFrame open={open} onClose={onClose} busy={pending} title={COPY.changeJob} onSubmit={submit}>
             <input type="hidden" name="assetId" value={assetId} />
             <DialogBody>
+                {/* The jobs can grow past seven, so their list stops at a form's lane (0a.43, #706). */}
                 <Field label={COPY.jobLabel} labelAs="span" refusal={pressed ? answer.refusal : null}>
-                    <Choice name="jobId" options={options} value={jobId} onChange={setJobId} placeholder={COPY.jobUnchosen} />
+                    <Choice name="jobId" options={options} value={jobId} onChange={setJobId} placeholder={COPY.jobUnchosen} lane />
                 </Field>
             </DialogBody>
             <DialogActions refusal={refusal} refusalId={refusalId}>

@@ -63,13 +63,14 @@ export function LendForm({ open, onClose, available, assetId, drawnJobId, plan, 
     return (
         <DialogFrame open={open} onClose={onClose} busy={pending} title={COPY.control[ASSET_EVENT.LENT]} onSubmit={submit}>
             <DialogBody>
+                {/* The jobs can grow past seven, so their list stops at a form's lane (0a.43, #706). */}
                 <Field
                     label={COPY.lendJobLabel}
                     labelAs="span"
                     help={COPY.lendHelp({ ownerJobCode: plan.ownerJobCode ?? "" })}
                     refusal={pressed ? answer.refusal : null}
                 >
-                    <Choice name="jobId" options={options} value={jobId} onChange={setJobId} placeholder={COPY.lendJobUnchosen} />
+                    <Choice name="jobId" options={options} value={jobId} onChange={setJobId} placeholder={COPY.lendJobUnchosen} lane />
                 </Field>
             </DialogBody>
             <DialogActions refusal={refusal} refusalId={refusalId}>

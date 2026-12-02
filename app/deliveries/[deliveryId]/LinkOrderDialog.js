@@ -57,12 +57,15 @@ export default function LinkOrderDialog({ deliveryId, deliveryItemRecordId, cont
                 <input type="hidden" name="deliveryItemRecordId" value={deliveryItemRecordId} />
                 <DialogBody>
                     <Field label={heading} labelAs="span" refusal={pressed && !poRecordId ? LINK_COPY.refusals.unchosen : null}>
+                        {/* The orders can grow past seven, so the list stops at a form's lane
+                            (Invoices 0a.43, #706). */}
                         <Choice
                             name="poRecordId"
                             options={options}
                             value={poRecordId}
                             onChange={setPoRecordId}
                             placeholder={LINK_COPY.unchosen}
+                            lane
                         />
                     </Field>
                 </DialogBody>

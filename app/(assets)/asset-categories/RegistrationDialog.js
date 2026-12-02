@@ -355,12 +355,15 @@ export function RegistrationForm({ open, onClose, jobs, listJobId, category, cat
                 <NumberField name="quantity" value={count} onChange={edit("quantity", setCount)} min={1} max={MAX_ASSETS_PER_REGISTRATION} />
             </Field>
             <Field label={COPY.jobLabel} labelAs="span" refusal={refusalFor("jobId")}>
+                {/* A reader's jobs can grow past seven, so their list stops at a form's lane
+                    (Invoices 0a.43, #706), as 1b draws eleven. */}
                 <Choice
                     name="jobId"
                     options={jobs.map((job) => ({ value: job.id, label: job.jobCode, note: job.jobName }))}
                     value={heldJobId}
                     onChange={edit("jobId", setJobId)}
                     placeholder={COPY.jobUnchosen}
+                    lane
                 />
             </Field>
         </div>
@@ -376,12 +379,13 @@ export function RegistrationForm({ open, onClose, jobs, listJobId, category, cat
                     clearLabel={CATALOG.clearSearch}
                     filters={
                         <>
-                            {/* Each list opens from its chip's left edge, or from its right end where
-                                that would pass the dialog's edge, as `Category`'s does (Invoices
-                                0a.33, #696); the categories, which can grow past seven, scroll in a
-                                lane of their own, and the two types do not (0a.43). */}
+                            {/* The two chips are gathered at their row's right end, so each list
+                                stands against its chip's right end (Invoices 0a.32, #706); the
+                                categories, which can grow past seven, scroll in a lane of their own,
+                                and the two types do not (0a.43). */}
                             <FilterChip
                                 single
+                                end
                                 label={CATALOG.levelLabel.level1}
                                 options={types.map(({ key, value }) => ({ value: key, label: value }))}
                                 values={filters.level1 ? [filters.level1] : []}
@@ -393,6 +397,7 @@ export function RegistrationForm({ open, onClose, jobs, listJobId, category, cat
                             <div className={filters.level2 ? "flex" : "-mr-filter-chip-inset-right flex"}>
                                 <FilterChip
                                     single
+                                    end
                                     lane
                                     label={CATALOG.levelLabel.level2}
                                     options={categories.map(({ key, value }) => ({ value: key, label: value }))}

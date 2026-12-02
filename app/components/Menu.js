@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
-import { clickFromKeys, keepFocus, menuButtonKey, menuIndex, menuKey, openerPress, typeaheadIndex } from "@/lib/controls";
+import { clickFromKeys, keepFocus, listPlacement, menuButtonKey, menuIndex, menuKey, openerPress, typeaheadIndex } from "@/lib/controls";
 import Icon from "./Icon";
 import { SCROLL_LANE } from "./scrollLane";
 
@@ -56,28 +56,29 @@ const MENU_HEADING = "shrink-0 truncate px-control-inset-x py-menu-heading-inset
  * edge or would push the dialog's height. `popover="manual"` puts it above the dialog and
  * everything else, with no light dismiss of its own — the control says when it closes —
  * and a popover inside a modal dialog stays interactive, because inertness follows the DOM
- * and the list is inside the dialog there. It is placed under its field from the field's
- * own box, fixed to the viewport, and placed again on any scroll or resize while it shows.
+ * and the list is inside the dialog there. It is placed from its opener's own box, fixed to the
+ * viewport, and placed again on any scroll or resize while it shows.
  *
- * THE FIELD'S WIDTH, 6 UNDER IT, 5 INSIDE, ROWS AS TALL AS THE FIELD (Invoices 0a.29: "a list
- * from a field takes the field's width"). A menu opened from anything but a field is
+ * THE FIELD'S WIDTH, 6 UNDER IT, 5 INSIDE, ROWS AS TALL AS THE FIELD (Invoices 0a.29 and 0a.30: "a
+ * list from a field takes the field's width"). A menu opened from anything but a field is
  * `ActionMenu` below, which the account at the rail's foot was the first to open (#478). **A
- * list a chip, the sort or a breadcrumb level opens is sized the menu's way (#519)**, since none
- * is a field: as wide as its longest option, 152 to 280 with its room and its Edge counted
- * (`--min-width-menu`, `--max-width-menu`), set from the control's left (`fit="start"`) or
- * against its right end (`fit="end"`), and its rows as tall as what opened it — 32 under an
- * inline level or a 32 chip (`rows="sm"`), "as tall as the control that opens it, and 32 when
- * that control is Inline". **A picker holding a value never opens a list narrower than itself**
- * (`picker`, Invoices 0a.30) — the job's chip, a breadcrumb level and the sort.
+ * list a chip, the sort or a breadcrumb level opens fits its options whatever the button's width
+ * (Invoices 0a.31)**, since none is a field: as wide as its longest option, 152 to 280 with its
+ * room and its Edge counted (`--min-width-menu`, `--max-width-menu`), and its rows as tall as what
+ * opened it — 32 under an inline level or a 32 chip (`rows="sm"`), "as tall as the control that
+ * opens it, and 32 when that control is Inline". Until #706 a picker holding a value — the job's
+ * chip, a breadcrumb level and the sort — never opened a list narrower than itself.
  *
- * A FILTER CHIP'S LIST FITS ITS OPTIONS WHATEVER THE CHIP, AND WHICH SIDE IT STANDS ON IS ASKED AS
- * IT OPENS (`fit="chip"`, Invoices 0a.31 to 0a.33, #696): on the chip's left edge, or, where that
- * would carry it past the edge of what holds it — the dialog the chip is in, or the screen — on the
- * chip's right end instead, judged from the list's own width once it shows and grown from that
- * corner (`data-from-end`). So 1b's `Type` opens from its left and its `Category`, 16 inside the
- * dialog's edge, from its right, and a band's chip does the same once it stands near the screen's
- * edge. Until the files of 2026-11-30 a chip's or a level's list held 140, and 1b's two stood
- * against their chips' right ends at least each chip's width.
+ * WHICH SIDE IT STANDS ON IS WHERE ITS BUTTON SITS IN ITS ROW, TURNED ONLY AT THE SCREEN'S EDGE
+ * (Invoices 0a.32, 0a.33 and 0a.44, #706; `lib/controls.js:listPlacement` has the rule). A
+ * button's list stands on the button's left edge (`fit="start"`) — a filter chip's, the job's chip's
+ * and a level's — and a button gathered at the right end of its row lines the list's right edge up
+ * with its own (`fit="end"`) — the sort's, and 1b's `Type` and `Category`. A `start` list turns to
+ * its button's right end only where its own width, read once it shows, would carry it past the
+ * screen's right edge, and any list opens 6 above its opener where under it would run past the
+ * screen's foot; a dialog's edge is no limit to either. It says which it took (`data-from-end`,
+ * `data-upward`) and grows from that corner. From #696 a filter chip's list turned at a dialog's edge
+ * as well, so 1b's `Category` stood against its chip's right end and its `Type` on its left edge.
  *
  * AN OPTION IS PRESSED ON `click` AND ITS `mousedown` IS STOPPED, which is what keeps DOM
  * focus on the control: a blur would close the list before the click arrived, and a
@@ -93,13 +94,16 @@ const MENU_HEADING = "shrink-0 truncate px-control-inset-x py-menu-heading-inset
  * fields open on everything they offer with the value they hold checked somewhere in it.
  *
  * A LIST THAT SCROLLS DOES SO IN 0i's BAR, AND STOPS AT ITS END (#555). Every list here scrolls
- * once the room under its control runs out, and until #555 it did so in the browser's own bar —
+ * once the room beside its control runs out, and until #555 it did so in the browser's own bar —
  * 15 wide with its arrows — since nothing measured off the DOM shows a scrollbar, #538's reading
  * missed it. Each draws `SCROLL_LANE` now, the one string every lane reads, and keeps a scroll past
- * its end from moving what is behind it (0i Chain). **A list drawn as a lane of its own is handed
- * `lane`**, and stands at the lane's height (`--max-height-menu-lane`, 240) or the room under its
- * control, whichever is less — a chip's in 1a's band and 1l's, and 1l's dialog's two fields, which
- * the files of 2026-11-13 stop at the one height, 228 of rows inside the 5 and the Edge.
+ * its end from moving what is behind it (0i Chain). **A list whose options can grow past seven is
+ * handed `lane`** and stops where the next row's words are cut through their middle (Invoices
+ * 0a.43, #706): 240 of rows of 32 inside the Menu's 5 (`--max-height-menu-lane`), 234 of a form's
+ * rows of 36 (`--max-height-menu-lane-lg`), or the room it opens into, whichever is less. A fixed
+ * short list — a type's two, the sort's — is handed none and never scrolls but for want of room.
+ * Until #706 a lane stood at 240 in all, 228 of rows inside the 5 and the Edge, and the jobs, the
+ * orders and the names a picker or a field opens were no lane.
  *
  * EVERY LIST IS ONE KIND (#656). It holds the Menu's 5 above and below in the frame and scrolls in
  * a region holding the 5 either side, reserving nothing for the bar, so a row passing the top or
@@ -127,18 +131,25 @@ export const HELD_ROW = "transition-[background-color] duration-0 pointer-coarse
 const MENU_ENTRANCE = "motion-safe:open:animate-menu";
 
 // The corner it grows from is the one by its opener: from the top under it, from the bottom over
-// it or beside it at the foot, and from the right where it is set from its opener's right end — a
-// chip's list from whichever end it opened on, which it says as it opens (`data-from-end`, 0a.33).
+// it or beside it at the foot, and from the right where it is set from its opener's right end. A
+// menu's corner is its placement's; a list's is the side it took and whether it opened upward,
+// which it says as it opens (`data-from-end`, `data-upward`; 0a.33, 0a.44).
 const MENU_FROM = {
     "below start": "origin-top-left",
     "below end": "origin-top-right",
-    "below either": "origin-top-left data-from-end:origin-top-right",
     "above start": "origin-bottom-left",
     "above end": "origin-bottom-right",
 };
-const menuFrom = (upward, fromEnd) => MENU_FROM[`${upward ? "above" : "below"} ${fromEnd === "either" ? "either" : fromEnd ? "end" : "start"}`];
+const menuFrom = (upward, fromEnd) => MENU_FROM[`${upward ? "above" : "below"} ${fromEnd ? "end" : "start"}`];
+const LIST_FROM = "origin-top-left data-from-end:origin-top-right data-upward:origin-bottom-left data-upward:data-from-end:origin-bottom-right";
 
-export default function Menu({ id, anchorRef, shown, labelId, heading, options, active, shade = true, onPick, fit = "field", picker = false, rows = "lg", multiselectable = false, checkSlot = false, lane = false }) {
+// The 6 between a list and its opener, under it or, opened upward, over it (0a.20, 0a.44).
+const LIST_OFFSET = "mt-menu-offset mb-0 data-upward:mt-0 data-upward:mb-menu-offset";
+
+// A lane's height by its rows (Invoices 0a.43): seven and a half of 32, six and a half of 36.
+const LANE_HEIGHT = { sm: "max-h-menu-lane", lg: "max-h-menu-lane-lg" };
+
+export default function Menu({ id, anchorRef, shown, labelId, heading, options, active, shade = true, onPick, fit = "field", rows = "lg", multiselectable = false, checkSlot = false, lane = false }) {
     const listRef = useRef(null);
     const checkedIndex = options.findIndex((option) => option.checked);
 
@@ -149,37 +160,42 @@ export default function Menu({ id, anchorRef, shown, labelId, heading, options, 
             if (list.matches(":popover-open")) list.hidePopover();
             return undefined;
         }
-        // Where the field is now, and how much of the viewport is left under it: the
-        // list scrolls rather than running off the screen.
+        // Where the opener is now, and which way the list fits from it on the screen: read at
+        // rest under the opener — no side taken, no height but a lane's — then set.
         const place = () => {
-            const field = anchorRef.current;
-            if (!field) return;
-            const box = field.getBoundingClientRect();
-            const offset = parseFloat(getComputedStyle(list).marginTop) || 0;
-            const page = document.documentElement.clientWidth;
-            if (picker) list.style.minWidth = `max(var(--min-width-menu), ${box.width}px)`;
-            // A chip's list turns to its right end only where its own width, read as it shows,
-            // would carry it past the dialog holding the chip, or past the screen (0a.33).
-            const edge = field.closest("dialog")?.getBoundingClientRect().right ?? page;
-            const fromEnd = fit === "end" || (fit === "chip" && box.left + list.offsetWidth > edge);
+            const opener = anchorRef.current;
+            if (!opener) return;
+            const box = opener.getBoundingClientRect();
+            const { clientWidth, clientHeight } = document.documentElement;
+            list.removeAttribute("data-upward");
+            list.style.maxHeight = "";
+            if (fit === "field") list.style.width = `${box.width}px`;
+            const { fromEnd, upward, room } = listPlacement({
+                opener: box,
+                list: { width: list.offsetWidth, height: list.offsetHeight },
+                screen: { width: clientWidth, height: clientHeight },
+                align: fit,
+                offset: parseFloat(getComputedStyle(list).marginTop) || 0,
+            });
             if (fromEnd) {
                 list.style.left = "auto";
-                list.style.right = `${page - box.right}px`;
+                list.style.right = `${clientWidth - box.right}px`;
             } else {
                 list.style.right = "auto";
                 list.style.left = `${box.left}px`;
-                if (fit === "field") list.style.width = `${box.width}px`;
+            }
+            if (upward) {
+                list.style.top = "auto";
+                list.style.bottom = `${clientHeight - box.top}px`;
+            } else {
+                list.style.bottom = "auto";
+                list.style.top = `${box.bottom}px`;
             }
             list.toggleAttribute("data-from-end", fromEnd);
-            list.style.top = `${box.bottom}px`;
-            // The room under the field, or a lane's own height where that is less: the class
-            // gives the second, read with the inline height cleared.
-            const room = Math.max(0, window.innerHeight - box.bottom - offset);
-            list.style.maxHeight = "";
-            const own = parseFloat(getComputedStyle(list).maxHeight);
-            list.style.maxHeight = `${Number.isNaN(own) ? room : Math.min(own, room)}px`;
+            list.toggleAttribute("data-upward", upward);
+            list.style.maxHeight = `${room}px`;
         };
-        // Shown before it is placed, so its width can be read; nothing paints between the two.
+        // Shown before it is placed, so its size can be read; nothing paints between the two.
         if (!list.matches(":popover-open")) list.showPopover();
         place();
         window.addEventListener("resize", place);
@@ -188,7 +204,7 @@ export default function Menu({ id, anchorRef, shown, labelId, heading, options, 
             window.removeEventListener("resize", place);
             document.removeEventListener("scroll", place, true);
         };
-    }, [shown, anchorRef, fit, picker]);
+    }, [shown, anchorRef, fit]);
 
     // The option under visual focus stays in view in a list long enough to scroll, and the one
     // it checks while none is.
@@ -206,11 +222,11 @@ export default function Menu({ id, anchorRef, shown, labelId, heading, options, 
             aria-labelledby={labelId}
             aria-multiselectable={multiselectable || undefined}
             popover="manual"
-            className={`inset-auto mx-0 mt-menu-offset mb-0 flex-col rounded-card border border-border bg-white py-menu-inset font-ui text-body-sm text-foreground-default tabular-nums shadow-popover open:flex ${MENU_ENTRANCE} ${menuFrom(false, fit === "chip" ? "either" : fit === "end")} ${
+            className={`inset-auto mx-0 ${LIST_OFFSET} flex-col rounded-card border border-border bg-white py-menu-inset font-ui text-body-sm text-foreground-default tabular-nums shadow-popover open:flex ${MENU_ENTRANCE} ${LIST_FROM} ${
                 fit === "field" ? "" : "w-max min-w-menu max-w-menu"
-            } ${lane ? "max-h-menu-lane" : ""}`}
+            }`}
         >
-            <div className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain px-menu-inset ${SCROLL_LANE}`}>
+            <div className={`flex min-h-0 flex-col overflow-y-auto overscroll-contain px-menu-inset ${SCROLL_LANE} ${lane ? LANE_HEIGHT[rows] : ""}`}>
                 {heading && (
                     <div aria-hidden="true" className={MENU_HEADING}>
                         {heading}
