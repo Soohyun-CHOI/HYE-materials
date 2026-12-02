@@ -82,6 +82,18 @@ import TransitionForm from "./TransitionForm";
 const TransitionContext = createContext(null);
 
 /**
+ * EVERY FORM CARRIES THE JOB OF THE LIST THE PAGE WAS OPENED FROM, WHEN ITS ADDRESS NAMED ONE (#710),
+ * `job`, which each action writes back onto the address it lands on (`lib/assetRoutes.js:assetPath`)
+ * and never reads otherwise: an action that only redirected to the item's address left the way back
+ * on the item's own job after the first press. The page hands it as `listJob` (`listJobAsked`),
+ * null where the address named none, so a scan's page gains no job by being recorded on.
+ */
+function carryListJob(formData, listJob) {
+    if (listJob) formData.set("job", listJob);
+    return formData;
+}
+
+/**
  * One of the item's details as the page holds it (#533, #601): which width's opening is open — `"desk"` or
  * `"phone"` — and how many there have been, which of them sent the latest answer, what sent it and the
  * value it sent, and the answer. The note's slot from #597, made one function when the serial number
@@ -93,7 +105,7 @@ const TransitionContext = createContext(null);
  * one, so its answer leaves it for the status. `takenBy` is the printed id of the item a serial number
  * was refused for (#601), and `sentValue` what was sent, which the field compares its draft against.
  */
-function useDetail(action, { field, assetId, drawnJobId, onSent }) {
+function useDetail(action, { field, assetId, drawnJobId, listJob, onSent }) {
     const [answer, formAction, pending] = useActionState(action, null);
     const [openOn, setOpenOn] = useState(null);
     const [opening, setOpening] = useState(0);
@@ -130,6 +142,7 @@ function useDetail(action, { field, assetId, drawnJobId, onSent }) {
             formData.set("drawnJobId", drawnOn.drawnJobId ?? "");
             formData.set(field, typed);
             formData.set("previous", previous);
+            carryListJob(formData, listJob);
             setSentFor(opening);
             setSentBy(by);
             setSentValue(typed);
@@ -218,7 +231,7 @@ function useOpening(answer, pending) {
     };
 }
 
-export default function AssetTransition({ plan, office, assetJobRecordId, assetOwnerJobRecordId = null, assetId, itemName, recentCheckOuts = [], children }) {
+export default function AssetTransition({ plan, office, assetJobRecordId, assetOwnerJobRecordId = null, assetId, listJob = null, itemName, recentCheckOuts = [], children }) {
     const [answer, formAction, pending] = useActionState(recordAssetEventAction, null);
     const [retireAnswer, retireFormAction, retirePending] = useActionState(retireAssetAction, null);
     const [lendAnswer, lendFormAction, lendPending] = useActionState(lendAssetAction, null);
@@ -233,8 +246,8 @@ export default function AssetTransition({ plan, office, assetJobRecordId, assetO
     // Which action was sent last, whose answer the status says on a phone.
     const [lastSent, setLastSent] = useState(null);
     // The item's two details (#533, #601): the note and the serial number, a slot each.
-    const note = useDetail(updateAssetNoteAction, { field: "note", assetId, drawnJobId: assetJobRecordId, onSent: () => setLastSent("note") });
-    const serial = useDetail(updateAssetSerialAction, { field: "serialNumber", assetId, drawnJobId: assetJobRecordId, onSent: () => setLastSent("serial") });
+    const note = useDetail(updateAssetNoteAction, { field: "note", assetId, drawnJobId: assetJobRecordId, listJob, onSent: () => setLastSent("note") });
+    const serial = useDetail(updateAssetSerialAction, { field: "serialNumber", assetId, drawnJobId: assetJobRecordId, listJob, onSent: () => setLastSent("serial") });
     const [carried, setCarried] = useState(null);
     // Which event the latest submission sent (#531), so the wait is drawn on what sent it, and where
     // it was pressed (#614): the desk's dialog, a desk's press with no dialog, or a phone's.
@@ -313,7 +326,7 @@ export default function AssetTransition({ plan, office, assetJobRecordId, assetO
         setLastSent("event");
         setEventVia(via);
         if (via === "dialog") setEventSentFor(opening);
-        startTransition(() => formAction(formData));
+        startTransition(() => formAction(carryListJob(formData, listJob)));
     };
     const send = (formData, via) => {
         if (via === "desk") pressedOn.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -325,7 +338,7 @@ export default function AssetTransition({ plan, office, assetJobRecordId, assetO
     const sendFrom = (each, key, action) => (formData) => {
         each.sent();
         setLastSent(key);
-        startTransition(() => action(formData));
+        startTransition(() => action(carryListJob(formData, listJob)));
     };
 
     const shared = {
@@ -334,6 +347,9 @@ export default function AssetTransition({ plan, office, assetJobRecordId, assetO
         // The item's job as this page was drawn (#597), which every form posts beside what it
         // records, for the action to compare.
         drawnJobId: assetJobRecordId,
+        // The job of the list the page was opened from (#710), which the one form posting itself,
+        // the desk's press (`TransitionDialog.js`), carries as a field.
+        listJob,
         answer,
         formAction,
         // The press's and its dialog's wait, and the menu's (#531): one action, two places it

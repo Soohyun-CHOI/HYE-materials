@@ -120,7 +120,8 @@ const COLUMNS_WITH_JOB_WITHOUT_BOX =
 // THE JOB THE LIST STANDS ON RIDES EVERY WRITE (#509, #520). `job` is the page's, resolved
 // from the address by `assetListScope` — a job the list does not offer is where it starts — and
 // a press and a step keep it, so the address goes on naming the list the rows
-// came from. **It may be all jobs (#548)**, and then `showsJob` draws each row's
+// came from — and a row's link carries it to the item (#710), whose breadcrumb leads back to the
+// list on it (Invoices 0m.14). **It may be all jobs (#548)**, and then `showsJob` draws each row's
 // job in a column of its own, as 1d draws it on `All jobs` — with no box since #597, where a
 // selection there held items on several jobs and one print took them together.
 export default function AssetList({ categoryRecordId, itemName, selects, showsJob = false, rows, page, job = null, sort = null, top, header, landing = null, children }) {
@@ -237,7 +238,7 @@ export default function AssetList({ categoryRecordId, itemName, selects, showsJo
                                     </span>
                                 )}
                                 <span role="cell" className="min-w-0 truncate font-id text-body-sm tracking-id">
-                                    <Link href={assetPath(row.assetId)} className={TABLE_ROW_LINK}>
+                                    <Link href={assetPath(row.assetId, job)} className={TABLE_ROW_LINK}>
                                         {row.assetId}
                                     </Link>
                                 </span>

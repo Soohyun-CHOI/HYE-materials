@@ -9,7 +9,7 @@ import { createAssetLogEntry, getAssetLogByAsset, updateCreatedEntryJob } from "
 import { ASSET_COPY } from "@/lib/assetView";
 import { ASSET_EVENT, statusAfterEvent } from "@/lib/assetStatus";
 import { ASSET_OFFICE_COPY as COPY, deletedLanding, planOfficeActs, readDeletion, readJobChange } from "@/lib/assetOfficeActs";
-import { assetPath } from "@/lib/assetRoutes";
+import { assetPath, readListJob } from "@/lib/assetRoutes";
 import { withOpsLabel } from "@/lib/airtableOps";
 
 /*
@@ -98,7 +98,7 @@ async function changeAssetJobHandler(prevState, formData) {
             }
         }
 
-        redirect(assetPath(asset.assetId));
+        redirect(assetPath(asset.assetId, readListJob(formData.get("job"))));
     });
 }
 
@@ -185,7 +185,7 @@ async function deleteAssetHandler(prevState, formData) {
             }
         }
 
-        redirect(deletedLanding(asset));
+        redirect(deletedLanding(asset, readListJob(formData.get("job"))));
     });
 }
 

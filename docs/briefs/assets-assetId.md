@@ -39,11 +39,13 @@ after it the one value only that status has — who holds an item that is out, t
 day one in repair was sent, the day a retired one was retired — each read off the
 latest Activity entry already in hand.
 
-**The job the item is on, under the title** — and at a desk with jobs to choose
-between, the breadcrumb's job level as well — and **while it is on loan, the job that
-owns it** (`ASSET_COPY.onLoanFrom`). Both are single values: an asset is one unit of one
-category and sits on one job. The ways back to the lists stand on the asset's job,
-whatever list it was opened from (`listJobFromAsset`).
+**The job the item is on, under the title**, and nowhere in the breadcrumb (Invoices
+0m.14) — and **while it is on loan, the job that owns it** (`ASSET_COPY.onLoanFrom`).
+Both are single values: an asset is one unit of one category and sits on one job.
+**The ways back to the lists stand on the list the item was opened from**, one job's or
+all of them, which its address carries and every action on the page keeps; where the
+address names none a list may stand on — a scan, a typed address — on the asset's own
+job (`listJobFromAsset`). The job is changed on the category list alone.
 
 **Its two details, the serial number and the note** — a maker's number, and the one
 line a site manager keeps on it. Each is read by everybody wherever the item has one,

@@ -1092,9 +1092,8 @@ const TYPEAHEAD_MS = 500;
  * out by that 8 and its border's 1 so the pin stands on the band's left edge (Invoices 0b.16, #690;
  * at least 128 wide on an Edge and white until then), the list from its left with 32 rows. Its
  * border is transparent and turns to Edge focus for the keyboard alone (#522), as the sort's does.
- * `look="crumb"` is the same choice standing as a breadcrumb level (1d, 1f): the level's 26, its
- * side room pulled back and its 13 at 600 in Ink 2, a 12 chevron 6 after the word, and its list
- * from the level's left with 32 rows. **Each of the three opens a list from a button**, which fits
+ * `look="crumb"` stood the same choice as a breadcrumb level from #519 until #710, when the path
+ * named no job any more (Invoices 0m.14). **Each of the two opens a list from a button**, which fits
  * its options, 152 to 280, whatever the control's width (Invoices 0a.31, #706) — until then a
  * picker holding a value never opened one narrower than itself. `look="sort"` is the
  * order a list stands in (1a, 1d, 1l, #540): a 32 with no outline, 8 before a 14 `arrow-up-down` in
@@ -1102,17 +1101,16 @@ const TYPEAHEAD_MS = 500;
  * at 13 and 500 in Ink and a 12 chevron in Ink 3, 6 between each and 8 after it, Field under the
  * pointer and while its list is open, and its list set against its right end, gathered there at its
  * row's end (0a.32), with 32 rows, each holding room for the check at its end so the list does not
- * change width with what is chosen. The chip's and the level's lists stand on their left edges,
- * turning only at the screen's edge (0a.33). None of the three shows the field's label, which a
- * screen reader hears as the name.
+ * change width with what is chosen. The chip's list stands on its left edge, turning only at the
+ * screen's edge (0a.33). Neither shows the field's label, which a screen reader hears as the name.
  *
- * `lane` MARKS A LIST WHOSE OPTIONS CAN GROW PAST SEVEN (Invoices 0a.43, #706): the jobs the chip,
- * a level or a dialog's field offers, and an order's. It stops at the lane's height for its rows —
- * 240 under a chip or a level, 234 under a field — and the sort's fixed few take none.
+ * `lane` MARKS A LIST WHOSE OPTIONS CAN GROW PAST SEVEN (Invoices 0a.43, #706): the jobs the chip
+ * or a dialog's field offers, and an order's. It stops at the lane's height for its rows — 240
+ * under a chip, 234 under a field — and the sort's fixed few take none.
  *
  * AN OPTION MAY CARRY A `note`, SAID AFTER ITS LABEL (#519): a job's name after its code, at Ink
  * 3 and 8 on, in the field and in its list, as 1b and 1i draw a dialog's job. A list with a
- * note in it, and a level's list, sets each label at 500 (`Menu.js`). The type-ahead reads the
+ * note in it sets each label at 500 (`Menu.js`), as a level's list did until #710. The type-ahead reads the
  * label alone, so a key goes to the code it starts.
  */
 export function Choice({ name, options, value, onChange, placeholder, look = "field", lane = false }) {
@@ -1126,7 +1124,7 @@ export function Choice({ name, options, value, onChange, placeholder, look = "fi
     const [keyed, setKeyed] = useState(false);
     const anchorRef = useRef(null);
     const search = useRef({ text: "", timer: null });
-    const strong = look === "crumb" || options.some((option) => option.note);
+    const strong = options.some((option) => option.note);
 
     const choose = (index) => {
         if (index >= 0 && index < options.length) onChange(options[index].value);
@@ -1223,26 +1221,18 @@ export function Choice({ name, options, value, onChange, placeholder, look = "fi
                 ) : (
                     <span
                         className={`min-w-0 truncate ${look === "chip" ? "flex-1 text-left" : ""} ${
-                            look === "crumb" ? "" : chosen >= 0 ? "text-foreground-default" : "text-foreground-subtle"
+                            chosen >= 0 ? "text-foreground-default" : "text-foreground-subtle"
                         }`}
                     >
                         {chosen >= 0 ? options[chosen].label : placeholder}
                     </span>
                 )}
-                {/* Each look's chevron: a field's 14 at its end, the chip's 12 (1a, #566), the
-                    level's 12 running into its side room (1d, 1f), and the sort's 12 (#540). */}
+                {/* Each look's chevron: a field's 14 at its end, the chip's 12 (1a, #566) and the
+                    sort's 12 (#540). */}
                 <Icon
                     name="chevron-down"
-                    kind={look === "crumb" ? "words" : "qualifier"}
-                    className={
-                        look === "crumb"
-                            ? "-mr-breadcrumb-chevron-bleed size-breadcrumb-chevron shrink-0"
-                            : look === "chip"
-                              ? "size-job-chip-chevron shrink-0"
-                              : look === "sort"
-                                ? "size-sort-chevron shrink-0"
-                                : "size-icon-sm shrink-0"
-                    }
+                    kind="qualifier"
+                    className={look === "chip" ? "size-job-chip-chevron shrink-0" : look === "sort" ? "size-sort-chevron shrink-0" : "size-icon-sm shrink-0"}
                 />
             </div>
             {name && <input type="hidden" name={name} value={value} />}
@@ -1285,8 +1275,6 @@ const CHOICE_LOOK = {
     // transparent at rest, as the sort's.
     chip: () =>
         "-ml-[calc(var(--spacing-job-chip-inset-left)+1px)] flex h-control cursor-pointer items-center gap-control-icon-gap rounded-control border border-transparent pr-job-chip-inset-right pl-job-chip-inset-left text-body-sm font-medium whitespace-nowrap tabular-nums outline-none not-aria-readonly:hover:bg-hover focus-visible:border-border-focus aria-expanded:bg-hover",
-    crumb: () =>
-        "-mx-control-inline-inset-x flex h-control-inline cursor-pointer items-center gap-breadcrumb-chevron-gap rounded-control px-control-inline-inset-x text-body-sm font-semibold whitespace-nowrap text-foreground-muted tabular-nums not-aria-readonly:hover:bg-hover aria-expanded:bg-hover",
     // The sort (#540): drawn with no outline, so its Edge focus stands on a border that is
     // transparent at rest, its room either side taken in by that border's 1.
     sort: () =>

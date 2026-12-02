@@ -20,8 +20,8 @@ import { ASSET_COPY } from "@/lib/assetView";
  * draws them a step lighter under its 22 title; the dots are the dates' and the Activity's
  * (`Dot`), 9 either side. `lead` is what stands first — the asset's id at a desk, which the
  * page hands over in its own face — and `job` after it, the item's job by its code, a value
- * as the type and the category are (1f, #597). A phone names the job on a line of its own
- * under this one, so the page hands it to the desk's caption alone. **`ownerJob` follows it for an
+ * as the type and the category are (1f, #597), on a phone first in the line (0a.79); a category's
+ * page hands the job its list stands on, or `All jobs` (1d, Invoices 0m.14, #710). **`ownerJob` follows it for an
  * item on loan (1f, #598)**: `On loan from` in the line's Ink 3 and the owner job's code as a value,
  * kept on one line; the phone's own line says the same (`LoanedFrom`).
  *

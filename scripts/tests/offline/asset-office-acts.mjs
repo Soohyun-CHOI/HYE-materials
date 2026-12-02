@@ -148,6 +148,11 @@ function deletion582({ check, assert, log }) {
     check("its kind's list on its job", deletedLanding({ category: ["recCat"], job: ["recJobA"] }), "/asset-categories/recCat?job=recJobA");
     check("  the list of kinds on its job, for an item under no kind", deletedLanding({ category: [], job: ["recJobA"] }), "/asset-categories?job=recJobA");
     check("  and no job asked for an item on none", deletedLanding({ category: ["recCat"], job: [] }), "/asset-categories/recCat");
+    check(
+        "  on the list's job the page was opened from, a job's or all of them, over the item's own (#710)",
+        [deletedLanding({ category: ["recCat"], job: ["recJobA"] }, "recJobB"), deletedLanding({ category: [], job: ["recJobA"] }, "all")].join(" | "),
+        "/asset-categories/recCat?job=recJobB | /asset-categories?job=all"
+    );
 
     // ── every word ──────────────────────────────────────────────────────────
     log("");
@@ -192,7 +197,7 @@ function deletion582({ check, assert, log }) {
     const refusesAt = at("if (answer.refusal) return refuse(answer.refusal);");
     const entryAt = at("await createAssetLogEntry({");
     const statusAt = at("await updateAssetCache({");
-    const landsAt = at("redirect(deletedLanding(asset));");
+    const landsAt = at('redirect(deletedLanding(asset, readListJob(formData.get("job"))));');
     check("  a refusal before either write, the entry before the status, and the landing last", [refusesAt > 0, refusesAt < entryAt, entryAt < statusAt, statusAt < landsAt].join(" "), "true true true true");
     assert(
         "  each written only where readDeletion says, the entry a Deleted one by the reader on the plan's job",
@@ -257,7 +262,7 @@ function deletion582({ check, assert, log }) {
     assert(
         "  a send recording which opening sent it and that it was last",
         /send=\{sendFrom\(deleting, "delete", deleteFormAction\)\}/.test(provider) &&
-            /const sendFrom = \(each, key, action\) => \(formData\) => \{\s*each\.sent\(\);\s*setLastSent\(key\);\s*startTransition\(\(\) => action\(formData\)\);\s*\};/.test(provider)
+            /const sendFrom = \(each, key, action\) => \(formData\) => \{\s*each\.sent\(\);\s*setLastSent\(key\);\s*startTransition\(\(\) => action\(carryListJob\(formData, listJob\)\)\);\s*\};/.test(provider)
     );
     const page = parseFile(PAGE).source;
     assert(
@@ -459,7 +464,7 @@ export function run({ check, assert, log }) {
     const refusesAt = at("if (answer.refusal) return refuse(answer.refusal);");
     const entryAt = at("await updateCreatedEntryJob({ asset, entry: log[0], jobRecordId: answer.jobRecordId });");
     const assetAt = at("await updateAssetJob({ assetRecordId: asset.id, jobRecordId: answer.jobRecordId });");
-    const landsAt = at("redirect(assetPath(asset.assetId));");
+    const landsAt = at('redirect(assetPath(asset.assetId, readListJob(formData.get("job"))));');
     check("  a refusal before either write, the entry before the asset, and the landing last", [refusesAt > 0, refusesAt < entryAt, entryAt < assetAt, assetAt < landsAt].join(" "), "true true true true");
     assert("  each half written only where it differs", /if \(answer\.writesEntry\) \{\s*await updateCreatedEntryJob\(/.test(handlerSource) && /if \(answer\.writesAsset\) \{\s*try \{\s*await updateAssetJob\(/.test(handlerSource));
     // The change's handler alone since #582, whose deletion beside it writes a status and an entry.

@@ -163,7 +163,15 @@ const CARRIED = [
     {
         route: "/asset-categories/[categoryRecordId]",
         param: "job",
-        note: "#509, #520, #548 — the same job, or `all`, on one category's list, read by the same judgment before the page is chosen. Written by the breadcrumb's choice, which keeps the selection (`id`) and starts at the first page, carried by every write the list makes — a box, a step — and by the row's link from `/asset-categories`, and by a registration's landing, which lands on the job it wrote to so what it wrote is drawn",
+        note: "#509, #520, #548 — the same job, or `all`, on one category's list, read by the same judgment before the page is chosen. Written by the row's link from `/asset-categories` and by an item's breadcrumb, which leads back to the list it was opened from (#710), carried by every write the list makes — a box, a step — and by a registration's landing, which lands on the job it wrote to so what it wrote is drawn. The breadcrumb's own choice wrote it from #519 until #710",
+    },
+    // #710 — THE LIST AN ITEM WAS OPENED FROM. Narrows nothing on the item's page: it is the
+    // address the breadcrumb's levels lead back to (Invoices 0m.14), so a reader who came from one
+    // job's list, or from all of them, returns to it.
+    {
+        route: "/assets/[assetId]",
+        param: "job",
+        note: "#710 — the job, or `all`, of the list the item was opened from: written by a kind's row and by 1a's found line and its Enter, read by the server render (`lib/assetRoutes.js:readListJob`) and taken only where that list may stand on it (`lib/assetListView.js:listJobAsked`), the item's own job otherwise. Every form on the page posts it and each action's landing writes it back, so a press keeps the way back; a scan's address carries none",
     },
     // #520 — THE CATEGORY LIST'S BAND: its search and its three chips, each a filter of the
     // rows the page already holds. Written by the list itself through `history.replaceState`

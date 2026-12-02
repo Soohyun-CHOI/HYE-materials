@@ -75,7 +75,7 @@ import { useAssetTransition } from "./AssetTransition";
  * failing on any JSX text under app/(assets)/.
  */
 export default function TransitionDialog() {
-    const { plan, assetId, drawnJobId, formAction, pending, repairPending, sends, openDialog } = useAssetTransition();
+    const { plan, assetId, drawnJobId, listJob, formAction, pending, repairPending, sends, openDialog } = useAssetTransition();
     const asks = asksBeforeRecording(plan);
 
     return (
@@ -92,12 +92,14 @@ export default function TransitionDialog() {
         >
             {/* THE PRESS POSTS WHAT IT RECORDS: the event the page offered, which the action
                 compares and never writes, and the job the page was drawn on, compared the same
-                way (#597). The opener posts nothing — what it opens asks first. */}
+                way (#597), and the list job its address named, which the landing keeps (#710).
+                The opener posts nothing — what it opens asks first. */}
             {!asks && (
                 <>
                     <input type="hidden" name="assetId" value={assetId} />
                     <input type="hidden" name="drawnJobId" value={drawnJobId ?? ""} />
                     <input type="hidden" name="event" value={plan.event} />
+                    {listJob && <input type="hidden" name="job" value={listJob} />}
                 </>
             )}
             <FormBusy busy={repairPending ? "action" : false}>

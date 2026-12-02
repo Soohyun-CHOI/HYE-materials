@@ -86,10 +86,11 @@ import {
     assetListScope,
     assetCategoriesInScope,
     listJobFromAsset,
+    listJobAsked,
     pagerPosition,
 } from "../../../lib/assetListView.js";
 import { MAX_LABELS_PER_REQUEST } from "../../../lib/assetLabelPage.js";
-import { ALL_JOBS, ASSET_SORT, LIST_SORTS, assetCategoriesPath, assetCategoryPath, readAssetIds, readSort } from "../../../lib/assetRoutes.js";
+import { ALL_JOBS, ASSET_SORT, LIST_SORTS, assetCategoriesPath, assetCategoryPath, assetPath, readAssetIds, readListJob, readSort } from "../../../lib/assetRoutes.js";
 import { FILTERED_LISTS, axesFor } from "../../../lib/listFilters.js";
 import { listJsFiles, parseFile, parseSource, repoPath, toPosix, walk, REPO_ROOT } from "./_ast.mjs";
 import { isMain, standalone } from "./_harness.mjs";
@@ -420,7 +421,7 @@ function allJobs548({ check, log }) {
         [
             /const ALL_JOBS_LABEL = axesFor\(FILTERED_LISTS\[0\]\)\.find\(\(axis\) => axis\.param === "job"\)\.words\.all;/.test(choiceSource),
             /const options = \[\{ value: ALL_JOBS, label: ALL_JOBS_LABEL \}, \.\.\.jobs\.map\(\(\{ id, jobCode \}\) => \(\{ value: id, label: jobCode \}\)\)\];/.test(choiceSource),
-            /<Choice\s+look=\{look\}\s+options=\{options\}/.test(choiceSource) && !/<Choice[^>]*\blabel=/.test(choiceSource),
+            /<Choice look="chip" options=\{options\}/.test(choiceSource) && !/<Choice[^>]*\blabel=/.test(choiceSource),
         ].join(" "),
         "true true true"
     );
@@ -469,9 +470,15 @@ function allJobs548({ check, log }) {
     );
     const assetPage = parseFile("app/(assets)/assets/[assetId]/page.js").source;
     check(
-        "an asset's page holds the asset's own job, whatever list it was opened from, reading none off its address",
-        [/job=\{asset\.job\?\.\[0\] \?\? null\}/.test(assetPage), !/ALL_JOBS|searchParams/.test(assetPage)].join(" "),
-        "true true"
+        "an asset's page names the asset's own job under its title, whatever list it was opened from, the address's job read for the way back alone (#710)",
+        [
+            /const jobCode = jobCodeById\[asset\.job\?\.\[0\]\];/.test(assetPage),
+            (assetPage.match(/job=\{jobCode\}/g) ?? []).length,
+            !/ALL_JOBS/.test(assetPage),
+            (assetPage.match(/\bsp\.\w+/g) ?? []).join(),
+            (assetPage.match(/askedListJob/g) ?? []).length,
+        ].join(" "),
+        "true 2 true sp.job 4"
     );
     log("");
 }
@@ -511,7 +518,7 @@ function crumbHrefs(parsed) {
  * keep it from printing.
  */
 function crumbJob581({ check, log }) {
-    log("an asset's page goes back to the list on the asset's job, whoever reads it (#581, #593):");
+    log("an asset's page whose address names no list goes back to the list on the asset's job, whoever reads it (#581, #593):");
     const JOBS = [
         { id: "recJ2", jobCode: "26-B", assets: ["i3"] },
         { id: "recJ3", jobCode: "26-C", assets: ["i4"] },
@@ -569,14 +576,15 @@ function crumbJob581({ check, log }) {
         "/asset-categories?job=recJ2 → 26-B | /asset-categories/recGrinder?job=recJ2 → 26-B"
     );
 
-    // OFF THE PAGE: one binding, off the reader's scope with no job asked, and both levels that
-    // lead to a list built from it — the list's through the builder a category's page builds its
-    // own first level with (`assetCategoriesPath`), the category's through its address's.
+    // OFF THE PAGE: one binding, off the reader's scope with no job asked and the list's job its
+    // address names (#710), and both levels that lead to a list built from it — the list's through
+    // the builder a category's page builds its own first level with (`assetCategoriesPath`), the
+    // category's through its address's.
     const page = parseFile(ASSET_SCREEN);
     check(
-        "the asset's page binds the job once, off the reader's scope with no job asked",
+        "the asset's page binds the job once, off the reader's scope with no job asked and the list's job its address names",
         `${listJobBindings(page)} ${/const scope = assetListScope\(user, jobs, null\);/.test(page.source)}`,
-        "listJob = listJobFromAsset(scope, asset) true"
+        "listJob = listJobFromAsset(scope, asset, askedListJob) true"
     );
     check(
         "  and its breadcrumb's two levels that lead to a list carry it",
@@ -599,6 +607,121 @@ function crumbJob581({ check, log }) {
         "  a planted page with no binding and a first level carrying none is seen",
         `${listJobBindings(planted)}|${crumbHrefs(planted).join(" | ")}`,
         "|ASSET_CATEGORIES_PATH | assetCategoryPath(c.id, 1, [], { job: listJob })"
+    );
+    log("");
+}
+
+/**
+ * THE PATH LEADS BACK TO THE LIST OF THE JOB BEING VIEWED (Invoices 0m.14, #710): the item's
+ * address carries the job, or `all`, of the list it was opened from, which the page judges against
+ * the jobs a list may stand on and its breadcrumb hands back — the item's own job where it names
+ * none it may. By value, then each address followed from the list to the item and back into the
+ * scope the list stands on, which is what a reader sees; then the wiring off the sources. Called
+ * second in `run()`, after #581's, so an older assertion that throws cannot keep it from printing.
+ */
+function listJob710({ check, log }) {
+    log("an item's breadcrumb leads back to the list it was opened from, a job's or all of them (#710):");
+    const JOBS = [
+        { id: "recJ2", jobCode: "26-B", assets: ["i3"] },
+        { id: "recJ3", jobCode: "26-C", assets: ["i4"] },
+        { id: "recJ1", jobCode: "26-A", assets: ["i1", "i2"] },
+    ];
+    const site = { isAdmin: false, assignedJobs: ["recJ3", "recJ2"] };
+    const office = { isAdmin: true };
+    const onC = { job: ["recJ3"] };
+    check(
+        "the address's job read as written, and nothing for none, an empty one or a repeated one",
+        [readListJob("recJ2"), readListJob(ALL_JOBS), readListJob(""), readListJob(undefined), readListJob(["recJ2", "recJ3"])].map(String).join(" "),
+        "recJ2 all null null null"
+    );
+    check(
+        "  the item's address carries it, and a bare one carries none",
+        [assetPath("HYE-AST-261014-002", "recJ2"), assetPath("HYE-AST-261014-002", ALL_JOBS), assetPath("HYE-AST-261014-002")].join(" | "),
+        "/assets/HYE-AST-261014-002?job=recJ2 | /assets/HYE-AST-261014-002?job=all | /assets/HYE-AST-261014-002"
+    );
+    const scope = assetListScope(site, JOBS, null);
+    check(
+        "  taken where a list may stand on it, any job or all of them, and nothing a list may not",
+        [listJobAsked(scope, "recJ1"), listJobAsked(scope, ALL_JOBS), listJobAsked(scope, "recNope"), listJobAsked(scope, null), listJobAsked(assetListScope(site, [JOBS[1]], null), "recJ3")].map(String).join(" "),
+        "recJ1 all null null null"
+    );
+    check(
+        "  and the way back stands on it, the item's own job for one a list may not stand on or none",
+        [
+            listJobFromAsset(scope, onC, "recJ2"),
+            listJobFromAsset(scope, onC, ALL_JOBS),
+            listJobFromAsset(scope, onC, "recNope"),
+            listJobFromAsset(scope, onC, null),
+            listJobFromAsset(scope, onC),
+        ].join(" "),
+        "recJ2 all recJ3 recJ3 recJ3"
+    );
+
+    // FOLLOWED THERE AND BACK: the item's address as a list writes it, its `job` read as the page
+    // reads `searchParams`, the breadcrumb's two addresses built from the page's answer, and the
+    // scope each list then stands on — a job's code, or `All jobs`.
+    const back = (user, itemAddress) => {
+        const asked = readListJob(new URL(itemAddress, "http://localhost").searchParams.get("job") ?? undefined);
+        const job = listJobFromAsset(assetListScope(user, JOBS, null), onC, asked);
+        return [assetCategoriesPath(1, job), assetCategoryPath("recGrinder", 1, [], { job })]
+            .map((address) => {
+                const landed = assetListScope(user, JOBS, new URL(address, "http://localhost").searchParams.get("job") ?? undefined);
+                return landed.allJobs ? "All jobs" : landed.job?.jobCode;
+            })
+            .join(" ");
+    };
+    check(
+        "the list on a job the item is not on, and the kind's, are where its breadcrumb leads back",
+        `${back(site, assetPath("HYE-AST-261014-002", "recJ2"))} | ${back(office, assetPath("HYE-AST-261014-002", "recJ1"))}`,
+        "26-B 26-B | 26-A 26-A"
+    );
+    check("  all jobs, from all jobs", `${back(site, assetPath("HYE-AST-261014-002", ALL_JOBS))} | ${back(office, assetPath("HYE-AST-261014-002", ALL_JOBS))}`, "All jobs All jobs | All jobs All jobs");
+    check(
+        "  and the item's own job from a scan or a job no list offers",
+        `${back(site, assetPath("HYE-AST-261014-002"))} | ${back(site, "/assets/HYE-AST-261014-002?job=recNope")}`,
+        "26-C 26-C | 26-C 26-C"
+    );
+
+    // OFF THE SOURCES: the page reads the address once and hands the forms the job a list may
+    // stand on; every way into an item from a list writes the list's job; every send on the page
+    // carries it (`carryListJob`).
+    const page = parseFile(ASSET_SCREEN).source;
+    const pageWiring = (source) =>
+        [
+            /const askedListJob = readListJob\(sp\.job\);/.test(source),
+            /permanentRedirect\(assetPath\(asset\.assetId, askedListJob\)\);/.test(source),
+            /listJob=\{listJobAsked\(scope, askedListJob\)\}/.test(source),
+        ].join(" ");
+    check("the page reads the list's job once, keeps it across a casing's redirect, and hands the forms what a list may stand on", pageWiring(page), "true true true");
+    check(
+        "  where a page handing the forms the address's job unjudged is seen",
+        pageWiring(page.replace("listJob={listJobAsked(scope, askedListJob)}", "listJob={askedListJob}")),
+        "true true false"
+    );
+    const ways = (rows, found, band) =>
+        [
+            /<Link href=\{assetPath\(row\.assetId, job\)\} className=\{TABLE_ROW_LINK\}>/.test(rows),
+            /href=\{assetPath\(assetId, job\)\}/.test(found),
+            /router\.push\(assetPath\(reading\.found\[0\]\.assetId, job\)\)/.test(band) && /<FoundItem key=\{item\.assetId\} found=\{item\} job=\{job\} \/>/.test(band),
+        ].join(" ");
+    const rows = parseFile(ASSET_LIST).source;
+    const found = parseFile("app/(assets)/asset-categories/FoundItem.js").source;
+    const band = parseFile(CATEGORY_LIST).source;
+    check("  a kind's rows, 1a's found line and its Enter each open the item on the list's job", ways(rows, found, band), "true true true");
+    check("  where a row opening the item bare is seen", ways(rows.replace("assetPath(row.assetId, job)", "assetPath(row.assetId)"), found, band), "false true true");
+    const provider = parseFile("app/(assets)/assets/[assetId]/AssetTransition.js").source;
+    const sends = (source) =>
+        [
+            (source.match(/startTransition\(\(\) => \w+\(/g) ?? []).length,
+            (source.match(/startTransition\(\(\) => \w+\(carryListJob\(formData, listJob\)\)\)/g) ?? []).length,
+            (source.match(/carryListJob\(formData, listJob\);[^}]*?startTransition\(\(\) => formAction\(formData\)\)/g) ?? []).length,
+            /function carryListJob\(formData, listJob\) \{\s*if \(listJob\) formData\.set\("job", listJob\);\s*return formData;\s*\}/.test(source),
+        ].join(" ");
+    check("  every send on the item's page carries the list's job, a scan's none", sends(provider), "3 2 1 true");
+    check(
+        "  where a send that drops it is seen",
+        sends(provider.replace("startTransition(() => action(carryListJob(formData, listJob)));", "startTransition(() => action(formData));")),
+        "3 1 1 true"
     );
     log("");
 }
@@ -698,7 +821,7 @@ function total569({ check, log }) {
  * catalog's list, a kind's page, its sort, its job choice, the shared job choice, the item list and
  * the control — each read off the tree, or planted beside it.
  */
-function sortWiring540({ band, catalog, kindPage, kindSort, kindJob, jobChoice, itemList, control }) {
+function sortWiring540({ band, catalog, kindPage, kindSort, jobChoice, itemList, control }) {
     return [
         // 1a: the band's last control, the order read and written with the band, kept by Clear all.
         /<div className="-mr-sort-inset-right ml-auto">\s*<SortChoice list=\{LIST_SORTS\.kinds\} sort=\{reading\.held\.sort\} onChange=\{\(sort\) => write\(\{ \.\.\.reading\.held, sort \}\)\} \/>\s*<\/div>\s*<\/>/.test(band) &&
@@ -713,13 +836,14 @@ function sortWiring540({ band, catalog, kindPage, kindSort, kindJob, jobChoice, 
             /pageOfAssets\(await getAssetsByRecordIds\(idsInScope\(category\.assets, scope\.shown\)\), sp\.page, sort\)/.test(kindPage),
         // Since #617 the opener or, for a reader who adds nothing, room of its height (1d, Tools 59).
         /underBreadcrumb\s*stacked\s*>\s*\{recording\.adds \? \(\s*<RegistrationDialog \{\.\.\.registration\} \/>\s*\) : \(\s*(?:\/\/[^\n]*\n\s*)*<div aria-hidden="true" className="h-control-lg flex-none" \/>\s*\)\}\s*\{page\.total > 0 && \(\s*<div className="-mr-sort-inset-right">\s*<CategorySort categoryRecordId=\{category\.id\} job=\{job\} sort=\{sort\} selects=\{recording\.selects\} \/>/.test(kindPage),
-        /selects=\{recording\.selects\}\s*sort=\{sort\}\s*\/>/.test(kindPage) && /job=\{job\}\s*sort=\{sort\}\s*top=\{top\}/.test(kindPage),
+        /job=\{job\}\s*sort=\{sort\}\s*top=\{top\}/.test(kindPage),
         // A change of order is a navigation to the first page, keeping the job and, for a site
         // manager alone, the run.
         /const selection = selects \? readAssetIds\(params\.getAll\("id"\)\) : \[\];/.test(kindSort) &&
             /list=\{LIST_SORTS\.items\}\s*sort=\{sort\}\s*onChange=\{\(next\) => router\.push\(assetCategoryPath\(categoryRecordId, 1, selection, \{ job, sort: next \}\)\)\}/.test(kindSort),
-        // The job's choice keeps the order, on a kind's page by \`sort\`.
-        /selection=\{selection\} sort=\{sort\} \/>/.test(kindJob) && /assetCategoryPath\(categoryRecordId, 1, selection, \{ job: next, sort \}\)/.test(jobChoice),
+        // The job's choice keeps the order with the band, on the list alone since #710 — on a
+        // kind's page by \`sort\` until then.
+        /<JobChoice jobs=\{jobs\} job=\{job\} filters=\{reading\.held\} \/>/.test(band) && /assetCategoriesPath\(1, next, filters\)/.test(jobChoice),
         // A box keeps it, as a step does.
         /assetCategoryPath\(categoryRecordId, page\.page, next, \{ job, sort \}\)/.test(itemList),
         // The control: the field's hidden \`Sort\`, the sort's look, the list's options by their words,
@@ -840,7 +964,7 @@ function sort540({ check, log }) {
         catalog: parseFile("app/(assets)/asset-catalog/CatalogList.js").source,
         kindPage: parseFile(CATEGORY_SCREEN).source,
         kindSort: parseFile("app/(assets)/asset-categories/[categoryRecordId]/CategorySort.js").source,
-        kindJob: parseFile("app/(assets)/asset-categories/[categoryRecordId]/CategoryJobChoice.js").source,
+
         jobChoice: parseFile("app/(assets)/JobChoice.js").source,
         itemList: parseFile(ASSET_LIST).source,
         control: parseFile("app/(assets)/SortChoice.js").source,
@@ -862,7 +986,7 @@ function sort540({ check, log }) {
         "false"
     );
     check("  a sort that drops the run is seen", planted("kindSort", "{ job, sort: next }", "{ sort: next }").split(" ")[5], "false");
-    check("  a job's choice leaving the order behind is seen", planted("jobChoice", "{ job: next, sort }", "{ job: next }").split(" ")[6], "false");
+    check("  a job's choice leaving the band and its order behind is seen", planted("jobChoice", "assetCategoriesPath(1, next, filters)", "assetCategoriesPath(1, next)").split(" ")[6], "false");
     check("  a box leaving it behind is seen", planted("itemList", "page.page, next, { job, sort }", "page.page, next, { job }").split(" ")[7], "false");
     check("  and a control writing the order it holds is seen", planted("control", "if (next && next !== sort) onChange(next);", "onChange(next);").split(" ")[8], "false");
     log("");
@@ -870,6 +994,7 @@ function sort540({ check, log }) {
 
 export function run({ check, assert, log }) {
     crumbJob581({ check, log });
+    listJob710({ check, log });
     sort540({ check, log });
     total569({ check, log });
     allJobs548({ check, log });
@@ -2800,26 +2925,48 @@ export function run({ check, assert, log }) {
         `${/position=\{pagerPosition\(page\)\}/.test(categoryListSource)} ${/position=\{pagerPosition\(page\)\}/.test(listFrameSource)} ${/pagePosition\(/.test(categoryListSource + listFrameSource)}`,
         "true true false"
     );
-    // The job is a choice only where there is more than one (1a, 1d, 1f): the list's chip, a
-    // category's breadcrumb level and an asset's, each under the one count — every job, for every
-    // reader, since #593, where it was a reader's own.
+    // The job is a choice only where there is more than one, and on the list alone (1a): every
+    // job, for every reader, since #593, where it was a reader's own. A category's page and an
+    // asset's drew it as a level of the breadcrumb from #519 until #710, when the path named no
+    // job (Invoices 0m.14) and the line under each title did.
     const choosesJob = (source) => (source.match(/scope\.jobs\.length > 1/g) ?? []).length;
     check(
-        "  the job is offered only where there is more than one, on all three screens",
+        "  the job is offered only where there is more than one, on the list alone (#710)",
         `${choosesJob(listSource)} ${choosesJob(categorySource)} ${choosesJob(assetSource)} ${/scope\.jobs\.length > 0/.test(listSource + categorySource + assetSource)}`,
-        "1 1 1 false"
+        "1 0 0 false"
+    );
+    const choicePlaces = (list, band, category, asset) =>
+        [
+            /const choosable = scope\.jobs\.length > 1 \?/.test(list) &&
+                /band=\{choosable && <JobChoice jobs=\{choosable\} job=\{job\} \/>\}/.test(list) &&
+                /band=\{\s*<>\s*\{jobs\.length > 1 && <JobChoice jobs=\{jobs\} job=\{job\} filters=\{reading\.held\} \/>\}\s*<SearchField/.test(band) &&
+                ![list, band].some((source) => /<ListHeader(?:(?!<\/ListHeader>)[\s\S])*<JobChoice/.test(source)),
+            !/<\w*JobChoice\b/.test(category) && !/\bcontrol:/.test(category),
+            !/<\w*JobChoice\b/.test(asset) && !/\bcontrol:/.test(asset),
+        ].join(" ");
+    check(
+        "  the list's as a chip starting its band (#566), and none on a category's page or an asset's, nor a level of their paths (#710)",
+        choicePlaces(listSource, categoryListSource, categorySource, assetSource),
+        "true true true"
     );
     check(
-        "  the list's as a chip starting its band (#566), a category's and an asset's as a breadcrumb level",
+        "  where #519's level on a category's path is seen",
+        choicePlaces(listSource, categoryListSource, '{ key: "job", control: <CategoryJobChoice jobs={jobs} job={job} /> }', assetSource),
+        "true false true"
+    );
+    // THE LINE UNDER A CATEGORY'S TITLE NAMES THE JOB ITS LIST STANDS ON (1d, 0m.14, #710): the
+    // job's code, or `All jobs` in the job choice's own word, then the type and the category.
+    const listedJob = (source) =>
         [
-            /const choosable = scope\.jobs\.length > 1 \?/.test(listSource) &&
-                /band=\{choosable && <JobChoice jobs=\{choosable\} job=\{job\} \/>\}/.test(listSource) &&
-                /band=\{\s*<>\s*\{jobs\.length > 1 && <JobChoice jobs=\{jobs\} job=\{job\} filters=\{reading\.held\} \/>\}\s*<SearchField/.test(categoryListSource) &&
-                ![listSource, categoryListSource].some((source) => /<ListHeader(?:(?!<\/ListHeader>)[\s\S])*<JobChoice/.test(source)),
-            /key: "job",\s*control: \(\s*<CategoryJobChoice/.test(categorySource) && !/<ListHeader[\s\S]*?<CategoryJobChoice[\s\S]*?<\/ListHeader>/.test(categorySource),
-            /key: "job",\s*control: \(\s*<JobChoice\s+look="crumb"/.test(assetSource),
-        ].join(" "),
-        "true true true"
+            /const listedJob = scope\.allJobs \? ALL_JOBS_LABEL : \(scope\.job\?\.jobCode \?\? null\);/.test(source),
+            /caption=\{<CategoryCaption category=\{category\} job=\{listedJob\} className="text-body text-foreground-subtle" \/>\}/.test(source),
+            /<Breadcrumb levels=\{\[\{ label: COPY\.heading, href: assetCategoriesPath\(1, job\) \}\]\} title=\{category\.itemName\} \/>/.test(source),
+        ].join(" ");
+    check("  a category's page names its list's job, or All jobs, first under its title, its path the list's one level", listedJob(categorySource), "true true true");
+    check(
+        "  where a caption naming no job is seen",
+        listedJob(categorySource.replace("job={listedJob} className", "className")),
+        "true false true"
     );
     check("  and a planted list offering it to a reader on one job is seen (anti-vacuity)", choosesJob("scope.jobs.length > 0 ? <JobChoice /> : null"), 0);
     // THE EMPTY STATES, the design's words by value and who reads each off the pages (1a2, 1d).

@@ -29,11 +29,12 @@ import Icon from "./Icon";
  * path. Every word arrives from the caller's constants, and the bar's own two — its
  * name and its separator — from `lib/navigation.js`.
  *
- * A LEVEL MAY BE A CONTROL RATHER THAN A LINK (#519): `{ key, control }`, the job a reader on
- * several jobs narrows by, which 1d and 1f draw as a level of the path — `Equipment & Tools /
- * 26-USA-06` on a category's page, the job before the category on an asset's. A path with such
- * a level is a path whatever its length, so a category's page with one draws `/` rather than
- * the chevron, and a path need not end on the screen's own name: 1d's ends on the job.
+ * A PATH NAMES NO JOB (Invoices 0m.14, #710). A record of one job names it in the line under its
+ * title, and each level leads back to the list on the job being viewed, which the caller writes
+ * into its `href`; a job is changed on the list alone. From #519 until #710 a level could be a
+ * control, `{ key, control }` — the job a reader on several jobs narrowed by, after `Equipment &
+ * Tools` on a category's page and before the category on an asset's — which made a category's
+ * bar a path ending on the job; a change there mostly landed on a kind with nothing on that job.
  *
  * A CATEGORY'S PAGE NAMES ITSELF IN THE BAR ONCE ITS TITLE HAS SCROLLED UNDER IT (1d, #519):
  * `title`, after the path behind a 16 Rule 16 either side, at 13 and 600 in Ink, fading in over
@@ -63,7 +64,7 @@ export default function Breadcrumb({ levels, current, title, phone = true }) {
             aria-label={COPY.breadcrumb}
             className={`sticky top-0 z-10 flex h-breadcrumb items-center bg-background-translucent px-page-gutter font-ui backdrop-blur-sm ${phone ? "" : "max-sm:hidden"}`}
         >
-            {current === undefined && levels.length === 1 && !levels[0].control ? (
+            {current === undefined && levels.length === 1 ? (
                 <Link href={levels[0].href} className={`${LEVEL} -mx-control-inline-inset-x gap-gap`}>
                     <Icon name="chevron-left" kind="words" crop={[8, 8]} className="h-[var(--size-icon-sm)] shrink-0" />
                     {levels[0].label}
@@ -71,14 +72,12 @@ export default function Breadcrumb({ levels, current, title, phone = true }) {
             ) : (
                 <ol className="flex min-w-0 items-center gap-gap">
                     {levels.map((level, index) => (
-                        <Fragment key={level.key ?? level.href}>
+                        <Fragment key={level.href}>
                             {index > 0 && <Separator />}
                             <li className="flex min-w-0">
-                                {level.control ?? (
-                                    <Link href={level.href} className={`${LEVEL} -mx-control-inline-inset-x`}>
-                                        <span className="truncate">{level.label}</span>
-                                    </Link>
-                                )}
+                                <Link href={level.href} className={`${LEVEL} -mx-control-inline-inset-x`}>
+                                    <span className="truncate">{level.label}</span>
+                                </Link>
                             </li>
                         </Fragment>
                     ))}

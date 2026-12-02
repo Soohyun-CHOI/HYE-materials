@@ -148,7 +148,7 @@ export default function AssetCategoryList({ rows, job, jobCode = null, allJobs =
     const page = pageOfAssetCategories(reading.rows, params.get("page"));
     // Enter opens the one item found, and asks at once what the typing has not yet rested on.
     const open = () => {
-        if (reading.found.length === 1) router.push(assetPath(reading.found[0].assetId));
+        if (reading.found.length === 1) router.push(assetPath(reading.found[0].assetId, job));
         else if (reading.found.length === 0 && reading.asksBy === "serial") askElsewhere(reading.asks);
     };
 
@@ -208,7 +208,7 @@ export default function AssetCategoryList({ rows, job, jobCode = null, allJobs =
                     </div>
                 </>
             }
-            found={reading.found.length > 0 && reading.found.map((item) => <FoundItem key={item.assetId} found={item} />)}
+            found={reading.found.length > 0 && reading.found.map((item) => <FoundItem key={item.assetId} found={item} job={job} />)}
             foundCount={reading.found.length}
             footer={
                 !emptied && (

@@ -525,11 +525,9 @@ const VALUES = [
     // Every menu and list's entrance, the account's alone from #495 until #659.
     ["--animate-menu", "menu-in 120ms ease-out", null],
     ["--height-breadcrumb", "3rem", null],
-    // From the drawings, not the spec (#519): the chevron after a breadcrumb level that opens
-    // the job's list, its gap from the word and how far it runs into the level's side room.
-    ["--size-breadcrumb-chevron", "0.75rem", null],
-    ["--spacing-breadcrumb-chevron-gap", "0.375rem", null],
-    ["--spacing-breadcrumb-chevron-bleed", "0.1875rem", null],
+    // A record's name in the bar once its title has scrolled under it (Invoices 0m.15): the rule
+    // before it, the room either side, the fade. The chevron after a level that opened the job's
+    // list, its gap and its bleed, went with that level (#519 to #710).
     ["--height-breadcrumb-title-rule", "1rem", null],
     ["--spacing-breadcrumb-title-rule-inline", "1rem", null],
     ["--transition-duration-breadcrumb-title", "160ms", null],

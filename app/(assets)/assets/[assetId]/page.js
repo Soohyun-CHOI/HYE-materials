@@ -18,8 +18,8 @@ import { KEYBOARD_VIEWPORT } from "@/app/components/keyboardViewport";
 import TopBar from "@/app/components/TopBar";
 import { QR_SIDE_MODULES, buildAssetLabel } from "@/lib/assetLabelQR";
 import { ASSET_LABEL_PAGE_COPY as LABEL_COPY, labelBudget, symbolBox } from "@/lib/assetLabelPage";
-import { ASSET_LIST_COPY, assetListScope, listJobFromAsset } from "@/lib/assetListView";
-import { ASSET_CATEGORIES_PATH, labelCodeFor, assetPath, assetCategoriesPath, assetCategoryPath } from "@/lib/assetRoutes";
+import { ASSET_LIST_COPY, assetListScope, listJobAsked, listJobFromAsset } from "@/lib/assetListView";
+import { ASSET_CATEGORIES_PATH, labelCodeFor, assetPath, assetCategoriesPath, assetCategoryPath, readListJob } from "@/lib/assetRoutes";
 import { ASSET_EVENT } from "@/lib/assetStatus";
 import { planTransition } from "@/lib/assetTransition";
 import { planOfficeActs } from "@/lib/assetOfficeActs";
@@ -28,7 +28,6 @@ import { actorName } from "@/lib/userName";
 import LabelsDialog, { LabelPreview } from "../LabelsDialog";
 import StatusMark from "../../StatusMark";
 import CategoryCaption, { LoanedFrom } from "../../CategoryCaption";
-import JobChoice from "../../JobChoice";
 import MoreActions from "./MoreActions";
 import { DetailsBlock, PhoneDetails } from "./ItemDetails";
 import AssetTransition from "./AssetTransition";
@@ -207,10 +206,15 @@ function AssetNotFound({ asked, account }) {
     );
 }
 
-async function renderAssetPage({ params }) {
+async function renderAssetPage({ params, searchParams }) {
     const user = await requireUser();
     const { assetId } = await params;
     const asked = decodeURIComponent(assetId);
+    // The job of the list the item was opened from (#710), read and not yet judged: the breadcrumb
+    // leads back to it and every form carries it where a list may stand there (`listJobAsked`), and
+    // nothing else reads it.
+    const sp = (await searchParams) ?? {};
+    const askedListJob = readListJob(sp.job);
 
     // Who is reading, for the account a phone's top bar ends its menu on (#495).
     const account = { email: user.email };
@@ -220,9 +224,9 @@ async function renderAssetPage({ params }) {
 
     // The canonical form answers directly and every other casing arrives here.
     // After requireUser, so a reader with no session learns nothing about which
-    // strings resolve.
+    // strings resolve. The list job rides along (#710), judged where the page is drawn.
     if (asset.assetId !== asked) {
-        permanentRedirect(assetPath(asset.assetId));
+        permanentRedirect(assetPath(asset.assetId, askedListJob));
     }
 
     // The link array is already on the record, so the log costs ceil(N/50) and not
@@ -275,13 +279,13 @@ async function renderAssetPage({ params }) {
     // What `More actions` holds at a desk: the sending, a loan's line (#598), the retirement and the office's.
     const menuActs = transition.maySendForRepair || transition.mayLend || transition.mayReturn || transition.mayRetire || officeActs;
     // The jobs this reader's lists hold, the same judgment the lists read by (#509) — every job,
-    // for every reader, since #593: with more than one, the breadcrumb names the asset's job as a
-    // level they may change (#519), and the list's level and the category's carry it when it is
-    // one of them (#581). Nothing a reader records here asks it: `planTransition` above asks
-    // whether the item's job is one of theirs (#597).
+    // for every reader, since #593: with more than one, the list's level of the breadcrumb and the
+    // category's lead back to the list of the job being viewed (Invoices 0m.14, #710) — the one the
+    // item was opened from, or the item's own (#581) — and name no job, which the line under the
+    // title names; from #519 until #710 the job was a level the reader could change. Nothing a reader
+    // records here asks it: `planTransition` above asks whether the item's job is one of theirs (#597).
     const scope = assetListScope(user, jobs, null);
-    const choosesJob = scope.jobs.length > 1;
-    const listJob = listJobFromAsset(scope, asset);
+    const listJob = listJobFromAsset(scope, asset, askedListJob);
 
     // #376 — THE ONE READ THIS PAGE ADDED, AND ONLY WHERE IT IS USED. A check-out
     // asks who the asset is going to and offers the names this item's job has recently
@@ -331,6 +335,7 @@ async function renderAssetPage({ params }) {
             assetJobRecordId={asset.job?.[0] ?? null}
             assetOwnerJobRecordId={asset.ownerJob?.[0] ?? null}
             assetId={asset.assetId}
+            listJob={listJobAsked(scope, askedListJob)}
             itemName={category?.itemName}
             recentCheckOuts={recentCheckOuts}
         >
@@ -344,31 +349,16 @@ async function renderAssetPage({ params }) {
                 {/* WHERE THIS ASSET SITS UNDER ITS CATEGORY (#460): the list, the category, and the
                     code its label prints, which is how the design ends the path (1f). The
                     category is the row read above, so the path costs nothing. A phone draws the
-                    top bar in its place. Wherever there are jobs to choose between the job the asset is on
-                    stands between the list and the category (1f, #519), a level that takes them
-                    to the category's list on another job, or on `All jobs` (#548) — it holds the
-                    asset's job whatever list it was opened from, since the address carries none —
-                    and the list's level and the category's carry the asset's job when the reader
-                    may narrow to it (#581). */}
+                    top bar in its place. **The path names no job (Invoices 0m.14, #710)**: the
+                    line under the title names the item's, and both levels lead back to the list
+                    of the job being viewed, `All jobs` included — the list it was opened from, or
+                    the item's own job where the address names none (`listJobFromAsset`). From
+                    #519 until #710 the item's job stood between the list and the category as a
+                    level that took the reader to the category's list on another job, which mostly
+                    held none of the kind. */}
                 <Breadcrumb
                     levels={[
                         { label: ASSET_LIST_COPY.heading, href: assetCategoriesPath(1, listJob) },
-                        ...(category && choosesJob
-                            ? [
-                                  {
-                                      key: "job",
-                                      control: (
-                                          <JobChoice
-                                              look="crumb"
-                                              jobs={scope.jobs.map(({ id, jobCode }) => ({ id, jobCode }))}
-                                              job={asset.job?.[0] ?? null}
-                                              shownAs={jobCode}
-                                              categoryRecordId={category.id}
-                                          />
-                                      ),
-                                  },
-                              ]
-                            : []),
                         ...(category ? [{ label: category.itemName, href: assetCategoryPath(category.id, 1, [], { job: listJob }) }] : []),
                     ]}
                     current={labelCodeFor(asset.assetId)}

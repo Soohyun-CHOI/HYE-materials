@@ -38,7 +38,8 @@ const MENU_HEADING = "shrink-0 truncate px-control-inset-x py-menu-heading-inset
  *
  * AN OPTION MAY CARRY A NOTE AFTER ITS LABEL (#519): a job's name after its code, at Ink 3 and
  * 8 on, cut before the code is, as 1b and 1i draw the jobs a dialog offers. A label marked
- * `strong` is set at 500 in even figures, as those lists and 1d's and 1f's draw a job's code.
+ * `strong` is set at 500 in even figures, as those lists draw a job's code — and 1d's and 1f's
+ * breadcrumb level did until #710.
  * Label and note are two boxes of the row, so assistive tech reads a space between them.
  *
  * A LIST THAT HOLDS ITS CHECK'S ROOM ON EVERY OPTION IS `checkSlot` (#540), the sort's: the check
@@ -62,12 +63,12 @@ const MENU_HEADING = "shrink-0 truncate px-control-inset-x py-menu-heading-inset
  * THE FIELD'S WIDTH, 6 UNDER IT, 5 INSIDE, ROWS AS TALL AS THE FIELD (Invoices 0a.29 and 0a.30: "a
  * list from a field takes the field's width"). A menu opened from anything but a field is
  * `ActionMenu` below, which the account at the rail's foot was the first to open (#478). **A
- * list a chip, the sort or a breadcrumb level opens fits its options whatever the button's width
- * (Invoices 0a.31)**, since none is a field: as wide as its longest option, 152 to 280 with its
- * room and its Edge counted (`--min-width-menu`, `--max-width-menu`), and its rows as tall as what
- * opened it — 32 under an inline level or a 32 chip (`rows="sm"`), "as tall as the control that
- * opens it, and 32 when that control is Inline". Until #706 a picker holding a value — the job's
- * chip, a breadcrumb level and the sort — never opened a list narrower than itself.
+ * list a chip or the sort opens fits its options whatever the button's width (Invoices 0a.31)**,
+ * since neither is a field: as wide as its longest option, 152 to 280 with its room and its Edge
+ * counted (`--min-width-menu`, `--max-width-menu`), and its rows as tall as what opened it — 32
+ * under a 32 chip (`rows="sm"`), "as tall as the control that opens it, and 32 when that control is
+ * Inline", as the breadcrumb's inline level was until #710. Until #706 a picker holding a value —
+ * the job's chip, that level and the sort — never opened a list narrower than itself.
  *
  * WHICH SIDE IT STANDS ON IS WHERE ITS BUTTON SITS IN ITS ROW, TURNED ONLY AT THE SCREEN'S EDGE
  * (Invoices 0a.32, 0a.33 and 0a.44, #706; `lib/controls.js:listPlacement` has the rule). A
@@ -124,7 +125,7 @@ export const HELD_ROW = "transition-[background-color] duration-0 pointer-coarse
  * EVERY MENU AND EVERY LIST OPENS ONE WAY (0a Menu, #659): from 0.98 and nothing, in 120ms on
  * `ease-out` (`--animate-menu`), grown from the corner by what opened it, and at once with
  * reduced motion, as the slide of 1l's pill is. `MENU_ENTRANCE` is the one class `Menu` and
- * `ActionMenu` both take, so a list a field, a chip, the sort or a breadcrumb level opens and
+ * `ActionMenu` both take, so a list a field, a chip or the sort opens and
  * a menu a button opens cannot part. The account's menu opened so from #495, and every other at
  * once until #659.
  */

@@ -216,9 +216,28 @@ export function run({ check, assert, log }) {
         handlers.map((name) => `${name}: asset.job?.[0]`).join(" | ")
     );
     check(
-        "  and reads off the form no job but the one the page was drawn on",
+        "  and reads off the form no job but the one the page was drawn on, and the list's (#710)",
         handlers.map((name) => `${name}: ${formKeys(handlerSource(record, name)).join(",")}`).join(" | "),
-        "recordAssetEventHandler: assetId,event,drawnJobId,checkedOutTo,event | retireAssetHandler: assetId,drawnJobId | updateAssetNoteHandler: assetId,drawnJobId,note,previous"
+        "recordAssetEventHandler: assetId,event,drawnJobId,checkedOutTo,event,job | retireAssetHandler: assetId,drawnJobId,job | updateAssetNoteHandler: assetId,drawnJobId,note,previous,job"
+    );
+    // THE LIST'S JOB IS READ ONTO THE LANDING'S ADDRESS ALONE (#710): every `formData.get("job")` in
+    // the item's two action files is `readListJob`'s argument, handed to the address a redirect
+    // lands on — the item's, or a deletion's list — so no plan, rule or write is handed it.
+    const listJobReads = (source) => {
+        const reads = (source.match(/formData\.get\("job"\)/g) ?? []).length;
+        const landings = (source.match(/redirect\((?:assetPath\([\w.]+|deletedLanding\(asset), readListJob\(formData\.get\("job"\)\)\)\);/g) ?? []).length;
+        return `${reads} ${landings}`;
+    };
+    const officeSource = parseFile("app/(assets)/assets/[assetId]/officeActions.js").source;
+    check(
+        "  the list's job is read onto the landing's address alone, in the item's actions and the office's (#710)",
+        `${listJobReads(record.source)} | ${listJobReads(officeSource)}`,
+        "6 6 | 2 2"
+    );
+    check(
+        "  and a planted action handing it to its plan is seen",
+        listJobReads('const plan = planTransition({ assetJobId: formData.get("job") });\nredirect(assetPath(asset.assetId, readListJob(formData.get("job"))));'),
+        "2 1"
     );
     const note = handlerSource(record, "updateAssetNoteHandler");
     assert(

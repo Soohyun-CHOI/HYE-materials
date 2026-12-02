@@ -63,7 +63,7 @@ const VIEW = "lib/assetListView.js";
 const SCOPE_READERS = {
     [LIST]: "the category list, which stands on the scope's job",
     [CATEGORY]: "a category's page, the same",
-    [ITEM]: "an asset's page, for its breadcrumb's job (#519, #581)",
+    [ITEM]: "an asset's page, for the job its breadcrumb leads back to (#581, #710)",
     "lib/assetListExport.js": "the list's export, a read of what the list shows (#553)",
     "lib/assetOfficeActs.js": "the office's job change, whose jobs are the list's by design (#583)",
 };
