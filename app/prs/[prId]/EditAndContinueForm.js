@@ -11,13 +11,13 @@
  * on the first category level while the DOM read `""` and `selectedIndex` 0. **It
  * is not this form's doing and not the category picker's:** the `Unit` select
  * here does it too, and it predates #367 by a year of issues, as do the Job,
- * Discipline, Vendor and Unit controls on `app/prs/new/PRForm.js`, which binds
+ * Vendor and Unit controls on `app/prs/new/PRForm.js`, which binds
  * its actions the same way. **Nothing is written wrongly, which is why it is
  * recorded rather than fixed:** the submission carries this component's state
  * through `itemsJson`, not the DOM's, so a second press of Save sends the values
  * the reader picked even while the controls look empty — what the refusal costs
  * is a screen emptier than the form it describes. `PRForm.js` was the exception
- * until #639: it sent its Discipline and Vendor from those two selects, so a second
+ * until #639: it sent two of its choices from their selects, so a second
  * press right after a refusal could send neither, and both go from state through
  * hidden inputs since. #367 made that path ordinary by
  * adding a refusal a signer can reach by half-picking a category, which is why

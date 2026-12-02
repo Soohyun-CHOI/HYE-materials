@@ -47,8 +47,8 @@ All live in `scripts/demo/` and all take the same two flags
 | Script | What it does |
 |---|---|
 | `reset_demo.mjs` | Wipe, then seed, then check. Dry run unless `--confirm`. Calls the two below rather than reimplementing them, passing this run's node flags through. |
-| `wipe_base.mjs` | Empties the demo's tables, children first. Keeps `Users`, `Material Categories`, `Asset Categories`, `Asset Category Groups`, `Assets`, `Asset Log`, `Jobs` and `Disciplines`. Dry run unless `--confirm`. |
-| `seed_full_demo.mjs` | Builds the whole demo set. Bootstraps its own Job, Discipline, vendors and addresses, so it runs on an empty base. `--cleanup` removes what it made; `--only=NAME,NAME` narrows both. |
+| `wipe_base.mjs` | Empties the demo's tables, children first. Keeps `Users`, `Material Categories`, `Asset Categories`, `Asset Category Groups`, `Assets`, `Asset Log` and `Jobs`. Dry run unless `--confirm`. |
+| `seed_full_demo.mjs` | Builds the whole demo set. Bootstraps its own Job, vendors and addresses, so it runs on an empty base. `--cleanup` removes what it made; `--only=NAME,NAME` narrows both. |
 | `mint_session.mjs` | Prints a sign-in link for an account with no mailbox. |
 | `_demo_ids.mjs` | Which record belongs to which scenario. Read by the seed's id table and by the reset's check, so the two cannot disagree. |
 
@@ -118,12 +118,12 @@ above after any rebuild and reconcile before presenting.
 other way. That includes `authz-fixture@` and `scoped-fixture@`, which the
 authorization checks and Act VI both need.
 
-The wipe keeps the catalogs, the jobs and their disciplines, and the assets and
-their log as well, so the real company jobs are never deleted; `wipe_base.mjs`
-says why for each. `scripts/import/import_jobs.py` syncs the jobs from the monthly
-closing reports, which are not in the repo. It writes Job Code, Job Name and
-Business Unit only — no PIC, no manager, no address, no Disciplines — and it skips
-any code off the `##-USA-@@` pattern, which is why it never touches the demo Job.
+The wipe keeps the catalogs, the jobs, and the assets and their log as well, so
+the real company jobs are never deleted; `wipe_base.mjs` says why for each.
+`scripts/import/import_jobs.py` syncs the jobs from the monthly closing reports,
+which are not in the repo. It writes Job Code, Job Name and Business Unit only —
+no PIC, no manager, no address — and it skips any code off the `##-USA-@@`
+pattern, which is why it never touches the demo Job.
 
 ## Verified
 

@@ -26,7 +26,7 @@
 // Items, 1 Invoice + Invoice Items, and deletes all of them in
 // this same run through scripts/tests/_fixtures.mjs (#171). Creates nothing in
 // Vercel Blob. Reuses (never modifies, never deletes) two existing Vendors and
-// one existing Discipline.
+// one existing Job.
 //
 // Exit codes: 0 all clear, 1 something failed OR this run left rows on the base,
 // 2 clean but incomplete.
@@ -49,7 +49,7 @@ import { createInvoiceItem } from "../../lib/airtable/invoiceItems.js";
 import { uninvoicedQty, hasUninvoicedItems } from "../../lib/poItemQty.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
-import { getAllDisciplines } from "../../lib/airtable/disciplines.js";
+import { getAllJobs } from "../../lib/airtable/jobs.js";
 import { base, TABLES, _debugLockKeys } from "../../lib/airtable/client.js";
 import { formulaString } from "../../lib/airtableFormula.js";
 import { createFixtures } from "./_fixtures.mjs";
@@ -280,13 +280,13 @@ console.log("\nPart 0 — collectMaterialsCacheEntries (grouping + skips, no DB)
 
 let complete = false;
 // ---------------------------------------------------------------------------
-const [users, vendors, disciplines] = await Promise.all([getActiveUsers(), getAllVendors(), getAllDisciplines()]);
+const [users, vendors, jobs] = await Promise.all([getActiveUsers(), getAllVendors(), getAllJobs()]);
 const requester = users[0];
 const [vendorA, vendorB] = vendors;
-const discipline = disciplines[0];
+const job = jobs[0];
 
-if (!requester || !vendorA || !vendorB || !discipline) {
-    incomplete = "need one active User, TWO Vendors and one Discipline in the base";
+if (!requester || !vendorA || !vendorB || !job) {
+    incomplete = "need one active User, TWO Vendors and one Job in the base";
     console.log(`\n  SKIP  ${incomplete}`);
 } else {
   // EVERY FIXTURE THIS RUN CREATES IS DELETED BELOW, so an unexpected throw in
@@ -300,7 +300,7 @@ if (!requester || !vendorA || !vendorB || !discipline) {
   // lower `pass`; a THROW was not. The cleanup sits outside this block precisely
   // so it always runs.
   try {
-    console.log(`\nFixture context: vendors "${vendorA.vendorName}" / "${vendorB.vendorName}", discipline "${discipline.disciplineLabel}" (reused, not modified)`);
+    console.log(`\nFixture context: vendors "${vendorA.vendorName}" / "${vendorB.vendorName}", job "${job.jobCode}" (reused, not modified)`);
 
     // -----------------------------------------------------------------------
     console.log("\nPart A — Materials identity: one natural key, one row:");
@@ -513,7 +513,7 @@ if (!requester || !vendorA || !vendorB || !discipline) {
     // Vendor A. Item X twice (dedupe + both linked), one unit-less ordered item
     // (skipped), one other material.
     const pr1 = await createPR({
-        requesterId: requester.id, disciplineId: discipline.id, vendorId: vendorA.id,
+        requesterId: requester.id, jobId: job.id, vendorId: vendorA.id,
         notes: `${TAG} vendor A`,
     });
     track("prs", pr1.id);
@@ -571,7 +571,7 @@ if (!requester || !vendorA || !vendorB || !discipline) {
 
     // Vendor B buys the same material: one identity, a second price.
     const pr2 = await createPR({
-        requesterId: requester.id, disciplineId: discipline.id, vendorId: vendorB.id,
+        requesterId: requester.id, jobId: job.id, vendorId: vendorB.id,
         notes: `${TAG} vendor B`,
     });
     track("prs", pr2.id);
@@ -597,7 +597,7 @@ if (!requester || !vendorA || !vendorB || !discipline) {
     await updatePO(gen2.poRecordId, { status: "Signed", presidentSigned: true, presidentSignedAt: new Date().toISOString() });
 
     const pr3 = await createPR({
-        requesterId: requester.id, disciplineId: discipline.id, vendorId: vendorA.id,
+        requesterId: requester.id, jobId: job.id, vendorId: vendorA.id,
         notes: `${TAG} withdrawn`,
     });
     track("prs", pr3.id);

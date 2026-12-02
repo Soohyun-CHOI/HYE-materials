@@ -325,8 +325,8 @@ written beside it now rather than left to be re-derived.
   hidden and the grouping does the work.
 - **THE CONDITION FOR A SEARCHABLE CONTROL IS MEASURABLE**, which is what keeps
   this from being a judgment somebody re-opens: when the second group no longer
-  fits a screen — about twenty rows — the shape is
-  `app/admin/disciplines/new/JobCombobox.js`. Three addresses today.
+  fits a screen — about twenty rows — the shape is a
+  searchable combobox (`app/components/Controls.js`). Three addresses today.
 
 #### The way out saves the draft first
 

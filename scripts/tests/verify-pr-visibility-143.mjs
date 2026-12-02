@@ -35,7 +35,7 @@ import { createSigner } from "../../lib/airtable/prSigners.js";
 import { createEditRequest, resolveEditRequest } from "../../lib/airtable/prEditRequests.js";
 import { getUserByEmail, getUserByRecordId, getActiveUsers } from "../../lib/airtable/users.js";
 import { createAuthToken } from "../../lib/airtable/authTokens.js";
-import { getAllDisciplines } from "../../lib/airtable/disciplines.js";
+import { getAllJobs } from "../../lib/airtable/jobs.js";
 import { base, TABLES } from "../../lib/airtable/client.js";
 import { createFixtures } from "./_fixtures.mjs";
 import { userName } from "../../lib/userName.js";
@@ -105,7 +105,7 @@ try {
     if (!fixture) throw new Error(`${FIXTURE_EMAIL} not found — it is a permanent fixture, see CLAUDE.md`);
     const owner = (await getActiveUsers()).find((u) => u.id !== fixture.id);
     if (!owner) throw new Error("Need a second active user to own the fixture PR.");
-    const discipline = (await getAllDisciplines())[0];
+    const job = (await getAllJobs())[0];
 
     console.log(`Fixture user: ${userName(fixture)} [${fixture.id}] role=${fixture.role} isAdmin=${fixture.isAdmin}`);
     console.log(`PR owner:     ${userName(owner)} [${owner.id}]`);
@@ -115,7 +115,7 @@ try {
     check("fixture user is a non-Admin Employee", fixture.role === "Employee" && !fixture.isAdmin, true);
 
     const created = await createPR({
-        requesterId: owner.id, disciplineId: discipline.id,
+        requesterId: owner.id, jobId: job.id,
         notes: `${TAG} verification — safe to delete`,
     });
     track("prs", created.id);

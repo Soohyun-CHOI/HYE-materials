@@ -5,7 +5,6 @@ import { getAllJobs } from "@/lib/airtable/jobs";
 import { accessibleJobs } from "@/lib/deliveryAccess";
 import { CLOSED_JOB_COPY, noOpenJob, offeredJobs } from "@/lib/closedJob";
 import { requestJobId } from "@/lib/prKind";
-import { getAllDisciplines } from "@/lib/airtable/disciplines";
 import { getAllVendors } from "@/lib/airtable/vendors";
 import { getActiveUsers } from "@/lib/airtable/users";
 import { getCategoryTree } from "@/lib/airtable/materialCategories";
@@ -40,9 +39,8 @@ async function renderNewPRPage({ searchParams }) {
     // of memory. The job's default itself costs nothing at all: `getAllJobs`
     // already carries `deliveryAddress` (#384). Measured on this render: 14
     // operations before, 15 after.
-    const [jobs, disciplines, vendors, users, categories, addresses] = await Promise.all([
+    const [jobs, vendors, users, categories, addresses] = await Promise.all([
         getAllJobs(),
-        getAllDisciplines(),
         getAllVendors(),
         getActiveUsers(),
         getCategoryTree(),
@@ -59,13 +57,12 @@ async function renderNewPRPage({ searchParams }) {
     const drafts = await getDraftsByRequester(user.id);
 
     // Issue #74 — lightweight row labels for the list modal, built entirely
-    // from getDraftsByRequester's fields (Discipline/Vendor names resolved from the
+    // from getDraftsByRequester's fields (Job code and Vendor name resolved from the
     // already-loaded lists) so listing costs no extra per-draft fetches.
     const draftList = drafts.map((d) => ({
         prId: d.prId,
         createdAt: d.createdAt,
-        disciplineLabel:
-            disciplines.find((x) => x.id === d.discipline?.[0])?.disciplineLabel || null,
+        jobCode: jobs.find((j) => j.id === d.job?.[0])?.jobCode || null,
         vendorName: vendors.find((v) => v.id === d.vendor?.[0])?.vendorName || null,
         total: d.totalAmount ?? d.itemsSubtotal ?? 0,
     }));
@@ -91,9 +88,7 @@ async function renderNewPRPage({ searchParams }) {
         ? {
               prId: initialDraft.prId,
               createdAt: chosenDraft.createdAt,
-              disciplineLabel:
-                  disciplines.find((x) => x.id === initialDraft.disciplineId)
-                      ?.disciplineLabel || null,
+              jobCode: jobs.find((j) => j.id === initialDraft.jobId)?.jobCode || null,
               vendorName: vendors.find((v) => v.id === initialDraft.vendorId)?.vendorName || null,
               itemCount: initialDraft.items.length,
           }
@@ -104,7 +99,7 @@ async function renderNewPRPage({ searchParams }) {
     // and the President. That function is the app's one "may this person act on this
     // job" — the overage draft and the direct-purchase claim already raise a request on
     // it — and `docs/notes/naming.md` records why its name still says deliveries. The
-    // actions ask the same of the discipline a save or a submission names, so this list
+    // actions ask the same of the job a save or a submission names, so this list
     // is what the screen offers and not what the server trusts.
     //
     // THE READER'S OWN COME FIRST, AND FOR A REQUESTER THEY ARE ALL THERE IS: the office
@@ -124,13 +119,13 @@ async function renderNewPRPage({ searchParams }) {
     // A DRAFT OPENED HERE CAN HOLD A JOB THE READER IS NO LONGER OFFERED — written before
     // #639 on any job, or on one the office has since taken them off. The form shows it,
     // as a choice that cannot be picked again, because a control showing some other job
-    // over the draft's own discipline would be a screen contradicting its draft; saving
+    // over the draft's own would be a screen contradicting its draft; saving
     // or submitting it is refused, in words saying to pick one of their own.
     const unofferedJob = initialDraft?.jobId
         ? (jobs.find((j) => j.id === initialDraft.jobId && !reachableJobs.includes(j)) ?? null)
         : null;
     // #488 — THE DRAFT OPENED HERE KEEPS THE JOB IT STANDS ON ONCE THAT JOB HAS CLOSED: its
-    // discipline's, or before it has one the job its direct purchase was recorded on
+    // own, or before it has one the job its direct purchase was recorded on
     // (`requestJobId`). The form offers it while it edits that draft and no other — a reader
     // who declines the resume prompt is writing a new request, which a closed job is not
     // offered to — and the actions ask the same of the draft a save re-targets.
@@ -160,7 +155,6 @@ async function renderNewPRPage({ searchParams }) {
                 unofferedJob={unofferedJob}
                 heldJob={heldJob}
                 noOpenJobNotice={noOpenJobAs ? CLOSED_JOB_COPY.noOpenJob.request[noOpenJobAs] : null}
-                disciplines={disciplines}
                 vendors={vendors}
                 users={users}
                 categories={categories}

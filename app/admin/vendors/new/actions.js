@@ -14,8 +14,7 @@ import { withOpsLabel } from "@/lib/airtableOps";
 // Server Component that hands the action straight to `<form action={…}>`, a binding
 // that discards the return value — so there is no `state` for a returned `{ error }`
 // to land in and no error slot on the screen at all. That is also why this handler
-// has no `{ error }` return of its own: it creates and redirects. The sibling at
-// `/admin/disciplines/new` returns, because its form goes through `useActionState`.
+// has no `{ error }` return of its own: it creates and redirects.
 // **A thrown message is not screen copy here**: this app has no `error.js` or
 // `global-error.js` anywhere, so nothing in it renders one — see
 // `docs/notes/authorization.md` for what changes on the day that stops being true.

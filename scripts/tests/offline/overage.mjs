@@ -1116,7 +1116,7 @@ export function run({ check, log, assert }) {
             everySentence.some((t) => t.includes("More is invoiced than was delivered"))
     );
     // An ordered item is never a line: each item table's row takes its own table's
-    // name (#303). `line` named a Job's child, the table #280 renamed `Disciplines`.
+    // name (#303). `line` named a Job's child, the table #280 renamed and #708 removed.
     assert(
         'no message calls an ordered item a "line"',
         !everySentence.some((t) => /\bline(s)?\b/i.test(t))

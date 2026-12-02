@@ -23,7 +23,7 @@
 // Fixtures: 3 PRs + PR Items, 3 POs + PO Items, and the Materials / Material
 // Prices rows #18's cache writes for them — all deleted in this same run through
 // scripts/tests/_fixtures.mjs (#171). Creates nothing in Vercel Blob. Reuses
-// (never modifies, never deletes) two Vendors, one Discipline, and the authz-fixture
+// (never modifies, never deletes) two Vendors, one Job, and the authz-fixture
 // user.
 //
 // Exit codes: 0 all clear, 1 something failed OR this run left rows on the base,
@@ -39,7 +39,7 @@ import { updatePO } from "../../lib/airtable/purchaseOrders.js";
 import { generatePOForApprovedPR } from "../../lib/poGeneration.js";
 import { getActiveUsers, getUserByEmail } from "../../lib/airtable/users.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
-import { getAllDisciplines } from "../../lib/airtable/disciplines.js";
+import { getAllJobs } from "../../lib/airtable/jobs.js";
 import { base, TABLES } from "../../lib/airtable/client.js";
 import { createFixtures } from "./_fixtures.mjs";
 import { printProvenance } from "./_provenance.mjs";
@@ -197,19 +197,19 @@ const track = fixtures.track;
 console.log("\nPart A — fixtures: two vendors, one material, plus a withdrawn PO");
 
 let complete = false;
-const [users, vendors, disciplines, fixtureUser] = await Promise.all([
+const [users, vendors, jobs, fixtureUser] = await Promise.all([
     getActiveUsers(),
     getAllVendors(),
-    getAllDisciplines(),
+    getAllJobs(),
     getUserByEmail(FIXTURE_EMAIL),
 ]);
 
 const admin = users.find((u) => u.isAdmin === true);
 const [vendorA, vendorB] = vendors;
-const discipline = disciplines[0];
+const job = jobs[0];
 
-if (!admin || !vendorA || !vendorB || !discipline) {
-    incomplete = "need an Admin user, TWO Vendors and one Discipline in the base";
+if (!admin || !vendorA || !vendorB || !job) {
+    incomplete = "need an Admin user, TWO Vendors and one Job in the base";
 } else if (!fixtureUser) {
     incomplete = `${FIXTURE_EMAIL} is missing — it is the permanent non-Admin fixture this check needs`;
 }
@@ -235,10 +235,9 @@ if (incomplete) {
     check("the fixture user is not an Admin", fixtureUser.isAdmin === true, false);
     check("and not a President", fixtureUser.role, "Employee");
     const fixtureJobs = fixtureUser.assignedJobs || [];
-    const disciplineJob = discipline.job?.[0];
     assert(
-        `and not assigned to the fixture discipline's Job (assigned to ${fixtureJobs.length})`,
-        !disciplineJob || !fixtureJobs.includes(disciplineJob)
+        `and not assigned to the fixture Job (assigned to ${fixtureJobs.length})`,
+        !fixtureJobs.includes(job.id)
     );
     assert("the requester is someone else", admin.id !== fixtureUser.id);
 
@@ -258,7 +257,7 @@ if (incomplete) {
 
     async function makePO({ vendorId, qty, unitPrice, extraItem }) {
         const pr = await createPR({
-            requesterId: admin.id, disciplineId: discipline.id, vendorId,
+            requesterId: admin.id, jobId: job.id, vendorId,
             notes: `${TAG} fixture`,
         });
         track("prs", pr.id);

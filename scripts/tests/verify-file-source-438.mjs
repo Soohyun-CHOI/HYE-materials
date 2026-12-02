@@ -232,7 +232,7 @@ async function draftState(recordId) {
         status: record.get("Status") ?? null,
         notes: record.get("Notes") ?? "",
         vendor: record.get("Vendor") || [],
-        discipline: record.get("Discipline") || [],
+        job: record.get("Job") || [],
         address: record.get("Delivery Address") || [],
         shippingFee: record.get("Shipping Fee") ?? null,
         items: record.get("PR Items") || [],
@@ -317,7 +317,7 @@ try {
     ok("the job has a delivery address to record against", Boolean(addressId));
     const unitPrice = orderedItem?.unitPrice;
     ok("  and the ordered item has a price to invoice it at", Number.isFinite(unitPrice) && unitPrice > 0, String(unitPrice));
-    const targetsHold = pass && Boolean(pr?.discipline?.[0] && vendorRecordId);
+    const targetsHold = pass && Boolean(pr?.job?.[0] && vendorRecordId);
 
     // --- B -----------------------------------------------------------------
     console.log("\nB — two sessions, and that the server is running this tree");
@@ -389,7 +389,7 @@ try {
             { categoryCodes: ["", "", "", leafCode], size, unit: "EA", qty: "1", unitPrice: "1", remark: "", quotationIndex: 0 },
         ]);
     const requestFields = (overrides) => ({
-        disciplineId: pr.discipline[0],
+        jobId: pr.job[0],
         vendorId: vendorRecordId,
         notes: `${TAG}-R`,
         shippingFee: "",

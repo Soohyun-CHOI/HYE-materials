@@ -1,5 +1,5 @@
 // Empties every table on the base but the ones it keeps — Users, the material and asset
-// catalogs, the jobs and their disciplines, and the assets and their log (`KEPT`,
+// catalogs, the jobs, and the assets and their log (`KEPT`,
 // `KEPT_FOR_THEIR_LINKS`, in `_wipe_tables.mjs` with the order it empties the rest in, since
 // #575 had `reset_demo.mjs` read them too). This said every table but Users, which stopped
 // being true when #358 began keeping more.
@@ -27,10 +27,9 @@
 //   Jobs           scripts/import/import_jobs.py --folder ./data restores the 36 real
 //                  company jobs from the six Excel files in the repo. It writes Job
 //                  Code, Job Name and Business Unit ONLY — no PIC, no manager, no
-//                  address, no Disciplines — and it skips any code off the `##-USA-@@`
+//                  address — and it skips any code off the `##-USA-@@`
 //                  pattern, which is why it can never make the demo Job.
-//   Jobs/Disciplines/  scripts/demo/seed_demo_fixtures.mjs makes the demo Job, its
-//                  Discipline,
+//   Jobs/          scripts/demo/seed_demo_fixtures.mjs makes the demo Job,
 //   Vendors/       "Lone Star Pipe & Supply" and both. seed_full_demo.mjs calls it,
 //   Addresses      so seeding on an empty base is one command.
 //   everything     scripts/demo/seed_full_demo.mjs, plus the three older per-issue
@@ -148,4 +147,4 @@ if (leaked) {
 
 console.log(`Done — ${totalRows} records deleted, ${[...KEPT, ...KEPT_FOR_THEIR_LINKS].join(", ")} untouched.`);
 console.log("");
-console.log("Next: scripts/demo/seed_full_demo.mjs   (it bootstraps its own Job, Discipline and vendors)");
+console.log("Next: scripts/demo/seed_full_demo.mjs   (it bootstraps its own Job and vendors)");

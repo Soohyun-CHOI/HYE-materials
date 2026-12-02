@@ -30,7 +30,7 @@
 // image page is asked where that band landed: a picture drawn on its side puts it on
 // the left or the right.
 //
-// WHAT IT REUSES: one vendor, one discipline and one requester, each of which gains a
+// WHAT IT REUSES: one vendor, one job and one requester, each of which gains a
 // reverse-link and nothing else. Everything else it makes it deletes, and the one
 // Blob object it does not own — each order document, uploaded by the app — is looked
 // for afterwards by name, since the app's own cleanup is what should remove it.
@@ -55,7 +55,7 @@ import { createItem } from "../../lib/airtable/prItems.js";
 import { createQuotation } from "../../lib/airtable/quotations.js";
 import { getPOByRecordId, updatePO } from "../../lib/airtable/purchaseOrders.js";
 import { getUserByEmail } from "../../lib/airtable/users.js";
-import { getAllDisciplines } from "../../lib/airtable/disciplines.js";
+import { getAllJobs } from "../../lib/airtable/jobs.js";
 import { generatePOForApprovedPR } from "../../lib/poGeneration.js";
 import { confirmIngestThenDelete } from "../../lib/blobIngest.js";
 import { PO_QUOTATIONS_COPY } from "../../lib/poQuotations.js";
@@ -248,10 +248,10 @@ const FAKE_387 = {
 
 // ── the orders ──────────────────────────────────────────────────────────────
 
-async function makeOrder({ key, notes, files, reverseLinks = false, requester, discipline }) {
+async function makeOrder({ key, notes, files, reverseLinks = false, requester, job }) {
     const pr = await createPR({
         requesterId: requester.id,
-        disciplineId: discipline.id,
+        jobId: job.id,
         vendorId: VENDOR_RECORD_ID,
         notes: `${TAG} ${notes}`,
     });
@@ -384,9 +384,9 @@ async function appObjectsLeft(order) {
 try {
     console.log(`\nThe fixtures (run ${TAG})`);
     const requester = await getUserByEmail(ADMIN_EMAIL);
-    const discipline = (await getAllDisciplines())[0];
-    assert("a requester and a discipline resolve", Boolean(requester?.id && discipline?.id));
-    const who = { requester, discipline };
+    const job = (await getAllJobs())[0];
+    assert("a requester and a job resolve", Boolean(requester?.id && job?.id));
+    const who = { requester, job };
 
     const orders = {
         A: await makeOrder({ key: "A", notes: "one photograph", files: [await photograph("Photo quote")], ...who }),

@@ -85,7 +85,6 @@ const SECTION_OF_ROUTE = {
     "/[...address]": null,
     "/addresses/new": null,
     "/admin/categories/new": null,
-    "/admin/disciplines/new": null,
     "/admin/jobs/new": null,
     "/admin/vendors/new": null,
     "/deliveries": "deliveries",

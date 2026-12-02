@@ -81,12 +81,10 @@ Invoice Total is right-aligned currency and is the vendor's own figure, never a
 computed one.
 
 **`Job` arrived in #314 and this list had carried nothing like it.** The other three
-document lists all did — `/prs` and `/pos` headed `Job / Discipline` and
-`/deliveries` headed `Job` — so the office, which #211 gave every invoice on the
-base, read this one with no way to tell which site the material was for. It is the
-job code alone, and an em dash where the app cannot name one. **No discipline
-appears here or on any of the four:** a discipline is how a request is filed, so it
-stays on the two screens that hold one.
+document lists all did — `/prs` and `/pos` folded a second field into the job's
+cell and `/deliveries` headed `Job` — so the office, which #211 gave every invoice
+on the base, read this one with no way to tell which site the material was for. It
+is the job code alone, and an em dash where the app cannot name one.
 
 **A job code is not a value a person composes, and that changes what the column is
 for.** Its shape is fixed, so the cell is matched and looked up rather than read as
@@ -94,8 +92,8 @@ words — which is why it can be narrow, and why it is a poor column to scan for
 row. A design that treats it as a name will give it width it cannot use.
 
 **An invoice holds no job, which is why this is the only one of the four that needed
-a judgment behind it.** A delivery holds a `Job` link and a request reaches one
-through its discipline; an invoice reaches one only by walking to the order it
+a judgment behind it.** A delivery and a request each hold a `Job` link; an invoice
+reaches one only by walking to the order it
 charges and the request behind that. **It is the same walk this screen's row gate
 already makes**, so the column costs no query of its own — and it is resolved by one
 function that takes no reader, which is the whole of what keeps two readers from

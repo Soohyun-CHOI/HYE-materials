@@ -41,14 +41,10 @@ async function renderPRListPage({ searchParams }) {
     const user = await requireUser();
     const sp = await searchParams;
 
-    // #314 — `getAllDisciplines()` WAS THE FOURTH AND IS GONE WITH THE COLUMN. It
-    // bought one thing, the Discipline NAME for the `Job / Discipline` cell, and this
-    // list heads `Job` now: a discipline is how a request is FILED rather than where
-    // the material went, so it belongs to the documents that hold one and not to the
-    // row a reader scans. It is on this request's own screen, beside its job.
-    // Removing the render and leaving the read would have cost this page an operation
-    // for nothing and broken nothing — `offline/job-column.mjs` is what asserts the
-    // read went with it.
+    // #314 — THE FOURTH READ WENT WITH THE COLUMN. It bought one thing, a second
+    // name in the job's cell, and this list heads `Job` now. Removing the render and
+    // leaving the read would have cost this page an operation for nothing and broken
+    // nothing — `offline/job-column.mjs` is what asserts the read went with it.
     const [allPRs, jobs, vendors] = await Promise.all([
         getSubmittedPRs(),
         getAllJobs(),

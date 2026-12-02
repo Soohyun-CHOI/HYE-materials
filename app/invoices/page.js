@@ -133,7 +133,7 @@ async function renderInvoiceListPage({ searchParams }) {
 
     // #314 — the job each invoice charges for, from the records the walk above already
     // resolved. No query: the orders and the requests are in hand, and a request
-    // carries `Job` as a lookup through its discipline.
+    // carries its `Job` link.
     const jobByInvoice = jobForInvoices({ invoiceItems, poById, prById });
 
     // Issue #166 — whether what each invoice invoiced for has been delivered, as the

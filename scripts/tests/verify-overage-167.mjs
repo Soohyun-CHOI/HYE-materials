@@ -59,7 +59,7 @@ import { createInvoiceItem, getItemsByInvoice } from "../../lib/airtable/invoice
 import { getQuotationsByPR } from "../../lib/airtable/quotations.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
-import { getAllDisciplines } from "../../lib/airtable/disciplines.js";
+import { getAllJobs } from "../../lib/airtable/jobs.js";
 import { base, TABLES } from "../../lib/airtable/client.js";
 import { getOverageBannerFacts, getOverageBannerFactsForPO, getOverageContext, createOverageDraft } from "../../lib/overage.server.js";
 import { OVERAGE_BLOCKED, describeOverageBanner, isOverageApplied, resolveOriginalPOItem } from "../../lib/overage.js";
@@ -243,25 +243,25 @@ try {
         }
     }
 
-    const [users, vendors, disciplines] = await Promise.all([getActiveUsers(), getAllVendors(), getAllDisciplines()]);
+    const [users, vendors, jobs] = await Promise.all([getActiveUsers(), getAllVendors(), getAllJobs()]);
     const requester = users[0];
     const signer = users[1] ?? users[0];
     const vendor = vendors[0];
-    const discipline = disciplines.find((l) => l.jobId);
-    if (!requester || !vendor || !discipline) {
-        incomplete = "need one active User, one Vendor and one Discipline attached to a Job";
+    const job = jobs[0];
+    if (!requester || !vendor || !job) {
+        incomplete = "need one active User, one Vendor and one Job";
         console.log(`\n  SKIP  ${incomplete}`);
         throw new Error("__skip__");
     }
     console.log(
-        `\nFixture context: vendor "${vendor.vendorName}", discipline "${discipline.disciplineLabel}" (both reused, not modified)`
+        `\nFixture context: vendor "${vendor.vendorName}", job "${job.jobCode}" (both reused, not modified)`
     );
 
     /** One PR + one item -> approve -> PO. Returns the PO and its one ordered item. */
     async function makeOrder({ itemName, qty, unitPrice = 12 }) {
         const pr = await createPR({
             requesterId: requester.id,
-            disciplineId: discipline.id,
+            jobId: job.id,
             vendorId: vendor.id,
             notes: `${TAG} fixture`,
         });
@@ -304,8 +304,8 @@ try {
     /** One delivery whose rows the caller describes, over-delivery included. */
     async function deliver({ rows, receivedDate }) {
         const delivery = await createDelivery({
-            jobRecordId: discipline.jobId,
-            deliveryAddressRecordId: await deliveryAddressFor(discipline.jobId),
+            jobRecordId: job.id,
+            deliveryAddressRecordId: await deliveryAddressFor(job.id),
             vendorRecordId: vendor.id,
             packingListPORecordId: null,
             receivedDate,

@@ -219,18 +219,18 @@ try {
         incomplete = true;
     }
 
-    const [disciplines, vendors, addresses, categories] = await Promise.all([
-        base(TABLES.DISCIPLINES).select({ maxRecords: 1 }).all(),
+    const [jobs, vendors, addresses, categories] = await Promise.all([
+        base(TABLES.JOBS).select({ filterByFormula: "{Closed Date} = BLANK()", maxRecords: 1 }).all(),
         base(TABLES.VENDORS).select({ maxRecords: 1 }).all(),
         base(TABLES.ADDRESSES).select({ maxRecords: 1 }).all(),
         base(TABLES.MATERIAL_CATEGORIES).select({ maxRecords: 1 }).all(),
     ]);
-    const disciplineId = disciplines[0]?.id;
+    const jobId = jobs[0]?.id;
     const vendorId = vendors[0]?.id;
     const addressId = addresses[0]?.id;
     const leafCode = categories[0]?.get("Level 4 Code");
     const codes = [1, 2, 3, 4].map((n) => categories[0]?.get(`Level ${n} Code`));
-    ok("the base has a discipline, a vendor, an address and a category", Boolean(disciplineId && vendorId && addressId && leafCode));
+    ok("the base has an open job, a vendor, an address and a category", Boolean(jobId && vendorId && addressId && leafCode));
 
     const itemRow = (qty, unitPrice) =>
         JSON.stringify([
@@ -251,7 +251,7 @@ try {
     }
     const draftBody = (itemsJson, shippingFee = "0") => {
         const body = new FormData();
-        body.set("disciplineId", disciplineId);
+        body.set("jobId", jobId);
         body.set("vendorId", vendorId);
         body.set("deliveryAddressId", addressId);
         body.set("notes", TAG);
@@ -342,7 +342,7 @@ try {
     if (cookie) {
         const turnPR = await createPR({
             requesterId: null,
-            disciplineId,
+            jobId,
             vendorId,
             deliveryAddressId: addressId,
             notes: `${TAG}-TURN`,
@@ -393,7 +393,7 @@ try {
     console.log("\nE — the freeze, against a row the app could not have written");
     const brokenPR = await createPR({
         requesterId: null,
-        disciplineId,
+        jobId,
         vendorId,
         deliveryAddressId: addressId,
         notes: `${TAG}-FREEZE`,
@@ -442,7 +442,7 @@ try {
     console.log("\nF — every service writer, both values");
     const feePR = await createPR({
         requesterId: null,
-        disciplineId,
+        jobId,
         vendorId,
         deliveryAddressId: addressId,
         notes: `${TAG}-FEE`,
@@ -452,7 +452,7 @@ try {
     ok("createPR accepts a whole-cent shipping fee", true);
     ok(
         "  and refuses a sub-cent one",
-        (await threw(() => createPR({ disciplineId, vendorId, notes: `${TAG}-BAD`, shippingFee: 1.005 })))?.code ===
+        (await threw(() => createPR({ jobId, vendorId, notes: `${TAG}-BAD`, shippingFee: 1.005 })))?.code ===
             PRECISION_BLOCKED
     );
     ok(

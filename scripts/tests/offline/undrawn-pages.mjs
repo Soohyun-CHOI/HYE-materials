@@ -62,7 +62,6 @@ const MEASURES = {
 const UNDRAWN_PAGES = {
     "app/addresses/new/page.js": ["form"],
     "app/admin/categories/new/page.js": ["notice", "form"],
-    "app/admin/disciplines/new/page.js": ["notice", "form"],
     "app/admin/jobs/new/page.js": ["notice", "form"],
     "app/admin/vendors/new/page.js": ["notice", "form"],
     "app/deliveries/[deliveryId]/edit/page.js": ["delivery", "delivery"],

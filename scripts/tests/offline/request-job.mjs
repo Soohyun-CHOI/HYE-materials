@@ -9,24 +9,24 @@
 //      change made for deliveries that would move what a request may be raised on fails
 //      in the file that names the request.
 //   2. THE TWO WRITES ASK IT. `saveDraftAction` and `createPRAction` each call
-//      `jobRefusal` with the session's user and the discipline the submission names,
-//      outside every `try`, before `persistPRFromForm`, and let its answer decide a
-//      return. The submit asks it before `findDuplicatePR` too, whose warning names
-//      another request on the discipline, who raised it and when. `jobRefusal` reads the
-//      disciplines and asks the rule of the discipline's `jobId`, and the brief quotes
-//      the sentence it answers with.
+//      `judgeJob` with the session's user and the job the submission names, outside
+//      every `try`, before `persistPRFromForm`, and return its refusal when it has one.
+//      The submit asks it before `findDuplicatePR` too, whose warning names another
+//      request on the job, who raised it and when, and hands that check the job it
+//      judged. `judgeJob` reads the jobs and asks the rule of the one the submission
+//      names (#708), and the brief quotes the sentence it answers with.
 //   3. THE SCREEN OFFERS WHAT THE RULE ADMITS. The page builds both job lists out of
 //      `accessibleJobs` rather than out of the whole table — the open ones among them since
 //      #488, which `closed-job.mjs` holds with the rest of that rule — and the form draws a draft's
 //      job the reader is not offered as a `disabled` option, only while it is the one
-//      chosen. The discipline the actions judge, and the vendor beside it, are sent from
-//      the form's state by hidden inputs, since a select React has reset sends nothing.
+//      chosen. The job the actions judge, and the vendor beside it, are sent from the
+//      form's state by hidden inputs, since a select React has reset sends nothing.
 //
 // WHAT IT CANNOT SEE. Source order is not execution order (`_ast.mjs`): a call inside
 // `if (false)` passes. Whether a refused save writes nothing, whether the dropdown draws
 // one list or two groups, and which words reach the red line are browser work, walked on
-// the test base for #639. That the `Discipline` a request stores is the one judged rests
-// on `persistPRFromForm` writing the parsed `disciplineId`, which nothing here reads.
+// the test base for #639. That the `Job` a request stores is the one judged rests on
+// `persistPRFromForm` writing the parsed `jobId`, which nothing here reads.
 //
 // EXIT CODES, per docs/notes/verification.md: 0 all clear, 1 something failed.
 
@@ -66,11 +66,13 @@ function boundAwaitOf(fn, callee) {
     return name;
 }
 
-/** Does an `if (name) return ...` sit inside `fn`? */
-function returnsOn(fn, name) {
+/** Does an `if (name.refusal) return ...` sit inside `fn`? */
+function returnsRefusal(fn, name) {
     let found = false;
     walk(fn, (n) => {
-        if (n.type !== "IfStatement" || n.test?.type !== "Identifier" || n.test.name !== name) return;
+        const t = n.test;
+        if (n.type !== "IfStatement" || t?.type !== "MemberExpression") return;
+        if (t.object?.name !== name || t.property?.name !== "refusal") return;
         const body = n.consequent?.type === "BlockStatement" ? n.consequent.body[0] : n.consequent;
         if (body?.type === "ReturnStatement") found = true;
     });
@@ -154,7 +156,7 @@ export function run({ check, assert, log }) {
     check("  not on a job they are not assigned to", canAccessJobDeliveries(requester, ELSEWHERE), false);
     check("the office on a job of nobody's", canAccessJobDeliveries(office, ELSEWHERE), true);
     check("the President on a job of nobody's", canAccessJobDeliveries(president, ELSEWHERE), true);
-    check("a discipline with no job is nobody's, the office's included", canAccessJobDeliveries(office, null), false);
+    check("no job is anybody's, the office's included", canAccessJobDeliveries(office, null), false);
     const jobs = [
         { id: ON_SITE, jobCode: "26-A" },
         { id: ELSEWHERE, jobCode: "26-B" },
@@ -164,38 +166,57 @@ export function run({ check, assert, log }) {
 
     // ── 2: the two writes ask it ───────────────────────────────────────────
     log("");
-    log("both writes ask it of the discipline they name, before they write:");
+    log("both writes ask it of the job they name, before they write:");
     const actions = parseFile("app/prs/new/actions.js");
-    const judge = resolveFunction(actions.ast, "jobRefusal");
-    assert("jobRefusal exists", Boolean(judge));
-    assert("  and reads the disciplines the form's picker was built from", callsTo(judge, "getAllDisciplines").length > 0);
+    const judge = resolveFunction(actions.ast, "judgeJob");
+    assert("judgeJob exists", Boolean(judge));
+    assert("  and reads the jobs the form's picker was built from", callsTo(judge, "getAllJobs").length > 0);
+    const found = declaratorOf(judge, "job")?.init;
+    check(
+        "  finds among them the job it was handed",
+        found ? actions.source.slice(found.start, found.end) : null,
+        "jobs.find((j) => j.id === jobId)"
+    );
     const asked = callsTo(judge, "canAccessJobDeliveries")[0];
     assert("  and asks canAccessJobDeliveries", Boolean(asked));
     const [askedUser, askedJob] = asked?.arguments ?? [];
     check("  of the user it was handed", askedUser?.name, "user");
-    check("  and of the discipline's job", askedJob?.type === "MemberExpression" ? askedJob.property?.name : null, "jobId");
+    check("  and of that job", askedJob?.type === "MemberExpression" ? `${askedJob.object?.name}.${askedJob.property?.name}` : null, "job.id");
 
     for (const name of ["saveDraftAction", "createPRAction"]) {
         const fn = resolveFunction(actions.ast, name);
         assert(`${name} exists`, Boolean(fn));
-        const call = callsTo(fn, "jobRefusal")[0];
-        assert(`  ${name} asks jobRefusal`, Boolean(call));
+        const call = callsTo(fn, "judgeJob")[0];
+        assert(`  ${name} asks judgeJob`, Boolean(call));
         check(`  with the session's user`, call?.arguments?.[0]?.name, "user");
         check(`  which is requireUser()'s`, boundAwaitOf(fn, "requireUser"), "user");
-        const discipline = call?.arguments?.[1];
-        const namesDiscipline =
-            discipline?.name === "disciplineId" ||
-            (discipline?.type === "MemberExpression" && discipline.property?.name === "disciplineId");
-        assert(`  and the discipline the submission names`, namesDiscipline);
-        assert(`  before it persists`, callsBefore(fn, "jobRefusal", "persistPRFromForm"));
+        const job = call?.arguments?.[1];
+        const namesJob = job?.name === "jobId" || (job?.type === "MemberExpression" && job.property?.name === "jobId");
+        assert(`  and the job the submission names`, namesJob);
+        assert(`  before it persists`, callsBefore(fn, "judgeJob", "persistPRFromForm"));
         check(`  outside every try`, Boolean(call) && insideTry(fn, call), false);
-        const bound = boundAwaitOf(fn, "jobRefusal");
-        assert(`  and its answer is returned (${bound})`, Boolean(bound) && returnsOn(fn, bound));
+        const bound = boundAwaitOf(fn, "judgeJob");
+        assert(`  and its refusal is returned (${bound})`, Boolean(bound) && returnsRefusal(fn, bound));
     }
     const submit = resolveFunction(actions.ast, "createPRAction");
     assert(
         "the submit asks it before the duplicate check names another request",
-        callsBefore(submit, "jobRefusal", "findDuplicatePR")
+        callsBefore(submit, "judgeJob", "findDuplicatePR")
+    );
+    // #708 — THE DUPLICATE CHECK IS ASKED OF THE JOB THAT WAS JUDGED, so the requests it may name
+    // are that job's and no other's.
+    const dupJob = callsTo(submit, "findDuplicatePR")[0]?.arguments?.[0];
+    check(
+        "  and is handed the job it judged",
+        dupJob?.type === "MemberExpression" ? `${dupJob.object?.name}.${dupJob.property?.name}` : null,
+        `${boundAwaitOf(submit, "judgeJob")}.job`
+    );
+    // AND IT ASKS THE BASE ONLY FOR FIGURES THE FORMULA CAN CARRY: `isWholeQty` admits a quantity
+    // past 1e21, which `orByRows` refuses by throwing, so the check asks the same guard first.
+    const dup = resolveFunction(actions.ast, "findDuplicatePR");
+    assert(
+        "findDuplicatePR asks isFormulaNumber before its one read of the base",
+        Boolean(dup) && callsBefore(dup, "isFormulaNumber", "getItemsMatching")
     );
     // THE BRIEF QUOTES THE REFUSAL, AND NOTHING ELSE HOLDS THAT QUOTE: `screen-briefs.mjs`
     // checks quoted words only for a brief a design file draws, and this one is not. So the
@@ -224,10 +245,10 @@ export function run({ check, assert, log }) {
 
     const form = parseFile("app/prs/new/PRForm.js");
     // WHAT THE JUDGMENT IS ASKED OF IS WHAT THE FORM HOLDS. A select React's reset has
-    // landed on its placeholder submits nothing, so the discipline and the vendor go from
+    // landed on its placeholder submits nothing, so the job and the vendor go from
     // state through hidden inputs, and the two selects carry no `name` to send a second,
     // empty entry beside them.
-    for (const field of ["disciplineId", "vendorId"]) {
+    for (const field of ["jobId", "vendorId"]) {
         const fromState = hiddenInputsNamed(form, field);
         check(`${field} is submitted by one hidden input`, fromState.length, 1);
         check(`  holding the state of the same name`, fromState[0], field);
@@ -243,19 +264,21 @@ export function run({ check, assert, log }) {
     log("anti-vacuity — each reading tells the right shape from the wrong one:");
     const planted = parseSource(
         [
-            "async function late() { await persistPRFromForm(); const no = await jobRefusal(user, id); }",
-            "async function early() { const no = await jobRefusal(user, id); if (no) return no; await persistPRFromForm(); }",
-            "async function wrapped() { try { await jobRefusal(user, id); } catch {} }",
+            "async function late() { await persistPRFromForm(); const no = await judgeJob(user, id); }",
+            "async function early() { const no = await judgeJob(user, id); if (no.refusal) return { error: no.refusal }; await persistPRFromForm(); }",
+            "async function wrongField() { const no = await judgeJob(user, id); if (no.job) return null; await persistPRFromForm(); }",
+            "async function wrapped() { try { await judgeJob(user, id); } catch {} }",
             "function whole() { const offeredJobs = accessibleJobs(user, jobs); const myJobs = jobs.filter(Boolean); }",
         ].join("\n"),
         "planted actions"
     );
-    check("a judgment after the write is seen as late", callsBefore(resolveFunction(planted.ast, "late"), "jobRefusal", "persistPRFromForm"), false);
-    check("  and one before it as early", callsBefore(resolveFunction(planted.ast, "early"), "jobRefusal", "persistPRFromForm"), true);
-    check("an answer left unread is seen", returnsOn(resolveFunction(planted.ast, "late"), "no"), false);
-    check("  and one returned on", returnsOn(resolveFunction(planted.ast, "early"), "no"), true);
+    check("a judgment after the write is seen as late", callsBefore(resolveFunction(planted.ast, "late"), "judgeJob", "persistPRFromForm"), false);
+    check("  and one before it as early", callsBefore(resolveFunction(planted.ast, "early"), "judgeJob", "persistPRFromForm"), true);
+    check("an answer left unread is seen", returnsRefusal(resolveFunction(planted.ast, "late"), "no"), false);
+    check("  and one returned on its refusal", returnsRefusal(resolveFunction(planted.ast, "early"), "no"), true);
+    check("  and one returned on another field is not taken for it", returnsRefusal(resolveFunction(planted.ast, "wrongField"), "no"), false);
     const wrapped = resolveFunction(planted.ast, "wrapped");
-    check("a judgment inside a try is seen", insideTry(wrapped, callsTo(wrapped, "jobRefusal")[0]), true);
+    check("a judgment inside a try is seen", insideTry(wrapped, callsTo(wrapped, "judgeJob")[0]), true);
     check("a list narrowed from the whole table is seen", filteredFrom(resolveFunction(planted.ast, "whole"), "myJobs"), "jobs");
     const plantedForm = parseSource(
         [

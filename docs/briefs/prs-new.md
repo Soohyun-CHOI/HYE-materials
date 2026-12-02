@@ -22,23 +22,20 @@ records.
 
 **identity.** The heading `New Purchase Request`.
 
-**action — the request's context, three linked dropdowns.** Job, Discipline, Vendor,
-all required. **Which jobs Job offers depends on the reader.** A requester is offered
-the jobs they are assigned to and no others, in one list with no groups. The office
-and the President are offered every job, grouped under `My Jobs` and `All Jobs` when
-they have assigned jobs, and under just `Jobs` otherwise. Discipline is dependent:
-until a job is chosen its placeholder reads `Select a Job first`, and changing the
-job clears it, because one from the previous job no longer applies.
+**action — the request's context, two dropdowns.** Job and Vendor, both required.
+**Which jobs Job offers depends on the reader.** A requester is offered the jobs they
+are assigned to and no others, in one list with no groups. The office and the
+President are offered every job, grouped under `My Jobs` and `All Jobs` when they
+have assigned jobs, and under just `Jobs` otherwise.
 
 **A request on any other job is refused on save and on submit, whatever sent it**,
 with `Select a Job you're assigned to.` in the same red line as every other refusal.
-The server judges the job a request reaches through its discipline, so a submission
-that did not come from this screen is refused in the same words.
+The server judges the request's own job, so a submission that did not come from this
+screen is refused in the same words.
 
 **A closed job is offered to nobody (#488)** — one whose `Closed Date` holds a day —
-**but for the job the draft opened here already stands on**: its discipline's, or for
-a direct-purchase draft with no discipline yet, the job the office recorded the
-purchase on. That one stays among the choices, in its own group, **while the form
+**but for the job the draft opened here already stands on**: its own, or for a
+direct-purchase draft with no job yet, the job the office recorded the purchase on. That one stays among the choices, in its own group, **while the form
 edits that draft** — not once the reader declines the resume prompt and writes a new
 request — and the draft saves and submits on it as on any job. A request naming any other closed job is refused on
 save and on submit with `{Job Code} is closed.` in the same red line, judged by the
@@ -148,8 +145,8 @@ with a delete control.
 
 **When a draft opened here is on a job the reader is not offered** — written on a job
 the office has since taken them off, or before requests were held to a reader's own
-jobs: the Job dropdown shows that job, as an option that cannot be chosen, and the
-draft's discipline under it. Saving and submitting are both refused with the sentence
+jobs: the Job dropdown shows that job, as an option that cannot be chosen. Saving and
+submitting are both refused with the sentence
 above until the reader picks one of their own jobs, and once they do, the draft's job
 leaves the list. A draft is otherwise allowed to be half-finished; a job the reader may
 not raise a request on is a wrong answer rather than a missing one, which is the
@@ -256,7 +253,7 @@ quantities added.` It is a **preview of what saving will do**, not an error and 
 a blocker — the merge happens on save either way, and this is the form telling the
 reader in advance.
 
-**When a matching request already exists for this discipline:** a yellow box after
+**When a matching request already exists for this job:** a yellow box after
 submitting, naming the earlier request's ID, who submitted it and when, and asking
 `Submit this one anyway?` with two controls — dismiss, or `Submit anyway`. This is
 a confirm-then-resubmit, so the reader's first Submit does not go through. A
@@ -308,12 +305,6 @@ levels.
 both show.** A reader fills in Item / Size / Maker / Unit / Qty / Unit Price here, reads
 them back on the detail, and sees them frozen on the order.
 
-**`Discipline` is a `Disciplines` row under a job**, the same word as on the
-request detail and the purchase order detail. **It is on no list** — #314 took it
-off the two that carried it, because a discipline is how a request is filed rather
-than where the material went. The dependent dropdown here is the clearest
-statement of that relationship anywhere in the app.
-
 **`Approval` and `Agreement` are two names for two things**, and the signing
 chain on the request detail prints the chosen one in each step's accessible name
 and uses it to pick the history's verb — `approved` or `agreed`. Renaming either
@@ -328,9 +319,8 @@ drafts are unsaved local state would contradict where they actually live.
 **A draft can arrive already holding a quotation, from two places.** The
 over-delivery strip on the request list opens one carrying the excess as its
 single item, and the direct-purchase strip opens one carrying the vendor and the
-vendor's own invoice as its quotation — and nothing else, because what is missing
-is exactly what only the requester knows: the items, the discipline, and the
-signers.
+vendor's own invoice as its quotation — and nothing else: the items and the signers
+are what only the requester knows, and the job is picked here as on every request.
 Both land here through the ordinary draft-resume path, so this form is what
 finishes them. A reader who arrives that way did not fill in what is already
 there, and the form should not read as though they did.

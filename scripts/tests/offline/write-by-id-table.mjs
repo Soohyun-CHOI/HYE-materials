@@ -11,7 +11,7 @@
 // written — measured `ROW_DOES_NOT_EXIST` for batch update and `NOT_FOUND` for batch
 // destroy. So converting every write to the batch form makes Airtable itself the
 // backstop, whether or not the caller proved the id first, and turns "prove the id
-// belongs to this table" from a discipline every action has to remember into a
+// belongs to this table" from a rule every action has to remember into a
 // property the platform enforces.
 //
 // WHAT THIS CHECKS, AND WHY IT IS A PURE SYNTACTIC RULE. Every `base(...).update`,

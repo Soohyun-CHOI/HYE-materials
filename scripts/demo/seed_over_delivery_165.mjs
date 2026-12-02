@@ -44,7 +44,6 @@ import { getDeliveryCandidates } from "../../lib/deliveryAllocation.server.js";
 import { planDelivery } from "../../lib/deliveryAllocation.js";
 import { getMaterialByKey } from "../../lib/airtable/materials.js";
 import { getAllJobs, getJobByRecordId } from "../../lib/airtable/jobs.js";
-import { getAllDisciplines } from "../../lib/airtable/disciplines.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { base, TABLES } from "../../lib/airtable/client.js";
@@ -78,24 +77,20 @@ console.log("seed_over_delivery_165 — browsable orders for #165");
 console.log("=".repeat(72));
 
 // --- context, all reused -----------------------------------------------------
-const [jobs, disciplines, vendors, users] = await Promise.all([
+const [jobs, vendors, users] = await Promise.all([
     getAllJobs(),
-    getAllDisciplines(),
     getAllVendors(),
     getActiveUsers(),
 ]);
 
 const job = jobs.find((j) => j.jobCode === JOB_CODE);
 if (!job) throw new Error(`no job ${JOB_CODE} — run scripts/demo/seed_demo_fixtures.mjs first`);
-const discipline = disciplines.find((l) => l.jobId === job.id);
-if (!discipline) throw new Error(`job ${JOB_CODE} has no Discipline — run seed_demo_fixtures.mjs first`);
 const vendor = vendors.find((v) => v.vendorName === VENDOR_NAME);
 if (!vendor) throw new Error(`no vendor "${VENDOR_NAME}" — run seed_demo_fixtures.mjs first`);
 const requester = users[0];
 if (!requester) throw new Error("no active user to raise the PRs as");
 
 console.log(`job      ${job.jobCode} (${job.jobName ?? ""})`);
-console.log(`discipline ${discipline.disciplineLabel}`);
 console.log(`vendor   ${vendor.vendorName}`);
 console.log(`as       ${userName(requester)} <${requester.email}>`);
 
@@ -112,7 +107,7 @@ if (already) {
 async function makeOrder({ item, qty, unitPrice, remark }) {
     const pr = await createPR({
         requesterId: requester.id,
-        disciplineId: discipline.id,
+        jobId: job.id,
         vendorId: vendor.id,
         notes: "165-DEMO fixture — orders for looking at over-delivery attachment",
     });

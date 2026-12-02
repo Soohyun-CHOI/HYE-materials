@@ -38,7 +38,6 @@
 // script will not pile demo rows on top of a genuine one.
 
 import { getAllJobs } from "../../lib/airtable/jobs.js";
-import { getAllDisciplines } from "../../lib/airtable/disciplines.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { createPR, updatePR, getApprovedPRs } from "../../lib/airtable/purchaseRequests.js";
@@ -81,24 +80,20 @@ console.log("=".repeat(72));
 console.log("seed_po_backlog_176 — an approved request with no purchase order");
 console.log("=".repeat(72));
 
-const [jobs, disciplines, vendors, users] = await Promise.all([
+const [jobs, vendors, users] = await Promise.all([
     getAllJobs(),
-    getAllDisciplines(),
     getAllVendors(),
     getActiveUsers(),
 ]);
 
 const job = jobs.find((j) => j.jobCode === JOB_CODE);
 if (!job) throw new Error(`no job ${JOB_CODE} — run scripts/demo/seed_demo_fixtures.mjs first`);
-const discipline = disciplines.find((l) => l.jobId === job.id);
-if (!discipline) throw new Error(`job ${JOB_CODE} has no Discipline — run seed_demo_fixtures.mjs first`);
 const vendor = vendors.find((v) => v.vendorName === VENDOR_NAME);
 if (!vendor) throw new Error(`no vendor "${VENDOR_NAME}" — run seed_demo_fixtures.mjs first`);
 const requester = users[0];
 if (!requester) throw new Error("no active user to raise the PRs as");
 
 console.log(`job      ${job.jobCode}`);
-console.log(`discipline ${discipline.disciplineLabel}`);
 console.log(`vendor   ${vendor.vendorName}`);
 console.log(`as       ${userName(requester)} <${requester.email}>`);
 
@@ -120,7 +115,7 @@ const seededPRRecordIds = [];
 for (const order of ORDERS) {
     const pr = await createPR({
         requesterId: requester.id,
-        disciplineId: discipline.id,
+        jobId: job.id,
         vendorId: vendor.id,
         notes: "176-DEMO fixture — approved, PO generation failed",
     });

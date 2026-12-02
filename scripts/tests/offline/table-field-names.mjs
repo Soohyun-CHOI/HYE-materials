@@ -1,8 +1,8 @@
 // No repository reference names a table or field the base does not have (#280).
 //
 // A TABLE OR FIELD RENAME HAS A WINDOW, AND THIS FILE IS WHAT CLOSES IT. `TABLES`
-// holds display NAMES — `DISCIPLINES: "Disciplines"` — so `base(TABLES.DISCIPLINES)`
-// resolves by text, and so does every `record.get("Discipline Name")`. Rename the
+// holds display NAMES — `VENDORS: "Vendors"` — so `base(TABLES.VENDORS)`
+// resolves by text, and so does every `record.get("Vendor Name")`. Rename the
 // base and the repository is wrong until it follows; rename the repository and it is
 // wrong until the base does. #280's whole procedure is that both halves ship in one
 // commit, which keeps the window on one developer's machine.
@@ -74,10 +74,10 @@ const SCANNED_DIRS = ["app", "lib"];
  * fields whose names merely start with the same word.
  */
 const RETIRED = {
-    Lines: "#280 — the table is `Disciplines`",
-    "Line Name": "#280 — the field is `Discipline Name`",
-    "Line Label": "#280 — the field is `Discipline Label`",
-    Line: "#280 — the `Purchase Requests` link is `Discipline`",
+    Lines: "#280 renamed the table, and #708 removed it",
+    "Line Name": "#280 renamed the field, and #708 removed it with its table",
+    "Line Label": "#280 renamed the field, and #708 removed it with its table",
+    Line: "#280 renamed the `Purchase Requests` link; the request's `Job` link replaced it (#708)",
     // #318 — THE FIRST ENTRY HERE THAT IS A DELETION RATHER THAN A RENAME, and it is
     // the same question either way: does any reference address a name the base does
     // not have. `Invoices."Paid"` was a checkbox beside `Paid Date`, and a date is the
@@ -406,7 +406,7 @@ export function tableConstantRefs(relPath) {
  *   5  an object key written as a string literal in a `create`/`update` payload.
  *
  * POSITION 5 IS THE LOOSE ONE and it is loose on purpose: a quoted key anywhere is
- * collected, because `{ "Discipline Name": x }` is indistinguishable from any other
+ * collected, because `{ "Vendor Name": x }` is indistinguishable from any other
  * quoted key without knowing the call it sits in. The cost is over-collection, which
  * costs nothing here — a quoted key that happens to equal a retired name is worth a
  * second look wherever it is.
@@ -525,7 +525,7 @@ export function run({ check, assert, log }) {
     // A LITERAL TABLE ARGUMENT IS PROVED ON A SNIPPET, BECAUSE THE TREE HAS NONE —
     // every `base(...)` in this repo passes `TABLES.X`, which is the property that
     // makes one constant the single place a table is named. The position still has to
-    // be watched: `base("Disciplines")` is what somebody writes in a hurry, and it
+    // be watched: `base("Vendors")` is what somebody writes in a hurry, and it
     // would be invisible to a check that only ever saw the shapes already present.
     // So the matcher is exercised where the answer is known instead.
     const probe = airtableStringsFromSource(
@@ -550,7 +550,7 @@ export function run({ check, assert, log }) {
     // And on LIVE names, so the collector is reading the real tree rather than
     // returning something that happens to satisfy a lookup.
     const values = new Set(collected.map((c) => c.value));
-    assert("  and it sees live names", values.has("Disciplines") && values.has("Discipline Name"));
+    assert("  and it sees live names", values.has("Purchase Requests") && values.has("Vendor Name"));
     assert("  including one on another table", values.has("Item Name") || values.has("Qty"));
 
     // ── the rule ────────────────────────────────────────────────────────────
@@ -569,18 +569,19 @@ export function run({ check, assert, log }) {
         [{ value: "Line Name" }].filter((c) => RETIRED[c.value]).length === 1
     );
     assert(
-        "  and a live field of the same table is not",
-        !RETIRED["Discipline Name"] && !RETIRED["Line 1"] && !RETIRED["Line 2"]
+        "  and a live field sharing the word is not",
+        !RETIRED["Line 1"] && !RETIRED["Line 2"]
     );
 
     // ── every retired name has a live replacement in TABLES or in the tree ──
     // What stops `RETIRED` becoming a list of words nobody can act on: the entry
-    // says what the name IS now, and for a table that name has to be in `TABLES`.
+    // says what the name IS now or which issue removed it, and a renamed table's new
+    // name has to be in `TABLES`.
     log("");
     log("each retired table name has a live successor:");
     const tables = tableNamesFromSource();
     assert(`parsed ${tables.length} names out of TABLES without importing it`, tables.length >= 20);
-    assert("  and the parse resolves real names", tables.includes("Disciplines"));
+    assert("  and the parse resolves real names", tables.includes("Purchase Requests"));
     const stillPresent = Object.keys(RETIRED).filter((n) => tables.includes(n));
     // A FIELD ENTRY PASSES THE TABLE TEST BY NOT BEING A TABLE, so #318's says what it
     // is instead: the successor is addressed by the tree, which is the only evidence

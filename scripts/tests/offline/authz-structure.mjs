@@ -82,11 +82,11 @@ const REQUIRE_USER_AXIS =
     "and the actual authorization is the record-by-record comparison in the body. A wrapper here would cover the " +
     "half that was never at risk and leave the deciding half uncovered, while looking like coverage.";
 
-// #639 — the request form's save and submit compare a JOB as well as an owner: the job of
-// the discipline the submission names, through canAccessJobDeliveries, which no role
-// helper covers either.
+// #639 — the request form's save and submit compare a JOB as well as an owner: the job
+// the submission names, through canAccessJobDeliveries, which no role helper covers
+// either.
 const REQUEST_JOB_AXIS =
-    `${REQUIRE_USER_AXIS} Issue #639 — and the job of the discipline it names, through canAccessJobDeliveries ` +
+    `${REQUIRE_USER_AXIS} Issue #639 — and the job it names, through canAccessJobDeliveries ` +
     "(lib/deliveryAccess.js): a requester passes on their own jobs and the office and the President on every " +
     "job. offline/request-job.mjs holds where the body asks it.";
 

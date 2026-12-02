@@ -210,12 +210,12 @@ export default function InvoicesListClient({ rows, options, initialFilters, init
                                 <th className="pr-2">Vendor</th>
                                 {/* #314 — THE FOURTH DOCUMENT LIST TO CARRY IT, and the
                                     first to have had nothing. `/prs` and `/pos` headed a
-                                    column `Job / Discipline`, `/deliveries` headed `Job`,
-                                    and this list headed neither — so the office, which
-                                    #211 gave every invoice on the base, read it with no
-                                    way to tell which site the material was for. One word
-                                    on all four now, and a discipline is on the request
-                                    that holds one.
+                                    column folding a second value in with the job,
+                                    `/deliveries` headed `Job`, and this list headed
+                                    neither — so the office, which #211 gave every
+                                    invoice on the base, read it with no way to tell
+                                    which site the material was for. One word on all
+                                    four now.
 
                                     AFTER `Vendor`, which is where the other two put it.
                                     The position is the design pass's to move like every

@@ -59,7 +59,7 @@ function AwaitingPORow({ row, isAdmin }) {
             </Link>
             {/* Job and vendor, the same values the list's own columns carry, so a
                 reader locating work reads one shape above the table and in it. It
-                carried a Discipline until #314 — a strip row is a row a reader scans,
+                carried a second value until #314 — a strip row is a row a reader scans,
                 so it follows the column's rule rather than keeping a word the table
                 below it has dropped. */}
             <span className="min-w-0 flex-1 truncate text-zinc-700">

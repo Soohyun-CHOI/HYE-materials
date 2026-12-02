@@ -115,6 +115,15 @@ const INVENTORY = [
     },
     {
         file: "app/prs/new/actions.js",
+        fn: "findDuplicatePR",
+        reader: "getPRsByRecordIds",
+        kind: "server",
+        why:
+            "the requests on the job createPRAction has just judged, read for the duplicate warning (#61) and " +
+            "written nowhere; the ids come off that job's own `Purchase Requests` (#708)",
+    },
+    {
+        file: "app/prs/new/actions.js",
         fn: "deleteDraftAction",
         reader: "getPRById",
         kind: "judged",

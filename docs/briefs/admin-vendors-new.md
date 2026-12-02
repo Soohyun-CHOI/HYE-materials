@@ -58,9 +58,9 @@ is no value for a refusal to arrive in and nothing to render. The action refuses
 throwing instead, and a thrown message reaches no boundary this app owns, so it is
 developer-facing text rather than copy. The form has no validation refusal of its own
 either: the fields are `required` and the handler creates and redirects. **So a
-redesign should not draw room for an error here.** `/admin/disciplines/new` is the
+redesign should not draw room for an error here.** `/admin/categories/new` is the
 sibling that does have one, because its form goes through `useActionState`; if this
 screen ever needs a message, the change is that binding rather than the wording.
 
 **The three admin creates are one pattern**, with the one difference above: the
-Disciplines form has an error box and this one has nowhere to put a message.
+Categories form has an error box and this one has nowhere to put a message.
