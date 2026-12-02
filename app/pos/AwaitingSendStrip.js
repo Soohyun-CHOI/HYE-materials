@@ -58,7 +58,7 @@ export default function AwaitingSendStrip({ rows }) {
                         </span>
                         {/* Job and the vendor, the same values the list's own columns
                             carry, so a reader locating work reads one shape above the
-                            table and in it. It carried a Discipline until #314, as the
+                            table and in it. It carried a second value until #314, as the
                             strip above it did and for the same reason. */}
                         <span className="min-w-0 flex-1 truncate text-zinc-700">
                             {row.jobCode || "—"}

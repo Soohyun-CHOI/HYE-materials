@@ -149,8 +149,8 @@ async function renderDeliveryDetailPage({ params }) {
 
     // #387 — THE ADDRESS JOINS THE BATCH AND COSTS ONE OPERATION, not none: the
     // field is a link, so it arrives as a record id and the `Addresses` row still
-    // has to be read for its label — the same measurement #314 made for a
-    // discipline and #386 for an order's.
+    // has to be read for its label — the same measurement #386 made for an
+    // order's.
     //
     // #680 — A CORRECTED DELIVERY READS ITS ACTIVITY AND PAYS ONE OPERATION MORE. Its
     // `Delivery Log` rows are read off the ids the delivery carries, and the labels of

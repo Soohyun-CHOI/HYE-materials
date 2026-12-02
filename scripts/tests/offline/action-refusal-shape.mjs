@@ -80,13 +80,6 @@ const ACTIONS = {
         binding: "useActionState",
         why: "CategoryForm.js binds it; the box also carries its six validation refusals",
     },
-    createDisciplineAction: {
-        text: "Not authorized.",
-        file: "app/admin/disciplines/new/actions.js",
-        shape: "return",
-        binding: "useActionState",
-        why: "DisciplineForm.js binds it; the box also carries its two validation refusals",
-    },
     createJobAction: {
         text: "Not authorized",
         file: "app/admin/jobs/new/actions.js",

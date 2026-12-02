@@ -61,7 +61,7 @@ export const ORDER = [
     TABLES.PR_SIGNERS,
     TABLES.PR_ITEMS,
     TABLES.PURCHASE_REQUESTS,
-    // Reference data. Jobs and Disciplines left #358 — see KEPT_FOR_THEIR_LINKS.
+    // Reference data. Jobs left #358 — see KEPT_FOR_THEIR_LINKS.
     TABLES.VENDORS,
     TABLES.ADDRESSES,
     // Independent of everything. Single-use and 15-minute-lived, so every row here is
@@ -120,13 +120,12 @@ export const KEPT = [
  * `Assets."Job"` is required and app-enforced, and `Asset Log."Job"` is on
  * every row and never blank. Deleting Jobs while keeping assets would leave
  * every asset and log row with a required link pointing at nothing, which is a
- * worse state than either wiping both or keeping both. `Disciplines` follows its
- * parent.
+ * worse state than either wiping both or keeping both.
  *
- * Nothing in the document chain is left inconsistent by this: a request links a
- * discipline and a delivery links a job, and both of those go, so what survives
- * is a childless job and its childless discipline — exactly what
- * `seed_demo_fixtures.mjs` expects to find, since it is skip-if-exists.
+ * Nothing in the document chain is left inconsistent by this: a request and a
+ * delivery each link a job, and both of those go, so what survives is a childless
+ * job — exactly what `seed_demo_fixtures.mjs` expects to find, since it is
+ * skip-if-exists.
  *
  * IT ALSO SAVES A ROW NO SEED MAKES. `26-DEMO-02` was created through
  * `/admin/jobs/new` in #338 and `seed_demo_fixtures.mjs` builds only
@@ -135,4 +134,4 @@ export const KEPT = [
  * the reason, and it is written down so nobody removes the reason and keeps the
  * consequence by accident.
  */
-export const KEPT_FOR_THEIR_LINKS = [TABLES.JOBS, TABLES.DISCIPLINES];
+export const KEPT_FOR_THEIR_LINKS = [TABLES.JOBS];

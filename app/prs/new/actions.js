@@ -9,9 +9,9 @@ import {
     updatePR,
     getPRById,
     getPRByRecordId,
-    getPRsByDiscipline,
+    getPRsByRecordIds,
 } from "@/lib/airtable/purchaseRequests";
-import { createItem, getItemsByPR } from "@/lib/airtable/prItems";
+import { createItem, getItemsByPR, getItemsMatching } from "@/lib/airtable/prItems";
 import { createSigner, getSignersByPR } from "@/lib/airtable/prSigners";
 import { createQuotation, getQuotationsByPR, updateQuotation } from "@/lib/airtable/quotations";
 import { getUserByRecordId } from "@/lib/airtable/users";
@@ -27,7 +27,6 @@ import { withOpsLabel } from "@/lib/airtableOps";
 import { getCategoriesByLeafCode } from "@/lib/airtable/materialCategories";
 import { CATEGORY_PICKER_COPY, categoryItemFields } from "@/lib/materialCategory";
 import { getAllAddresses } from "@/lib/airtable/addresses";
-import { getAllDisciplines } from "@/lib/airtable/disciplines";
 import { getAllJobs } from "@/lib/airtable/jobs";
 import { closedJobRefusal } from "@/lib/closedJob";
 import { requestJobId } from "@/lib/prKind";
@@ -35,6 +34,8 @@ import { ADDRESS_CHOICE_COPY } from "@/lib/addressChoice";
 import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { OWN_DRAFT_COPY, ownDraftRefusal, requesterOf } from "@/lib/prRequester";
 import { userName } from "@/lib/userName";
+import { normalizeItemText } from "@/lib/typedText";
+import { isFormulaNumber } from "@/lib/airtableFormula";
 // #308 — the same judgment and the same words the invoice write path has used since
 // #254, asked here because this is where the figure is decided rather than where it
 // is discovered.
@@ -45,44 +46,82 @@ import {
     isWholeQty,
 } from "@/lib/variance";
 
-// Canonical key for an item's duplicate-match identity — Item Name
-// (case/whitespace-insensitive) + Qty + Unit Price, per issue #61. Size/Unit/
-// Remark deliberately excluded: the issue only calls out Name/Qty/Rate
-// (Rate renamed to Unit Price in #78).
+// An item's duplicate-match identity — Item Name (case- and whitespace-
+// insensitive, on the terms `normalizeItemText` stores it), Qty and Unit Price, per
+// issue #61. Size/Unit/Remark deliberately excluded: the issue only calls out
+// Name/Qty/Rate (Rate renamed to Unit Price in #78). The parts are what
+// `getItemsMatching` asks the base for; the key is what this file compares.
+function itemIdentity(item) {
+    return {
+        itemName: normalizeItemText(item.itemName || "").toLowerCase(),
+        qty: parseFloat(item.qty),
+        unitPrice: parseFloat(item.unitPrice),
+    };
+}
 function itemKey(item) {
-    return `${(item.itemName || "").trim().toLowerCase()}|${parseFloat(item.qty)}|${parseFloat(item.unitPrice)}`;
+    const { itemName, qty, unitPrice } = itemIdentity(item);
+    return `${itemName}|${qty}|${unitPrice}`;
 }
 
-// Issue #61 — flags a PR as a likely re-submission when some prior PR on
-// the same Discipline has the exact same set of items (Name/Qty/Unit Price, order
-// and multiplicity insensitive). Checked against every prior PR on the Discipline
-// regardless of Status, since even one already PO Signed is still a
-// forgotten-resubmission candidate.
-async function findDuplicatePR(disciplineId, items, excludeRecordId = null) {
+// Issue #61 — flags a PR as a likely re-submission when some prior PR on the
+// same job has the exact same set of items (Name/Qty/Unit Price, order and
+// multiplicity insensitive), regardless of Status, since even one already PO
+// Signed is still a forgotten-resubmission candidate.
+//
+// #708 — PER JOB, AND IN A NUMBER OF READS THE JOB'S HISTORY DOES NOT SET. Before,
+// every earlier request in the narrower scope was read and then each one's items,
+// one read apiece: 95 operations over 46 requests, measured on the test base. A job
+// holds more requests still, so that walk would only have grown. This asks the base
+// instead for the item rows holding one of the submitted name, quantity and price
+// exactly (`getItemsMatching`, one read), keeps the ones on a request of this job —
+// `job.purchaseRequests`, off the job row `judgeJob` already read — and takes a
+// request whose matched rows are the submitted set exactly. That is necessary and not
+// yet enough: the request may hold rows besides, which no match returns. So the
+// requests that pass are read by id, one read, and one with exactly as many rows as
+// were submitted is the duplicate. The requester is read only then. One read when
+// nothing matches, three when something does.
+//
+// The first in the job's own link order wins, which is the order the requests were
+// linked to it.
+async function findDuplicatePR(job, items, excludeRecordId = null) {
+    const onJob = new Set(job?.purchaseRequests ?? []);
+    // Issue #72 — a resumed Draft is itself a PR on this job with these same
+    // items, so skip it or it would always match itself on submit.
+    if (excludeRecordId) onJob.delete(excludeRecordId);
+    if (onJob.size === 0 || items.length === 0) return null;
+
+    const identities = items.map(itemIdentity);
+    // A figure `orByRows` cannot write as plain digits — a quantity past 1e21, which
+    // `isWholeQty` admits — cannot be asked about, so such a submission goes on unwarned
+    // rather than failing here.
+    if (!identities.every((i) => isFormulaNumber(i.qty) && isFormulaNumber(i.unitPrice))) return null;
     const submittedKey = items.map(itemKey).sort().join(",");
-
-    const priorPRs = await getPRsByDiscipline(disciplineId);
-    for (const priorPr of priorPRs) {
-        // Issue #72 — a resumed Draft is itself a PR on this Discipline with these
-        // same items, so skip it or it would always match itself on submit.
-        if (excludeRecordId && priorPr.id === excludeRecordId) continue;
-        const priorItems = await getItemsByPR(priorPr.id);
-        const priorKey = priorItems.map(itemKey).sort().join(",");
-        if (priorKey !== submittedKey) continue;
-
-        const requesterId = requesterOf(priorPr);
-        const requester = requesterId ? await getUserByRecordId(requesterId) : null;
-
-        return {
-            priorPrId: priorPr.prId,
-            // Issue #105 — now a full ISO timestamp (Created At); PRForm
-            // formats it to a readable date in the browser's locale.
-            priorDate: priorPr.createdAt,
-            priorRequesterName: userName(requester) || "Unknown",
-        };
+    const matched = await getItemsMatching(identities);
+    const keysByPR = new Map();
+    for (const row of matched) {
+        const prRecordId = row.pr?.[0];
+        if (!onJob.has(prRecordId)) continue;
+        keysByPR.set(prRecordId, [...(keysByPR.get(prRecordId) ?? []), itemKey(row)]);
     }
+    const candidates = [...keysByPR].filter(([, keys]) => keys.sort().join(",") === submittedKey).map(([id]) => id);
+    if (candidates.length === 0) return null;
 
-    return null;
+    const linkOrder = job.purchaseRequests;
+    const priorPr = (await getPRsByRecordIds(candidates))
+        .filter((pr) => pr.itemRowIds.length === items.length)
+        .sort((a, b) => linkOrder.indexOf(a.id) - linkOrder.indexOf(b.id))[0];
+    if (!priorPr) return null;
+
+    const requesterId = requesterOf(priorPr);
+    const requester = requesterId ? await getUserByRecordId(requesterId) : null;
+
+    return {
+        priorPrId: priorPr.prId,
+        // Issue #105 — now a full ISO timestamp (Created At); PRForm
+        // formats it to a readable date in the browser's locale.
+        priorDate: priorPr.createdAt,
+        priorRequesterName: userName(requester) || "Unknown",
+    };
 }
 
 // Both the Draft-save and the submit actions read the same set of hidden
@@ -100,7 +139,7 @@ async function findDuplicatePR(disciplineId, items, excludeRecordId = null) {
 function parseFormState(formData) {
     const shippingFeeRaw = formData.get("shippingFee");
     return {
-        disciplineId: formData.get("disciplineId") || "",
+        jobId: formData.get("jobId") || "",
         vendorId: formData.get("vendorId") || "",
         notes: formData.get("notes") || "",
         shippingFeeRaw,
@@ -175,27 +214,27 @@ async function resumedDraft(user, recordId) {
 }
 
 /**
- * The refusal of a discipline on a job this reader may not raise a request on (#639).
- * Its words name the control to change, in the screen's own `Select a Job`.
+ * The refusal of a job this reader may not raise a request on (#639). Its words name
+ * the control to change, in the screen's own `Select a Job`.
  */
 const JOB_NOT_OFFERED = "Select a Job you're assigned to.";
 
 /**
- * Whether the discipline a save or a submission names is on a job this reader may raise
- * a request on (#639): null when it is, or when it names none, and otherwise the
+ * The job a save or a submission names, and whether this reader may raise a request on
+ * it (#639): `{ job }` — its row, or null when none is named — or `{ refusal }`, the
  * sentence to return.
  *
- * THE RULE IS `canAccessJobDeliveries`, ASKED OF THE DISCIPLINE'S JOB — a requester's own
- * `Assigned Jobs`, every job for the office and the President — and the page offers the
- * jobs `accessibleJobs` answers with it, so the screen and this agree by being one
- * function. A request reaches its job only through `Discipline`, so the discipline is
- * what is judged; the form's job choice is never submitted.
+ * THE RULE IS `canAccessJobDeliveries` — a requester's own `Assigned Jobs`, every job for
+ * the office and the President — and the page offers the jobs `accessibleJobs` answers
+ * with it, so the screen and this agree by being one function. The job is the request's
+ * own `Job` link since #708, and it is what is judged.
  *
- * `getAllDisciplines` RATHER THAN A FIND, for `getAllAddresses`' reason below: it is the
- * read the form's own picker was built from, and an id naming no discipline — or a row
- * of another table, which `find` would hand back as though it were one — is simply not
- * in it. Such an id is unreachable from the screen and is answered as a discipline not
- * chosen.
+ * `getAllJobs` RATHER THAN A FIND, for `getAllAddresses`' reason below: it is the read
+ * the form's own picker was built from, and an id naming no job — or a row of another
+ * table, which `find` would hand back as though it were one — is simply not in it. Such
+ * an id is unreachable from the screen and is answered as a job not chosen. The row it
+ * finds carries `purchaseRequests`, which the duplicate check reads, so a submission
+ * reads the jobs once.
  *
  * ASKED ON A SAVE AS WELL AS AT SUBMIT, which is #308's posture rather than #72's: a draft
  * may be half-finished, and a job the reader may not raise on is not an unfinished
@@ -204,22 +243,23 @@ const JOB_NOT_OFFERED = "Select a Job you're assigned to.";
  *
  * #488 — AND A CLOSED JOB IS REFUSED, BUT FOR THE ONE THE DRAFT ALREADY STANDS ON, which is
  * the page's rule for the jobs it offers: `existing` is the draft this save re-targets, and
- * `requestJobId` reads its job — its discipline's, or before it has one the job its direct
- * purchase was recorded on — so a draft on a job that has closed since keeps it, saved and
+ * `requestJobId` reads its job — its own, or before it has one the job its direct purchase
+ * was recorded on — so a draft on a job that has closed since keeps it, saved and
  * submitted, while a new request or a draft moved to another job may not take a closed one.
- * The jobs are read beside the disciplines, the one read this costs, and only when a
- * discipline is named.
+ * The jobs are read only when a job is named.
  */
-async function jobRefusal(user, disciplineId, existing = null) {
-    if (!disciplineId) return null;
-    const [disciplines, jobs] = await Promise.all([getAllDisciplines(), getAllJobs()]);
-    const discipline = disciplines.find((d) => d.id === disciplineId);
-    if (!discipline) return "Select a Discipline.";
-    if (!canAccessJobDeliveries(user, discipline.jobId)) return JOB_NOT_OFFERED;
+async function judgeJob(user, jobId, existing = null) {
+    if (!jobId) return { job: null };
+    const jobs = await getAllJobs();
+    const job = jobs.find((j) => j.id === jobId);
+    if (!job) return { refusal: "Select a Job." };
+    if (!canAccessJobDeliveries(user, job.id)) return { refusal: JOB_NOT_OFFERED };
     const held = existing
         ? requestJobId({ jobId: existing.job?.[0], directPurchaseIds: existing.directPurchaseRowIds }, jobs)
         : null;
-    return closedJobRefusal(jobs.find((job) => job.id === discipline.jobId) ?? null, held);
+    const closed = closedJobRefusal(job, held);
+    if (closed) return { refusal: closed };
+    return { job };
 }
 
 /**
@@ -329,7 +369,7 @@ async function destroyChildren({ itemIds = [], signerIds = [], quotationIds = []
 // new request; this function reads no request by id, so there is no second place
 // whose owner could go unasked.
 async function persistPRFromForm({ user, state, existing }) {
-    const { disciplineId, vendorId, notes, shippingFee, deliveryAddressId, items, signers, quotations } =
+    const { jobId, vendorId, notes, shippingFee, deliveryAddressId, items, signers, quotations } =
         state;
 
     const oldChildIds = existing ? await collectChildIds(existing.id) : null;
@@ -376,7 +416,7 @@ async function persistPRFromForm({ user, state, existing }) {
     if (existing) {
         pr = { id: existing.id, prId: existing.prId };
         await updatePR(existing.id, {
-            disciplineId,
+            jobId,
             vendorId,
             notes,
             shippingFee,
@@ -385,7 +425,7 @@ async function persistPRFromForm({ user, state, existing }) {
     } else {
         pr = await createPR({
             requesterId: user.id,
-            disciplineId,
+            jobId,
             vendorId,
             notes,
             shippingFee,
@@ -544,7 +584,7 @@ async function persistPRFromForm({ user, state, existing }) {
 }
 
 // Issue #72 — persist the in-progress PR as a Draft. Deliberately skips the
-// full submit-time validation (Discipline/Vendor/items/signers/quotations may all
+// full submit-time validation (Job/Vendor/items/signers/quotations may all
 // be incomplete or empty) and the duplicate-PR check. Bound to useActionState
 // in PRForm.js; returns { savedDraft } or { error } rather than redirecting,
 // so the Requester stays on the form and can keep editing.
@@ -561,8 +601,8 @@ export async function saveDraftAction(prevState, formData) {
             return { error: "Couldn't save the draft. Please try again." };
         }
         // #639 — the job the draft would be on, before anything is resolved or written.
-        const jobRefused = await jobRefusal(user, parsed.disciplineId, resumed.existing);
-        if (jobRefused) return { error: jobRefused };
+        const judged = await judgeJob(user, parsed.jobId, resumed.existing);
+        if (judged.refusal) return { error: judged.refusal };
         // Resolved even on a Draft, so a saved row carries its link and its
         // composed name rather than being repaired at submit — and so a Draft
         // re-opened tomorrow shows the same item text a signer will see. Rows
@@ -667,7 +707,9 @@ export async function deleteDraftAction(prId) {
 
 // Bound to useActionState (see PRForm.js): takes (prevState, formData),
 // returns { error }/{ duplicateWarning } on a validation/write failure
-// instead of throwing — same reasoning as app/admin/disciplines/new/actions.js.
+// instead of throwing — a thrown error has no error boundary to land on in
+// this app and would show Next's generic server error page instead of
+// telling the requester what to fix.
 export async function createPRAction(prevState, formData) {
     return withOpsLabel("createPRAction", async () => {
         const user = await requireUser();
@@ -685,7 +727,7 @@ export async function createPRAction(prevState, formData) {
         // have to carry theirs before they can be compared with a stored PR's.
         const state = { ...parsed, items: await resolveItemCategories(parsed.items) };
         const {
-            disciplineId,
+            jobId,
             vendorId,
             items,
             signers,
@@ -697,13 +739,13 @@ export async function createPRAction(prevState, formData) {
         } =
             state;
 
-        if (!disciplineId) return { error: "Select a Discipline." };
-        // #639 — the job, first after the discipline it is reached through. What matters
-        // most is that it runs ahead of the duplicate check below, which names another
-        // request on the same discipline, who raised it and when: not this reader's to
-        // learn about a job they may not raise on.
-        const jobRefused = await jobRefusal(user, disciplineId, resumed.existing);
-        if (jobRefused) return { error: jobRefused };
+        if (!jobId) return { error: "Select a Job." };
+        // #639 — the job, first. What matters most is that it runs ahead of the
+        // duplicate check below, which names another request on the same job, who
+        // raised it and when: not this reader's to learn about a job they may not
+        // raise on.
+        const judged = await judgeJob(user, jobId, resumed.existing);
+        if (judged.refusal) return { error: judged.refusal };
         if (!vendorId) return { error: "Select a Vendor." };
         // #385 — REQUIRED AT SUBMIT AND NOT AT SAVE, which is every other required
         // field's shape on this form: a Draft is allowed to be half-finished (#72)
@@ -773,7 +815,7 @@ export async function createPRAction(prevState, formData) {
         // Submit-time check, skipped once the Requester has confirmed past a
         // previously-shown warning.
         if (!confirmed) {
-            const duplicate = await findDuplicatePR(disciplineId, items, resumed.existing?.id ?? null);
+            const duplicate = await findDuplicatePR(judged.job, items, resumed.existing?.id ?? null);
             if (duplicate) {
                 return { duplicateWarning: duplicate };
             }

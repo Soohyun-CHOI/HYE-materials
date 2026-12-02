@@ -26,14 +26,14 @@
 //   AND ASSERTION 3 IS THE ISSUE ITSELF. `done` appears nowhere: not appended, not
 //   read, not as a map of sentences keyed by what just happened.
 //
-// FOUR SCREENS KEEP A CONFIRMATION AND THAT IS WHY THIS IS A RULE RATHER THAN A BAN.
+// THREE SCREENS KEEP A CONFIRMATION AND THAT IS WHY THIS IS A RULE RATHER THAN A BAN.
 // The line goes where the arrival answers; it stays where the arrival answers nothing,
-// and there are four such places. `/invoices/new` records a direct purchase and comes
+// and there are three such places. `/invoices/new` records a direct purchase and comes
 // back to an empty form (#272) — the request it raised belongs to the site and cannot
 // be entered here until it is approved and its order signed, so there is no document
-// to land on. The three admin create forms have no detail screen at all: `Jobs`,
-// `Vendors` and `Disciplines` are reached only through the records that link them, so
-// the action returns to the same empty form. Assertion 4 holds all four, and it is
+// to land on. The two admin create forms have no detail screen at all: `Jobs` and
+// `Vendors` are reached only through the records that link them, so the action
+// returns to the same empty form. Assertion 4 holds all three, and it is
 // also this file's whole-file anti-vacuity: a detector reporting zero everywhere would
 // report zero for these too.
 //
@@ -346,10 +346,9 @@ const CARRIED = [
     { route: "/invoices/new", param: "job", note: "#272 — the Job CODE the direct purchase was filed against, named in the same sentence" },
     { route: "/admin/jobs/new", param: "created", note: "the Job Code just written. A Job has no detail screen, so the action returns to the same empty form" },
     { route: "/admin/vendors/new", param: "created", note: "the Vendor Name just written; same shape" },
-    { route: "/admin/disciplines/new", param: "created", note: "the Discipline Label just written; same shape" },
 ];
 
-/** The four screens that keep a line, and the text each still renders. */
+/** The three screens that keep a line, and the text each still renders. */
 const KEEPS_A_LINE = [
     // The sentence itself is DIRECT_PURCHASE_COPY.recorded's and is built, so what is
     // asserted here is that the page still calls the builder — the words are that
@@ -357,7 +356,6 @@ const KEEPS_A_LINE = [
     { page: "app/invoices/new/page.js", renders: "DIRECT_PURCHASE_COPY" },
     { page: "app/admin/jobs/new/page.js", renders: "Created job " },
     { page: "app/admin/vendors/new/page.js", renders: "Created vendor " },
-    { page: "app/admin/disciplines/new/page.js", renders: "Created discipline " },
 ];
 
 /** The parameter this issue retired. Barred by name, everywhere. */

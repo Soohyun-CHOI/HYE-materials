@@ -73,7 +73,7 @@ export default function POListClient({ rows, options, initialFilters, initialPag
                         base's 2-digit convention), and `HYE-PO-20260805-02` rendered
                         at 141px, so 38 of 40 rows wrapped to two lines. Content
                         widths at 14px/20px Arial, plus the 8px `pr-2` every column
-                        but the last carries: Job / Discipline 184, PO ID 149, Vendor 124,
+                        but the last carries: Job (two values then) 184, PO ID 149, Vendor 124,
                         Status 117, Total 79 — 653px of the 832px this page has
                         (`app/components/listTableWidth.js`).
 
@@ -84,8 +84,8 @@ export default function POListClient({ rows, options, initialFilters, initialPag
                         `$999,999.00`).
 
                         THE SLACK USED TO GO TO THE TWO NOBODY CONTROLS — Vendor and
-                        the Job / Discipline cell, both human-entered, the larger share
-                        going to the one carrying two values and a separator. **#314
+                        the Job cell, both human-entered, the larger share going to
+                        the Job cell, which carried two values and a separator. **#314
                         TOOK THE SECOND OF THOSE OUT OF THAT CLASS.** The column heads
                         `Job` and carries a job code, which is a house format of about
                         ten characters and bounded by construction like the PO ID
@@ -106,17 +106,17 @@ export default function POListClient({ rows, options, initialFilters, initialPag
                         Delivery chip is a closed set whose widest value is
                         `Awaiting delivery`, measured at 102px at 12px/500 with the
                         chip's own 6px side padding; it sits LAST so it needs no
-                        `pr-2`. The width came from Vendor (-44), Job / Discipline (-44),
+                        `pr-2`. The width came from Vendor (-44), Job (-44),
                         Total (-14) and PO ID (-4), leaving every column clear of
-                        its measured content: PO ID 7px spare, Vendor 24, Job /
-                        Discipline 20, Total 11, Status 3, Delivery 4. Delivery was cut
+                        its measured content: PO ID 7px spare, Vendor 24, Job 20,
+                        Total 11, Status 3, Delivery 4. Delivery was cut
                         to exactly its content first and given 4px back — a chip
                         flush with its column would overflow on any machine whose
                         font metrics differ by a pixel from the ones measured here.
 
                         THOSE CONTENT WIDTHS ARE DUMMY DATA, AND THE WHOLE RE-CUT
-                        RESTS ON THEM. Vendor's 124px is `TESTQA Vendor A` and the Job /
-                        Discipline cell's 184px was `26-DEMO-01 · Demo Line A`, both
+                        RESTS ON THEM. Vendor's 124px is `TESTQA Vendor A` and the Job
+                        cell's 184px was `26-DEMO-01 · Demo Line A`, both
                         from the 40
                         seeded rows on a base with no real orders on it. So the
                         spare listed above is two or three characters of a string
@@ -180,12 +180,10 @@ export default function POListClient({ rows, options, initialFilters, initialPag
                             <tr className="text-left text-zinc-500">
                                 <th className="pr-2">PO ID</th>
                                 <th className="pr-2">Vendor</th>
-                                {/* #314 — `Job / Discipline` until this issue, one
-                                    cell from two fields, both reached through the
-                                    parent request. Every document list in the app
-                                    heads `Job` and carries only a job now; an order's
-                                    discipline is on the request behind it, one page
-                                    along from this row. */}
+                                {/* #314 — one cell from two fields until that issue,
+                                    both reached through the parent request. Every
+                                    document list in the app heads `Job` and carries
+                                    only a job. */}
                                 <th className="pr-2">Job</th>
                                 <th className="pr-2 text-right">Total</th>
                                 <th className="pr-2">Status</th>

@@ -14,7 +14,7 @@
 // So the answer is not a smarter delete. It is to rebuild, which the seed already does
 // from empty — and this runs the two scripts that exist rather than reimplementing
 // either. `wipe_base.mjs` keeps its own `--confirm` contract and its own exit codes;
-// `seed_full_demo.mjs` bootstraps its own Job, Discipline and vendors. This orders them,
+// `seed_full_demo.mjs` bootstraps its own Job and vendors. This orders them,
 // checks each one's exit code, and then reads the base back.
 //
 // THE CHILD PROCESSES INHERIT THIS RUN'S NODE FLAGS, which is why the documented
@@ -154,7 +154,7 @@ if (!CONFIRM) {
     console.log(`  1. run wipe_base.mjs --confirm   (empties ${ORDER.length} tables and keeps ${kept.length}:`);
     console.log(`       ${kept.join(", ")})`);
     console.log(`  2. delete ${blobs.mine.length} script-written Blob object(s)`);
-    console.log("  3. run seed_full_demo.mjs        (bootstraps its own Job, Discipline, vendors)");
+    console.log("  3. run seed_full_demo.mjs        (bootstraps its own Job and vendors)");
     console.log("  4. read the base back and check the states a rehearsal moves");
     console.log("");
     console.log("Re-run with --confirm.");

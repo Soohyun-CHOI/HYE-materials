@@ -51,7 +51,7 @@
 //   - Only `filterByFormula` is inspected. No other Airtable option takes a
 //     formula today.
 
-import { andSearchAll, changedSince, formulaString, orByField, orByRecordId, prefixMatch } from "../../../lib/airtableFormula.js";
+import { andSearchAll, changedSince, formulaString, isFormulaNumber, orByField, orByRecordId, orByRows, prefixMatch } from "../../../lib/airtableFormula.js";
 import { isMain, standalone } from "./_harness.mjs";
 import { listJsFiles, parseFile, repoPath, resolveFunction, toPosix, REPO_ROOT, walk } from "./_ast.mjs";
 
@@ -99,7 +99,7 @@ function sourceOf(source, node) {
  * Adding a name here widens what passes, so each must be a function whose entire
  * job is escaping, living in that module, with its own behavioral cases below.
  */
-const ESCAPE_BUILDERS = new Set(["formulaString", "orByRecordId", "orByField", "andSearchAll", "prefixMatch", "changedSince"]);
+const ESCAPE_BUILDERS = new Set(["formulaString", "orByRecordId", "orByField", "orByRows", "andSearchAll", "prefixMatch", "changedSince"]);
 
 /**
  * Builders that return a COMPLETE formula, so a bare call to one is an accepted
@@ -110,7 +110,7 @@ const ESCAPE_BUILDERS = new Set(["formulaString", "orByRecordId", "orByField", "
  * here the entire string comes from the audited module. formulaString is
  * deliberately absent — it escapes a value, it does not produce a predicate.
  */
-const WHOLE_FORMULA_BUILDERS = new Set(["orByRecordId", "orByField", "andSearchAll", "prefixMatch", "changedSince"]);
+const WHOLE_FORMULA_BUILDERS = new Set(["orByRecordId", "orByField", "orByRows", "andSearchAll", "prefixMatch", "changedSince"]);
 
 function isEscapeBuilderCall(node) {
     return (
@@ -289,6 +289,46 @@ export function run({ check, log, assert }) {
         'OR(IS_AFTER(LAST_MODIFIED_TIME({Status}, {Asset ID}), DATETIME_PARSE("2026-10-22T13:05:00.000Z")), IS_AFTER({Last Event At}, DATETIME_PARSE("2026-10-22T13:05:00.000Z")))'
     );
     check("  and a braced one is refused there too", refuses(() => changedSince(["Status"], new Date(0), { momentsAfter: ["F}{"] })), "refused");
+
+    // orByRows (#708) — one clause per row, every field of a row ANDed, the rows ORed: the
+    // duplicate warning's one read of `PR Items`.
+    check(
+        "orByRows ANDs a row's fields and ORs the rows, a string escaped and a number bare",
+        orByRows([{ "Item Name": 'Pipe 2"', Qty: 3, "Unit Price": 12.5 }, { "Item Name": "Elbow", Qty: 1, "Unit Price": 0 }]),
+        'OR(AND({Item Name} = "Pipe 2\\"", {Qty} = 3, {Unit Price} = 12.5), AND({Item Name} = "Elbow", {Qty} = 1, {Unit Price} = 0))'
+    );
+    check(
+        "  and a field it is told to ignore the case of is lowered on both sides, still escaped",
+        orByRows([{ "Item Name": 'SML"S Pipe', Qty: 2 }], { ignoringCase: ["Item Name"] }),
+        'OR(AND(LOWER({Item Name}) = "sml\\"s pipe", {Qty} = 2))'
+    );
+    check("  a field it is not told about keeps its case", orByRows([{ A: "Xy" }], { ignoringCase: ["B"] }), 'OR(AND({A} = "Xy"))');
+    check("  a negative number is written as one", orByRows([{ Qty: -2 }]), "OR(AND({Qty} = -2))");
+    check("no rows matches nothing, not everything", orByRows([]), "FALSE()");
+    // A number is written into the formula bare, so the guard is what it may look like.
+    check(
+        "a number the formula would read as something else is refused",
+        [1e21, NaN, Infinity, 1e-7].map((n) => refuses(() => orByRows([{ Qty: n }]))).join(" "),
+        "refused refused refused refused"
+    );
+    check(
+        "a value that is neither a string nor a number is refused, not stringified",
+        [null, undefined, true, ["a"]].map((v) => refuses(() => orByRows([{ A: v }]))).join(" "),
+        "refused refused refused refused"
+    );
+    check("a row with no field is refused, not written as an empty AND()", refuses(() => orByRows([{}])), "refused");
+    check("orByRows refuses a braced field name", refuses(() => orByRows([{ "F}{": "v" }])), "refused");
+    // The guard a caller asks first, which is the one orByRows asks.
+    check(
+        "isFormulaNumber answers what orByRows writes as a number",
+        [12.5, -2, 0, 8.11, 1e21, 1e-7, NaN, Infinity, "3"].map(isFormulaNumber).join(" "),
+        "true true true true false false false false false"
+    );
+    check(
+        "  and orByRows refuses exactly what it does not",
+        [12.5, 1e21, NaN].map((n) => refuses(() => orByRows([{ Qty: n }])) === (isFormulaNumber(n) ? "accepted" : "refused")).join(" "),
+        "true true true"
+    );
 
     // --- Part 2: every call site ----------------------------------------
     log("");

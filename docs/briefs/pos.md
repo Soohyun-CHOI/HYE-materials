@@ -49,10 +49,8 @@ would make that count a filtered count and the sentence false.
 **evidence — the table, eight columns.** PO ID, Vendor, `Job`, Total,
 Status, Delivery, Invoice, Payment. The last three hold chips rather than text.
 
-**`Job` headed `Job / Discipline` until #314**, one cell from two fields, both
-reached through the parent request. Every document list carries `Job` and only
-`Job` now; an order's discipline is on the request behind it, which this row links
-to one page along. The column narrowed from 12.75rem to 5.75rem with it — a job
+**`Job` was one cell from two fields until #314**, both reached through the parent
+request. Every document list carries `Job` and only `Job` now. The column narrowed from 12.75rem to 5.75rem with it — a job
 code is a house format of about ten characters, so this column stopped being one of
 the two whose content nobody controls and Vendor is now the only one.
 
@@ -194,9 +192,9 @@ the first, with a counted heading — `N signed orders have not been sent to the
 vendor` — and one line for everyone: `Longest wait first. The vendor has not
 received these, and sending one to the vendor is what places the order.` Each row
 is the order's ID as a link, the day it was signed with a day count beside it,
-and Job · Vendor. **Both strips on this screen carried Job / Discipline until
-#314** — a strip row is a row a reader scans, so they follow the column's rule
-rather than keeping a word the table below them has dropped.
+and Job · Vendor. **Both strips on this screen carried a second field beside the
+job until #314** — a strip row is a row a reader scans, so they follow the column's
+rule rather than keeping a value the table below them has dropped.
 
 **One voice and no control, and both follow from the same thing.** Sending
 happens on the order's own page, where the vendor's address sits above the button
@@ -260,11 +258,6 @@ same 5.75rem on all three that declare a width. A redesign may move it or restyl
 it; what it may not do is let one of the four say something different from the
 others, which is the state #314 ended.
 
-**An order's discipline is on the order's own detail screen**, which #314 added
-there for this reason: before it, `/pos`'s column was the only place an order's
-discipline appeared anywhere in the app, so taking the word off this list without
-a home for it would have been a loss rather than a tidying-up.
-
 ## What the widths assume
 
 **The table is wider than the page and has been since the seventh column.** The
@@ -275,8 +268,8 @@ the other five; the seventh and eighth did not, deliberately — these hand-decl
 rem widths are what the design pass will take out, and re-cutting them now would be
 a pixel judgment made twice.
 
-**It was 65.25rem until #314**, which narrowed `Job / Discipline` to `Job` and gave
-the 7rem back to nobody. That is the same call the seventh and eighth columns made
+**It was 65.25rem until #314**, which narrowed the two-field job cell to `Job` and
+gave the 7rem back to nobody. That is the same call the seventh and eighth columns made
 in the other direction: a column that carries one value takes one value's width, and
 handing the difference to a neighbor is the pixel judgment those two declined to
 make twice.

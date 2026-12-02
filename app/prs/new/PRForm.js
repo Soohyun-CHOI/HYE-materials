@@ -76,7 +76,6 @@ function formStateFromDraft(d, categories) {
     const codesByRecordId = new Map((categories || []).map((c) => [c.recordId, c.codes]));
     return {
         jobId: d.jobId || "",
-        disciplineId: d.disciplineId || "",
         vendorId: d.vendorId || "",
         // #385 — the stored link. Which branch of the address control wrote it is
         // derived against the job's own default, in the component, because that is
@@ -147,7 +146,6 @@ export default function PRForm({
     // (`lib/closedJob.js:noOpenJob`), said under the choice.
     heldJob = null,
     noOpenJobNotice = null,
-    disciplines,
     vendors,
     users,
     // The whole category tree, fetched once by the page (#355). See
@@ -225,7 +223,6 @@ export default function PRForm({
     // below: the same successful save either confirms and offers the PR list, or
     // carries the requester on to create the address they came for.
     const [leavingForAddress, setLeavingForAddress] = useState(false);
-    const [disciplineId, setDisciplineId] = useState(seed?.disciplineId ?? "");
     const [vendorId, setVendorId] = useState(seed?.vendorId ?? "");
     const [items, setItems] = useState(seed?.items ?? [{ ...EMPTY_ITEM }]);
     const [signers, setSigners] = useState(seed?.signers ?? []);
@@ -322,7 +319,6 @@ export default function PRForm({
     function resumeDraft() {
         const s = formStateFromDraft(initialDraft, categories);
         setJobId(s.jobId);
-        setDisciplineId(s.disciplineId);
         setVendorId(s.vendorId);
         // #385 — the same derivation the seed makes, against the job this draft
         // carries rather than the one on screen.
@@ -446,11 +442,6 @@ export default function PRForm({
         }
     }
 
-    const disciplinesForJob = useMemo(
-        () => disciplines.filter((d) => d.jobId === jobId),
-        [disciplines, jobId]
-    );
-
     // #385 — the address control's derived values. All four come out of two
     // lists the page already fetched, so none of this costs a request.
     const pickedJob = allJobs.find((j) => j.id === jobId) ?? null;
@@ -465,14 +456,12 @@ export default function PRForm({
     function handleJobChange(e) {
         const nextJobId = e.target.value;
         setJobId(nextJobId);
-        setDisciplineId(""); // one from the previous Job no longer applies
-        // #385 — and neither does the address. A default belongs to the job that
+        // #385 — the address from the previous Job no longer applies. A default belongs to the job that
         // had it, so carrying the branch across would leave the control saying
         // "use this job's default" about a job that may have none. A specific
         // pick is dropped with it: an address is not job-scoped and could have
         // survived, but re-picking is one click and a control that sometimes
-        // keeps its value and sometimes does not is the worse screen. Same call
-        // the discipline above already makes.
+        // keeps its value and sometimes does not is the worse screen.
         const next = addressChoiceFromStored({
             storedAddressId: "",
             defaultAddressId: jobDefaultAddressId(allJobs.find((j) => j.id === nextJobId)),
@@ -543,9 +532,9 @@ export default function PRForm({
                                 Saved{" "}
                                 <Instant at={draftLabel.createdAt} />
                             </p>
-                            {(draftLabel.disciplineLabel || draftLabel.vendorName) && (
+                            {(draftLabel.jobCode || draftLabel.vendorName) && (
                                 <p className="text-zinc-500">
-                                    {draftLabel.disciplineLabel || "—"}
+                                    {draftLabel.jobCode || "—"}
                                     {draftLabel.vendorName ? ` · ${draftLabel.vendorName}` : ""}
                                 </p>
                             )}
@@ -657,9 +646,9 @@ export default function PRForm({
                                                         Saved{" "}
                                                         <Instant at={d.createdAt} />
                                                     </p>
-                                                    {(d.disciplineLabel || d.vendorName) && (
+                                                    {(d.jobCode || d.vendorName) && (
                                                         <p className="text-zinc-500">
-                                                            {d.disciplineLabel || "—"}
+                                                            {d.jobCode || "—"}
                                                             {d.vendorName ? ` · ${d.vendorName}` : ""}
                                                         </p>
                                                     )}
@@ -809,29 +798,6 @@ export default function PRForm({
                         )}
                     </select>
                     {noOpenJobNotice && <p className="mt-1 text-sm text-zinc-600">{noOpenJobNotice}</p>}
-                </div>
-
-                <div>
-                    <label htmlFor="disciplineId" className="block text-sm font-medium">
-                        Discipline
-                    </label>
-                    <select
-                        id="disciplineId"
-                        value={disciplineId}
-                        onChange={(e) => setDisciplineId(e.target.value)}
-                        required
-                        disabled={!jobId}
-                        className={fieldClass}
-                    >
-                        <option value="" disabled>
-                            {jobId ? "Select a Discipline" : "Select a Job first"}
-                        </option>
-                        {disciplinesForJob.map((d) => (
-                            <option key={d.id} value={d.id}>
-                                {d.disciplineName}
-                            </option>
-                        ))}
-                    </select>
                 </div>
 
                 <div>
@@ -1224,7 +1190,7 @@ export default function PRForm({
                 checks that the id names a real address, which is what a directly
                 callable Server Action owes. See lib/addressChoice.js. */}
             <input type="hidden" name="deliveryAddressId" value={deliveryAddressId} />
-            {/* #639 — THE DISCIPLINE AND THE VENDOR ARE SUBMITTED FROM STATE, AS
+            {/* #639 — THE JOB AND THE VENDOR ARE SUBMITTED FROM STATE, AS
                 EVERYTHING ELSE HERE IS, AND NOT FROM THEIR SELECTS. React resets
                 this form once an action settles, and a controlled `<select>` has
                 no `selected` attribute to fall back to, so it lands on its
@@ -1232,12 +1198,12 @@ export default function PRForm({
                 the next render puts the selection back (the reset is recorded in
                 `app/prs/[prId]/EditAndContinueForm.js`). Measured in a browser
                 for #639: after a refused save the form's data held no vendor
-                picked since the page loaded, and no discipline either on a draft
-                resumed from the prompt, so `Save draft` pressed again with nothing
+                picked since the page loaded, nor the choice a draft resumed from
+                the prompt had set, so `Save draft` pressed again with nothing
                 changed would have written the draft without them. A hidden input
                 keeps its value through a reset, since React writes it as the
                 default too. The selects still look empty until that render. */}
-            <input type="hidden" name="disciplineId" value={disciplineId} />
+            <input type="hidden" name="jobId" value={jobId} />
             <input type="hidden" name="vendorId" value={vendorId} />
 
             <div className="space-y-3">
@@ -1265,7 +1231,7 @@ export default function PRForm({
                 {showDuplicateWarning && (
                     <div className="space-y-3 rounded border border-yellow-400 bg-yellow-50 px-3 py-2 text-sm text-yellow-900">
                         <p>
-                            A matching PR already exists for this Discipline —{" "}
+                            A matching PR already exists for this Job —{" "}
                             <strong>{submitState.duplicateWarning.priorPrId}</strong>, submitted by{" "}
                             {submitState.duplicateWarning.priorRequesterName} on{" "}
                             <Instant at={submitState.duplicateWarning.priorDate} format={DAY_FORMAT} />.

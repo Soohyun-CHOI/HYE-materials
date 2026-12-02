@@ -16,7 +16,7 @@
 //      place a job is newly chosen, which must call what asks the rule, or one that only shows a
 //      job, listed with why. A new reader that is neither fails, and so does a stale entry — so a
 //      new screen choosing a job cannot skip the rule without a line here saying it does not
-//      choose. The five writes that read the job they name each ask the refusal before their
+//      choose. The four writes that read the job they name each ask the refusal before their
 //      write and outside every `try`, the request's two pass the draft they re-target, and the two
 //      screens whose choice closed jobs can empty say why, in words their briefs quote.
 //
@@ -64,8 +64,6 @@ const CHOOSES = [
     ["the sign-in job step", "app/login/jobs/actions.js", ["chosenJobIds"]],
     ["a new address", "app/addresses/new/page.js", ["offeredJobs"]],
     ["a new address", "app/addresses/new/actions.js", ["offeredJobs"]],
-    ["a new discipline", "app/admin/disciplines/new/page.js", ["offeredJobs"]],
-    ["a new discipline", "app/admin/disciplines/new/actions.js", ["closedJobRefusal"]],
     // #677 — where a send goes: the page offers the open jobs' addresses, and the write refuses a
     // closed job read afresh. The send's action reads no job itself; its module does.
     ["a send's destination", "app/materials/[jobCode]/[materialId]/page.js", ["destinationChoices"]],
@@ -113,7 +111,7 @@ const SHOWS = [
 ];
 
 /**
- * The five writes that read the job they are about to name, each before its first write. #694 — a
+ * The four writes that read the job they are about to name, each before its first write. #694 — a
  * delivery's and a request's first write is the material its catalog items name, made by
  * `lib/materialIdentity.server.js:materialsNamedInCatalog` before the delivery or the request row.
  * #699 — a request's goes through `lib/gcMaterialCode.server.js:materialsForGcCodes`, which names
@@ -122,8 +120,7 @@ const SHOWS = [
 const WRITES = [
     ["app/deliveries/new/actions.js", "createDeliveryAction", "materialsNamedInCatalog"],
     ["app/invoices/new/actions.js", "createDirectPurchaseHandler", "createDirectPurchase"],
-    ["app/admin/disciplines/new/actions.js", null, "createDiscipline"],
-    ["app/prs/new/actions.js", "jobRefusal", null],
+    ["app/prs/new/actions.js", "judgeJob", null],
     ["lib/gcRequest.server.js", "recordGcRequest", "materialsForGcCodes"],
 ];
 
@@ -257,7 +254,7 @@ export function run({ check, assert, log }) {
     log("");
     log("the job a request already stands on (requestJobId):");
     const withPurchases = [{ ...OPEN_A, directPurchases: ["recDp1"] }, { ...SHUT_B, directPurchases: ["recDp2"] }];
-    check("its discipline's, when it has one", requestJobId({ jobId: OPEN_A.id, directPurchaseIds: ["recDp2"] }, withPurchases), OPEN_A.id);
+    check("its own, when it has one", requestJobId({ jobId: OPEN_A.id, directPurchaseIds: ["recDp2"] }, withPurchases), OPEN_A.id);
     check("  before it has one, the job its direct purchase was recorded on", requestJobId({ jobId: "", directPurchaseIds: ["recDp2"] }, withPurchases), SHUT_B.id);
     check("  and none for a request on no job yet", `${requestJobId({ jobId: "" }, withPurchases)} ${requestJobId({ directPurchaseIds: ["recGone"] }, withPurchases)} ${requestJobId(undefined, undefined)}`, "null null null");
 
@@ -315,7 +312,7 @@ export function run({ check, assert, log }) {
             const { ast } = parseFile(file);
             return formOf(callsTo((fnName ? resolveFunction(ast, fnName) : ast) ?? {}, "closedJobRefusal")[0]);
         }).join(" "),
-        "default default default default default"
+        "default default default default"
     );
     check(
         "  two forms only while /deliveries/new still says `Select a job.` — once it does not, `refusal` drops its period and `assetRefusal` goes",
@@ -389,7 +386,7 @@ export function run({ check, assert, log }) {
     });
     check("  drawing its options from those and never from the page's lists alone", rendersOffered, 3);
     const requestJudge = parseFile("app/prs/new/actions.js");
-    const judge = resolveFunction(requestJudge.ast, "jobRefusal");
+    const judge = resolveFunction(requestJudge.ast, "judgeJob");
     const judgeCall = callsTo(judge ?? {}, "closedJobRefusal")[0];
     const judgeHeld = judgeCall?.arguments?.[1];
     check(
@@ -416,10 +413,10 @@ export function run({ check, assert, log }) {
     );
     const requestActions = parseFile("app/prs/new/actions.js").ast;
     for (const name of ["saveDraftAction", "createPRAction"]) {
-        const call = callsTo(resolveFunction(requestActions, name) ?? {}, "jobRefusal")[0];
+        const call = callsTo(resolveFunction(requestActions, name) ?? {}, "judgeJob")[0];
         const third = call?.arguments?.[2];
         check(
-            `${name} hands jobRefusal the draft it re-targets, which keeps its own job`,
+            `${name} hands judgeJob the draft it re-targets, which keeps its own job`,
             third?.type === "MemberExpression" ? `${third.object?.name}.${third.property?.name}` : "none",
             "resumed.existing"
         );

@@ -53,11 +53,9 @@ export default function PRListClient({ rows, options, initialFilters, initialPag
                             <th className="pr-2">PR ID</th>
                             <th className="pr-2">Requester</th>
                             <th className="pr-2">Vendor</th>
-                            {/* #314 — `Job / Discipline` until that issue, and one
-                                cell from two fields. Every document list in the app
-                                heads this column `Job` and carries only a job; the
-                                discipline is on the request's own screen, which is
-                                the document that holds one. */}
+                            {/* #314 — one cell from two fields until that issue.
+                                Every document list in the app heads this column
+                                `Job` and carries only a job. */}
                             <th className="pr-2">Job</th>
                             <th className="pr-2 text-right">Total</th>
                             <th className="pr-2">Status</th>

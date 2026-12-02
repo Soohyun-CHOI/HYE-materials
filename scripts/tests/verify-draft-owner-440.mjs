@@ -62,7 +62,6 @@ import { createPR, updatePR } from "../../lib/airtable/purchaseRequests.js";
 import { createItem } from "../../lib/airtable/prItems.js";
 import { createSigner } from "../../lib/airtable/prSigners.js";
 import { getUserByEmail } from "../../lib/airtable/users.js";
-import { getAllDisciplines } from "../../lib/airtable/disciplines.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
 import { getAllAddresses } from "../../lib/airtable/addresses.js";
 import { categoryItemFields } from "../../lib/materialCategory.js";
@@ -143,7 +142,7 @@ async function requestState(recordId) {
         step: record.get("Current Signer Step") ?? null,
         notes: record.get("Notes") ?? "",
         vendor: record.get("Vendor") || [],
-        discipline: record.get("Discipline") || [],
+        job: record.get("Job") || [],
         address: record.get("Delivery Address") || [],
         quotations: record.get("Quotations") || [],
         editLog: record.get("PR Edit Log") || [],
@@ -193,7 +192,6 @@ try {
     ok("  both are named, so requireUser does not divert either (#381)", Boolean(owner && stranger && !needsName(owner) && !needsName(stranger)));
     ok("  and they are two people", owner?.id !== stranger?.id);
     const jobId = owner?.assignedJobs?.[0] ?? null;
-    const discipline = (await getAllDisciplines()).find((d) => d.jobId === jobId) ?? null;
     const vendor = (await getAllVendors())[0] ?? null;
     const address = (await getAllAddresses())[0] ?? null;
     const [category] = await resolveVerifyCategories();
@@ -205,7 +203,7 @@ try {
     const otherQuotationId = other?.get("Quotations")?.[0] ?? null;
     const otherQuotationFiles = async () =>
         JSON.stringify(((await base(TABLES.QUOTATIONS).find(otherQuotationId)).get("File") || []).map((f) => f.id));
-    ok("the owner's job has a discipline", Boolean(discipline));
+    ok("the owner has a job", Boolean(jobId));
     ok("  and there is a vendor, an address and a category to fill a request with", Boolean(vendor && address && category));
     ok(`  and ${OTHER_REQUEST_ID} carries a quotation to link across requests`, Boolean(otherQuotationId));
     const targetsHold = pass;
@@ -224,7 +222,7 @@ try {
     const itemsFor = (size) =>
         JSON.stringify([{ categoryCodes: ["", "", "", leaf ?? ""], size, unit: "EA", qty: "1", unitPrice: "1", remark: "", quotationIndex: 0 }]);
     const requestFields = (overrides) => ({
-        disciplineId: discipline?.id ?? "",
+        jobId: jobId ?? "",
         vendorId: vendor?.id ?? "",
         notes: TAG,
         shippingFee: "",
@@ -269,7 +267,7 @@ try {
     console.log("\nC — F2, the owner's request in review, planted");
     const f2 = await createPR({
         requesterId: owner.id,
-        disciplineId: discipline.id,
+        jobId,
         vendorId: vendor.id,
         notes: `${TAG}-F2`,
         deliveryAddressId: address.id,

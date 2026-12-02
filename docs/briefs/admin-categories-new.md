@@ -166,9 +166,9 @@ them, because the only thing that can refuse is the base. And the direction is s
 a stale tree can only make the screen refuse something that would succeed, never
 accept something that would fail.
 
-**The four admin creates are one pattern:** narrow centered column, a heading of
+**The three admin creates are one pattern:** narrow centered column, a heading of
 the form `New {thing}`, required fields, a submit, and a green line on success that
-leaves the form ready for another. **This one has an error box**, like
-`/admin/disciplines/new` and unlike the Jobs and Vendors forms — its action is
-bound through `useActionState`, so a refusal comes back as a value the form renders.
-It also carries the only preview and the only computed value among the four.
+leaves the form ready for another. **This one has an error box**, unlike the Jobs
+and Vendors forms — its action is bound through `useActionState`, so a refusal
+comes back as a value the form renders. It also carries the only preview and the
+only computed value among the three.

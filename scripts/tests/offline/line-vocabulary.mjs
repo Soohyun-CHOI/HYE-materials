@@ -16,8 +16,8 @@
 // name wins. The assertions below hold as much of that as a check can.
 //
 // #280 THEN RENAMED THE TABLE THIS FILE'S FIRST WORD LOST TO, WHICH IS THE ONE
-// EVENT `BEATEN_BY_TABLE` WAS BUILT TO SURVIVE. `Lines` is `Disciplines`, so a
-// `Lines` row no longer exists and `line` no longer loses to a table. The bars stay
+// EVENT `BEATEN_BY_TABLE` WAS BUILT TO SURVIVE, and #708 removed the table it had
+// become. A `Lines` row no longer exists and `line` no longer loses to a table. The bars stay
 // and the PREMISE MOVED: what keeps `PO lines?` and `line items?` off a screen is
 // #303's rule that each item table's row takes its own table's name, so `line` sits
 // in `BEATEN_BY_RULE` below and is held to a sentence in CLAUDE.md rather than to a
@@ -26,10 +26,9 @@
 // the phrase list is the only thing that catches that shape returning.
 //
 // AND THE SWEEP'S OWN PROOF IS ASSERTION 5. Every identifier that meant a `Lines`
-// row is gone — 21 of them — and the 21 `discipline*` names that replaced them are
-// in the inventory below for the reason `polyline` is: `discipline` CONTAINS the
-// letters and carries none of the word. `STEM_RE` is unanchored on purpose, so this
-// is the class the inventory has always absorbed rather than a new kind of entry.
+// row is gone — 21 of them. The 21 names that replaced them stood in the inventory
+// below for the reason `polyline` does, as words that merely contain the letters,
+// until #708 removed the table and every one of them with it.
 //
 // #274 TOOK THE VERB, AND THE FOURTH WORD IS NOW LIKE THE OTHER THREE. What
 // What #227 left standing was `bill` as what an invoice DOES, on the ground that
@@ -270,10 +269,9 @@ const BEATEN_BY_TABLE = {
  * The barred word whose premise is a RULE rather than a table (#280).
  *
  * THIS ENTRY EXISTS BECAUSE THE PREMISE ABOVE LAPSED EXACTLY AS ITS OWN DOCSTRING
- * SAID IT COULD. `line` lost to `Lines`; #280 renamed that table to `Disciplines`,
- * so the word is no longer spent by a table and `BEATEN_BY_TABLE` could not hold it
- * without claiming something false — `Disciplines` does not beat `line`, and
- * a `Disciplines` row is a discipline.
+ * SAID IT COULD. `line` lost to `Lines`; #280 renamed that table, and #708 removed
+ * it, so the word is no longer spent by a table and `BEATEN_BY_TABLE` could not hold
+ * it without claiming something false.
  *
  * WHAT BARS IT NOW IS #303's RULE: each of the four item tables' rows takes its own
  * table's name in the singular, so an ordered item is not a line and neither is an
@@ -353,7 +351,7 @@ export function isQualified(entry) {
  * whatever the code happened to say on the day it was written, and the next reader
  * cannot tell a survivor from an oversight. Each one says which legitimate sense the
  * name is in: a line of text, or a word that merely contains the letters. A `Lines`
- * row was a third until #280, whose names are the `discipline*` family below.
+ * row was a third until #280.
  *
  * THERE WAS A FOURTH SENSE AND IT IS GONE (#274). Ten entries stood here for `billed`
  * and its family, each reading "the verb, which `Invoices` does not compete for" —
@@ -376,37 +374,6 @@ const SURVIVING_IDENTIFIERS = {
     formatScopeLine: "one line of the ops log",
     formatRepeatedLine: "the same, for a repeated scope",
     // Words that merely contain the letters.
-    //
-    // THE `discipline*` FAMILY IS THIS CLASS AND NOT A NEW ONE (#280). `STEM_RE` is
-    // unanchored so it can see inside a token, which is what catches `lineStatus`
-    // and equally what catches `disciPLINE` — the letters are there and the word is
-    // not, exactly as in `polyline`. Twenty-one entries because the inventory is
-    // asked in both directions and a shape cannot answer either; they replaced the
-    // twenty-one that meant a `Lines` row, and NONE of those is left, which is this
-    // file's proof that the sweep finished.
-    DISCIPLINES: "the Disciplines table in TABLES",
-    Discipline: "the `Discipline` link field on Purchase Requests",
-    discipline: "a PR's own link array, from recordToPR",
-    disciplines: "the rows getAllDisciplines returns",
-    getAllDisciplines: "reads Disciplines rows",
-    getDisciplineByRecordId: "reads one, by record id",
-    recordToDiscipline: "the mapper both readers share",
-    createDiscipline: "writes one",
-    createDisciplineAction: "the Server Action that calls it",
-    getPRsByDiscipline: "PRs under one Disciplines row",
-    DisciplineForm: "the component that creates one",
-    NewDisciplinePage: "the page that renders it",
-    renderNewDisciplinePage: "its labeled inner render",
-    disciplineId: "a Disciplines record id on the PR paths",
-    disciplineIds: "those ids, from a Job's own link array",
-    disciplineRecords: "the rows those ids resolve to",
-    disciplineRecordId: "one such record id",
-    disciplineLabel: "the Disciplines primary field",
-    disciplineName: "the human-entered field",
-    disciplineById: "rows keyed by record id",
-    disciplinesForJob: "the rows of one Job",
-    jobByDisciplineId: "Job record id per Disciplines row",
-    setDisciplineId: "the form state setter for the picked row",
     line1: "the Addresses field `Line 1`",
     line2: "the Addresses field `Line 2`",
     polyline: "the SVG element",
@@ -724,7 +691,7 @@ export function run({ check, assert, log }) {
     assert(
         "the parse resolves real names and not any string it passed",
         tables.includes("Deliveries") &&
-            tables.includes("Disciplines") &&
+            tables.includes("Purchase Requests") &&
             !tables.includes("Lines") &&
             !tables.includes("Shipments")
     );
@@ -813,13 +780,13 @@ export function run({ check, assert, log }) {
     // ANTI-VACUITY, three ways: the walk has to reach identifiers at all, it has to
     // see one this sweep RENAMED (so it is reading the new tree), and it has to
     // reject a name that was never there.
-    assert(`walked ${found.size} distinct stem-carrying identifier names`, found.size > 20);
+    assert(`walked ${found.size} distinct stem-carrying identifier names`, found.size >= 10);
     assert("  including one the sweep left standing", found.has("termLine"));
-    // #280 — BOTH DIRECTIONS OF ITS OWN SWEEP, named rather than left to the two
-    // checks below: the table's new word is seen, and no identifier that meant a
-    // `Lines` row survives. `getAllLines` stood here until then, which is what a
-    // renamed anti-vacuity anchor looks like.
-    assert("  and the table's new word", found.has("getAllDisciplines"));
+    // #280 — ITS OWN SWEEP, named rather than left to the two checks below: no
+    // identifier that meant a `Lines` row survives. The table's new word stood beside
+    // it as an anchor until #708 removed the table; a word that merely contains the
+    // letters is the anchor now, so the walk is still seen to look inside a token.
+    assert("  and one that merely contains the letters", found.has("polyline"));
     assert(
         "  and nothing still names a Lines row",
         !found.has("getAllLines") && !found.has("lineId") && !found.has("lineName")

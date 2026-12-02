@@ -93,8 +93,9 @@ list's design takes them away. They are not a layout to preserve.
 5. **One fact reads one way across the four document lists.** `/prs`, `/pos`,
    `/invoices` and `/deliveries` list the four kinds of document, and where they
    carry the same fact they must carry it identically. `Job` is the worked case
-   (#314): three of them said it three ways — two headed `Job / Discipline`, one
-   headed `Job`, and the invoice list carried neither — and a reader holding the
+   (#314): three of them said it three ways — two folded a second field into the
+   job's cell under a two-word heading, one headed `Job`, and the invoice list
+   carried neither — and a reader holding the
    four briefs side by side is the only person who could see that, which is why it
    went unnoticed for six milestones. All four head `Job` and carry a job code, at
    the same 5.75rem where a width is declared. Position and styling are open like
@@ -267,7 +268,7 @@ so it names the list.
 **A refusal slot is not a thing every form has, and #185 is what decides.** A
 Server Action's refusal comes back as a value the form renders, or it throws and
 reaches nothing this app owns — and which one depends on how the call site binds
-the action, not on how important the refusal is. So `/admin/disciplines/new` has a
+the action, not on how important the refusal is. So `/admin/categories/new` has a
 red box above its fields and `/admin/jobs/new` and `/admin/vendors/new` have
 nowhere at all to put a sentence; their briefs say so and say why. **Where a slot
 exists, draw it once**: every refusal that screen can produce arrives in the same
@@ -681,7 +682,7 @@ dialog becomes, that voice is the point of it.
 
 `Purchase Requests`, `Purchase Orders`, `Invoices`, `Deliveries`, `Material
 prices`, `New Purchase Request`, `New Invoice`, `Record a delivery`, `New Job`,
-`New Discipline`, `New Vendor`, `Check your email`, `Delivery not found`, and
+`New Vendor`, `Check your email`, `Delivery not found`, and
 `Edit {document ID}`. The four document detail screens have no heading word at
 all — their heading is the document ID.
 

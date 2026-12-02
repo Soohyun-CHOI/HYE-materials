@@ -35,7 +35,7 @@ import { generatePOForApprovedPR } from "../../lib/poGeneration.js";
 import { getMaterialByKey } from "../../lib/airtable/materials.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { getAllVendors, createVendor, getVendorByName } from "../../lib/airtable/vendors.js";
-import { getAllDisciplines } from "../../lib/airtable/disciplines.js";
+import { getAllJobs } from "../../lib/airtable/jobs.js";
 import {
     SEED_CATEGORIES,
     assertItemsHaveCategories,
@@ -131,17 +131,17 @@ const isoDate = (daysAgo) => {
 
 async function main() {
     // --- preconditions -----------------------------------------------------
-    const [users, disciplines] = await Promise.all([getActiveUsers(), getAllDisciplines()]);
+    const [users, jobs] = await Promise.all([getActiveUsers(), getAllJobs()]);
     const requester = users.find((u) => u.isAdmin) || users[0];
-    const discipline = disciplines.find((l) => (l.disciplineLabel || "").includes("DEMO")) || disciplines[0];
+    const job = jobs.find((j) => (j.jobCode || "").includes("DEMO")) || jobs[0];
 
-    if (!requester || !discipline) {
-        console.error("Need at least one active User and one Discipline. Run seed_demo_fixtures.mjs first.");
+    if (!requester || !job) {
+        console.error("Need at least one active User and one Job. Run seed_demo_fixtures.mjs first.");
         process.exitCode = 1;
         return;
     }
     console.log(`Requester: ${requester.email}`);
-    console.log(`Discipline: ${discipline.disciplineLabel}\n`);
+    console.log(`Job: ${job.jobCode}\n`);
 
     // --- the third vendor, skip-if-exists ----------------------------------
     const existingExtra = await getVendorByName(EXTRA_VENDOR);
@@ -189,7 +189,7 @@ async function main() {
             continue;
         }
 
-        const pr = await createPR({ requesterId: requester.id, disciplineId: discipline.id, vendorId: vendor.id });
+        const pr = await createPR({ requesterId: requester.id, jobId: job.id, vendorId: vendor.id });
         prRecordIds.push(pr.id);
         for (const item of order.items) {
             await createItem({ prRecordId: pr.id, prId: pr.prId, remark: "", ...item });

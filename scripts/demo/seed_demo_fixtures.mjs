@@ -1,8 +1,8 @@
-// Creates a reusable Job -> Discipline, and Vendor -> Address fixture set for
+// Creates a reusable Job, and Vendor -> Address fixture set for
 // live product demos (PR -> sign -> PO -> President sign -> Invoice).
 //
 // IMPORTABLE AS WELL AS RUNNABLE, and the import is what makes the big seed
-// self-sufficient. `seed_full_demo.mjs` needs exactly this Job, Discipline and Vendor and
+// self-sufficient. `seed_full_demo.mjs` needs exactly this Job and Vendor and
 // used to state that as a prerequisite in its header -- which held only as long as
 // somebody read it. Restating the bootstrap over there would be two implementations
 // of one thing; calling `ensureDemoFixtures()` is one. Running this file directly
@@ -25,7 +25,6 @@
 import { pathToFileURL } from "node:url";
 import { createAddress } from "../../lib/airtable/addresses.js";
 import { createJob, getJobByCode } from "../../lib/airtable/jobs.js";
-import { createDiscipline } from "../../lib/airtable/disciplines.js";
 import { createVendor, getVendorByName } from "../../lib/airtable/vendors.js";
 import { addAssignedJob, createUser, getUserByEmail, setUserName } from "../../lib/airtable/users.js";
 import { userName } from "../../lib/userName.js";
@@ -48,7 +47,6 @@ const DEMO_PIC_EMAIL = process.env.DEMO_PIC_EMAIL || "soohyun.c@hanyangengusa.co
 const JOB_CODE = "26-DEMO-01"; // deliberately off the real "##-USA-@@" pattern, so it's never confused with a real Job
 const JOB_NAME = "Round Rock Compressor Station";
 const BUSINESS_UNIT = "HT";
-const DISCIPLINE_NAME = "Unit 2 Piping";
 const VENDOR_NAME = "Lone Star Pipe & Supply";
 
 // THE SECOND PERMANENT FIXTURE ACCOUNT (#205), beside
@@ -95,7 +93,7 @@ export async function ensureDemoFixtures() {
     }
     console.log(`Using ${userName(user)} (${DEMO_PIC_EMAIL}) as the demo Job's PIC/Manager.\n`);
 
-    // Job + Discipline: skipped as one unit if the Job Code already exists.
+    // Job: skipped if the Job Code already exists.
     let jobRecordId;
     const existingJob = await getJobByCode(JOB_CODE);
     if (existingJob) {
@@ -114,9 +112,6 @@ export async function ensureDemoFixtures() {
             deliveryAddressId: deliveryAddress.id,
         });
         console.log(`[CREATE] Job ${job.jobCode} (${job.id})`);
-
-        const discipline = await createDiscipline({ jobRecordId: job.id, disciplineName: DISCIPLINE_NAME });
-        console.log(`[CREATE] Discipline "${discipline.disciplineLabel}" (${discipline.id})`);
         jobRecordId = job.id;
     }
 
@@ -174,13 +169,13 @@ export async function ensureDemoFixtures() {
     );
 
     console.log("\nDemo fixtures ready:");
-    console.log(`  Job "${JOB_CODE}" / Discipline "${DISCIPLINE_NAME}"`);
+    console.log(`  Job "${JOB_CODE}"`);
     console.log(`  Vendor "${VENDOR_NAME}"`);
     console.log("  Fixture accounts:");
     console.log("    authz-fixture@hanyangengusa.com  - no Jobs, refused everywhere");
     console.log(`    ${SCOPED_FIXTURE_EMAIL} - assigned ${JOB_CODE}, admitted by row scope`);
 
-    return { jobRecordId, jobCode: JOB_CODE, disciplineName: DISCIPLINE_NAME, vendorName: VENDOR_NAME };
+    return { jobRecordId, jobCode: JOB_CODE, vendorName: VENDOR_NAME };
 }
 
 // Run only when this file IS the entry point, so an importer pays nothing. Compared

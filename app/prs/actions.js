@@ -71,7 +71,7 @@ export async function claimDirectPurchaseAction(prevState, formData) {
         after(() => confirmIngestThenDelete(result.blobCleanups));
 
         // Straight into the existing Draft resume path (#72), which loadPRDraft
-        // hydrates — here that means the vendor and the quotation, with the discipline,
+        // hydrates — here that means the vendor and the quotation, with the job,
         // the items and the signers left for the requester.
         redirect(`/prs/new?draft=${encodeURIComponent(result.pr.prId)}`);
     });

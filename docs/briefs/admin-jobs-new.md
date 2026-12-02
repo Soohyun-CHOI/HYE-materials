@@ -37,10 +37,6 @@ order detail's. This form is where that pair is authored, so both halves have to
 worth showing. **The four document lists show the CODE alone** in a column headed
 `Job`, which is what #314 settled; the pair is a detail screen's shape.
 
-**A job's disciplines are created on their own screen**, not here, and a request cannot
-name a job without a discipline. So creating a job is step one of two and nothing on this
-screen says that — worth knowing if a redesign considers joining them.
-
 **`Business Unit`'s three values are a closed set** and are not editable from the
 app.
 
@@ -51,7 +47,7 @@ is no value for a refusal to arrive in and nothing to render. The action refuses
 throwing instead, and a thrown message reaches no boundary this app owns, so it is
 developer-facing text rather than copy. The form has no validation refusal of its own
 either: the fields are `required` and the handler creates and redirects. **So a
-redesign should not draw room for an error here.** `/admin/disciplines/new` is the
+redesign should not draw room for an error here.** `/admin/categories/new` is the
 sibling that does have one, because its form goes through `useActionState`; if this
 screen ever needs a message, the change is that binding rather than the wording.
 
@@ -60,4 +56,4 @@ heading of the form `New {thing}`, required fields, a submit, and a green
 `Created {thing} {name}.` line on success that leaves the form ready for another.
 They should stay one pattern — and if a design gives them a shared shell, this
 sameness is the argument for it. **The shell has to allow for one difference**: the
-Disciplines form carries an error box and these two cannot.
+Categories form carries an error box and these two cannot.

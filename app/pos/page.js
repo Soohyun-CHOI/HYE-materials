@@ -77,12 +77,9 @@ async function renderPOListPage({ searchParams }) {
     // 5 and 6. getLinkedRecords is deliberately not used anywhere here: it re-finds
     // the parent on every call, which is why /prs/[prId] reads one PR five times.
     //
-    // SEVEN UNTIL #314, THE SEVENTH BEING `getAllDisciplines()`. It bought one thing,
-    // the Discipline NAME, for a column headed `Job / Discipline` and for the two
-    // strips that copied its shape. Every document list heads `Job` now and carries
-    // only a job, so nothing on this screen reads a discipline and this page does not
-    // fetch the level. An order's discipline is on the request behind it, which this
-    // list's rows link to one page along.
+    // SEVEN UNTIL #314, whose seventh read bought one thing: a second name for the
+    // job's column and for the two strips that copied its shape. Every document list
+    // heads `Job` now and carries only a job, so this page does not fetch the level.
     //
     // getApprovedPRs is #176's and is the sixth. It cannot be derived from the
     // five above: the strip's subject is approved requests that produced NO order,
@@ -281,7 +278,7 @@ async function renderPOListPage({ searchParams }) {
     //
     // Job and Vendor come out of the two maps the table already built, so
     // the strip adds no read of its own beyond the one select above. It carried a
-    // Discipline until #314 and no longer does: a strip row is a row a reader scans,
+    // second value until #314 and no longer does: a strip row is a row a reader scans,
     // so the rule the column follows is the strip's too, and a strip disagreeing with
     // the table above it would be this issue's own finding on one screen.
     const awaitingPO = selectPRsAwaitingPO(approvedPRs.filter((pr) => canViewPR(user, pr)));
@@ -296,8 +293,8 @@ async function renderPOListPage({ searchParams }) {
     // `visible`, so the strip inherits the table's gate rather than applying a second
     // one; `Sent At`, `President Signed At` and `President Signed` all ride on
     // recordToPO already (#281 put the first there), and Job and Vendor come out
-    // of the two maps the table built — a Discipline came out of a third until #314
-    // took the word off every list. `Sent By` is deliberately absent: the send
+    // of the two maps the table built — a third value came out of a third map until
+    // #314 took it off every list. `Sent By` is deliberately absent: the send
     // writes it in the same operation as `Sent At`, so every row here has none, and a
     // column naming the person would cost a Users read per row to name nobody.
     //

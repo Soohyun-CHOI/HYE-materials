@@ -287,15 +287,15 @@ export function run({ check, assert, log }) {
     check("  the activity row is written outside the lock", Boolean(logWrite) && !insideCallTo(link, logWrite, "withKeyLock"), true);
 
     // #694 found it: the action refuses a vendor the candidates' names do not hold, and a job with
-    // no discipline — so no order — returned none, so every vendor was refused on such a job.
+    // no request — so no order — returned none, so every vendor was refused on such a job.
     log("");
     log("every vendor is a delivery's, on a job with no order too:");
     const candidates = parseFile("lib/deliveryAllocation.server.js");
     const walkFn = resolveFunction(candidates.ast, "getDeliveryCandidates");
     const early = walkFn ? candidates.source.slice(walkFn.start, walkFn.end).replace(/\r\n/g, "\n") : "";
-    const noDiscipline = early.slice(early.indexOf("if (disciplineIds.length === 0)"), early.indexOf("findByRecordIds(TABLES.DISCIPLINES"));
-    check("  a job with no discipline still hands over every vendor's name", /vendorNameById: new Map\(\(await getAllVendors\(\)\)\.map\(\(v\) => \[v\.id, v\.vendorName\]\)\)/.test(noDiscipline), true);
-    assert("  the early return was found", noDiscipline.startsWith("if (disciplineIds.length === 0)"));
+    const noRequest = early.slice(early.indexOf("if (jobByPrId.size === 0)"), early.indexOf("getPRsByRecordIds("));
+    check("  a job with no request still hands over every vendor's name",/vendorNameById: new Map\(\(await getAllVendors\(\)\)\.map\(\(v\) => \[v\.id, v\.vendorName\]\)\)/.test(noRequest), true);
+    assert("  the early return was found", noRequest.startsWith("if (jobByPrId.size === 0)"));
 }
 
 if (isMain(import.meta.url)) await standalone(title, run);

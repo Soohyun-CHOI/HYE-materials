@@ -94,7 +94,7 @@ import { createOverageDraft, getOverageContext } from "../../lib/overage.server.
 import { getMaterialByKey } from "../../lib/airtable/materials.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
-import { getAllDisciplines } from "../../lib/airtable/disciplines.js";
+import { getJobByCode } from "../../lib/airtable/jobs.js";
 import { userName } from "../../lib/userName.js";
 import {
     SEED_CATEGORIES,
@@ -135,9 +135,8 @@ console.log("=".repeat(72));
 console.log("seed_order_breakdown_237 — the two shapes #237's list turns on");
 console.log("=".repeat(72));
 
-const [users, vendors, disciplines] = await Promise.all([getActiveUsers(), getAllVendors(), getAllDisciplines()]);
-const discipline = disciplines.find((l) => (l.disciplineLabel || "").startsWith(JOB_CODE));
-if (!discipline) throw new Error(`no Discipline on ${JOB_CODE} — run seed_demo_fixtures.mjs first`);
+const [users, vendors, job] = await Promise.all([getActiveUsers(), getAllVendors(), getJobByCode(JOB_CODE)]);
+if (!job) throw new Error(`no job ${JOB_CODE} — run seed_demo_fixtures.mjs first`);
 const vendor = vendors.find((v) => v.vendorName === VENDOR_NAME);
 if (!vendor) throw new Error(`no vendor "${VENDOR_NAME}" — run seed_demo_fixtures.mjs first`);
 const requester = users[0];
@@ -145,7 +144,6 @@ const signer = users[1] ?? users[0];
 if (!requester) throw new Error("no active user to raise the PRs as");
 
 console.log(`job      ${JOB_CODE}`);
-console.log(`discipline ${discipline.disciplineLabel}`);
 console.log(`vendor   ${vendor.vendorName}`);
 console.log(`as       ${userName(requester)} <${requester.email}>`);
 
@@ -205,7 +203,7 @@ async function makeOrder({ leafCode, qty }) {
     const itemName = category.label;
     const pr = await createPR({
         requesterId: requester.id,
-        disciplineId: discipline.id,
+        jobId: job.id,
         vendorId: vendor.id,
         notes: "237-DEMO order",
     });
@@ -241,8 +239,8 @@ async function makeOrder({ leafCode, qty }) {
 /** A delivery that brings more than was ordered, in the app's own two-row shape. */
 async function overDeliver({ orderedItem, within, over, receivedDate }) {
     const delivery = await createDelivery({
-        jobRecordId: discipline.jobId,
-        deliveryAddressRecordId: await deliveryAddressFor(discipline.jobId),
+        jobRecordId: job.id,
+        deliveryAddressRecordId: await deliveryAddressFor(job.id),
         vendorRecordId: vendor.id,
         packingListPORecordId: null,
         receivedDate,

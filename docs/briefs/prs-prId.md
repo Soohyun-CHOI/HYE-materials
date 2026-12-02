@@ -22,17 +22,15 @@ loses the record of who agreed to what.
 ## What it always carries
 
 **identity.** The PR ID as the page heading, then a block of small lines: the
-status in bold, the job, the discipline, the vendor, the **delivery address**
-(#385) and the requester. The address is where this request's material goes, and
-it is on the screen every signer reads before approving — until #385 it was read
-off the job and appeared nowhere, so a signer could not tell a request shipping
-to the usual place from one shipping somewhere else. It is ungated like every
-other line here. **A request raised before the field existed shows a dash**, and
-the 39 on this base all do: nothing was backfilled.
-`Discipline` here means a `Disciplines` row under a job — it is not a row of the items
-table, and the word is reserved. **A mark sits beside the heading when this is
-not an ordinary request** — `Overage` or `Direct purchase`, the same two words
-the request list uses.
+status in bold, the job, the vendor, the **delivery address** (#385) and the
+requester. The address is where this request's material goes, and it is on the
+screen every signer reads before approving — until #385 it was read off the job
+and appeared nowhere, so a signer could not tell a request shipping to the usual
+place from one shipping somewhere else. It is ungated like every other line here.
+**A request raised before the field existed shows a dash**, and the 39 on this
+base all do: nothing was backfilled. **A mark sits beside the heading when this is
+not an ordinary request** — `Overage` or `Direct purchase`, the same two words the
+request list uses.
 
 **evidence — `Total Amount`.** The request's total, in the largest type on the
 page, in a bordered block of its own.
@@ -219,10 +217,7 @@ together.
 **The purchase order this generated is a link both ways.** That screen names this
 request; this one names that order.
 
-**`Discipline` names a `Disciplines` row under a job**, here and on the purchase
-order detail, which #314 gave the same line for the same reason: the word left
-every list in that issue, so the two documents that hold a discipline are the two
-that name one. **`line` names no row of any table (#280)** — it
+**`line` names no row of any table (#280)** — it
 was this table's word until then, and a redesign that labels a table row a "line"
 now reaches for a word the app has stopped using rather than one it has spent.
 

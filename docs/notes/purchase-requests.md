@@ -17,17 +17,15 @@ Each module this area owns, with what it owns — moved here from CLAUDE.md's Se
 
 ### Purchase Requests
 
-- **The `/prs` list heads `Job` and carries no discipline (#314).** It headed
-  `Job / Discipline` from #119 to that issue, one cell from two fields joined by a
-  middot, and that pairing was never argued: #119's issue body listed `job/line` among
+- **The `/prs` list heads `Job` and carries the job alone (#314).** It was one cell
+  from two fields joined by a middot from #119 to that issue, and that pairing was
+  never argued: #119's issue body listed `job/line` among
   the row's fields and #168 copied the shape to `/pos` as "the same shape as the other
   two". So the four document lists carried one fact three ways, which is what the
-  design pass saw by reading their briefs side by side. The removal loses nothing here
-  — `/prs/[prId]` names both the job and the discipline and always has — and it takes
-  `getAllDisciplines()` off the page with the column, measured at 15 operations against
+  design pass saw by reading their briefs side by side. The removal took the second
+  field's table read off the page with the column, measured at 15 operations against
   16. The order list's half of the same change cost more and is in
-  `purchase-orders.md`. **A discipline is how a request is FILED**, which is why it
-  belongs to a request's own screen rather than to a row a reader scans.
+  `purchase-orders.md`.
 - **`Created At` was `Created Date` and was date-only until #105.** The migration is
   provenance rather than a rule — the rule is the `*At` convention itself, which
   `id-generation.md` states for every table — so it sits here after the
@@ -240,8 +238,8 @@ gives the signer the same four-level picker the requester used.
   settles, and a controlled `<select>` carries no `selected` ATTRIBUTE for
   `form.reset()` to fall back to, so it lands on the placeholder. **The Unit
   select on the same form does it too**, which is what dates the behavior to
-  before this branch and scopes it beyond this screen: `/prs/new`'s Job,
-  Discipline, Vendor and Unit controls share the shape. Component state survives
+  before this branch and scopes it beyond this screen: `/prs/new`'s Job, Vendor
+  and Unit controls share the shape. Component state survives
   intact — the hidden `itemsJson` still held the picked codes — so nothing is
   written wrongly; what the reader sees after a refusal is emptier than what the
   form holds. Left alone here deliberately: the fix belongs once, wherever the
@@ -353,19 +351,17 @@ reaches the office, `/invoices/new` has no order for it to charge, and the offic
 cannot raise the request either — so the office records what the invoice says on a
 new table, `Direct Purchases`, and the site raises the request from it.
 
-- **IT IS A TABLE FOR A STRUCTURAL REASON, NOT A PREFERENCE, and the reason is one
-  field.** `Purchase Requests."Job"` is a Lookup THROUGH `Discipline` — the two words
-  in this bullet said `Line`, which #280 renamed the table out of and this sweep
-  missed; corrected per #181 by #314. The office learns
-  the Job by telephone and cannot learn the discipline — #19's boundary, that a decision
-  made before a request exists cannot be helped by a form inside one — so a request
-  record physically cannot carry the one value that decides which site sees the row.
-  Two further reasons stand behind that one and would each need an exception of its
-  own: `canViewPR`'s first clause shows a `Draft` to its Requester and nobody else,
-  which is what protects every unfinished request in the app, so an office-owned
-  Draft would reach the site by widening a rule that has nothing to do with this
-  case; and `Requester` is written at create, while the whole point is that the
-  requester is the site staff who bought the material.
+- **IT IS A TABLE FOR A STRUCTURAL REASON, NOT A PREFERENCE.** What was bought and
+  who signs are what only the site knows, so the office cannot raise the request,
+  and an office-owned request would need an exception twice over: `canViewPR`'s
+  first clause shows a `Draft` to its Requester and nobody else, which is what
+  protects every unfinished request in the app, so an office-owned Draft would reach
+  the site only by widening a rule that has nothing to do with this case; and
+  `Requester` is written at create, while the whole point is that the requester is
+  the site staff who bought the material. **Until #708 a field stood in front of
+  both**: a request reached its job only through a link the office could not
+  choose, so a request record could not carry the one value that decides which site
+  sees the row. #708 gave the request its own `Job`, and the two reasons stand alone.
 - **AN INVOICE ENTERED EARLY WAS THE OTHER CANDIDATE AND IS CLOSED BY #278.** The
   office is holding an invoice, so recording it as one is the obvious thought. But an
   `Invoice Items` row requires an ordered item now, and an invoice with no items is
@@ -658,7 +654,7 @@ its requester had no part in, and a direct call could put one on any job at all.
   draft and the direct-purchase claim — so a second predicate here would be the same
   judgment written twice. `naming.md`'s row on the name records why it still says
   deliveries. The page offers `accessibleJobs(user, jobs)`; the actions ask
-  `canAccessJobDeliveries` of the discipline's job. One function behind both is
+  `canAccessJobDeliveries` of the request's job. One function behind both is
   what keeps the screen and the server from disagreeing.
 - **WHAT THE SCREEN OFFERS.** A requester: their own jobs, one list with no groups,
   since there is nothing to group. The office and the President: every job, their
@@ -667,17 +663,16 @@ its requester had no part in, and a direct call could put one on any job at all.
   already returned. `/prs/new` read 15 operations on main and 15 on this branch,
   measured back to back as `soo@` on the test base with only `page.js` swapped.
 - **WHAT THE SERVER REFUSES, AND WHERE.** `saveDraftAction` and `createPRAction` ask
-  `jobRefusal` of the discipline the submission names — a request reaches its job
-  only through `Discipline`, and the form's job choice is never submitted. It reads
-  `getAllDisciplines` rather than finding the one row, for `getAllAddresses`' reason:
-  it is the read the picker was built from, and an id of another table, which `find`
-  would hand back as though it were a discipline, is simply absent. **The submit asks
-  it right after the discipline is known to be there and ahead of the duplicate
-  check**, because that check's warning names another request on the discipline, who
-  raised it and when — not the reader's to learn about a job they may not raise on.
-  What it costs: one `Disciplines` list per save or submit that names a discipline.
-  Measured: a first save 4 operations where it was 3, a refused submit 2, a refused
-  save 3 — and neither refusal writes.
+  `judgeJob` of the job the submission names, the request's own `Job` (#708's
+  section below). It reads `getAllJobs` rather than finding the one row, for
+  `getAllAddresses`' reason: it is the read the picker was built from, and an id of
+  another table, which `find` would hand back as though it were a job, is simply
+  absent. **The submit asks it right after the job is known to be named and ahead of
+  the duplicate check**, because that check's warning names another request on the
+  job, who raised it and when — not the reader's to learn about a job they may not
+  raise on. Measured for this issue, when the job was reached through another table's
+  list: a first save 4 operations where it was 3, a refused submit 2, a refused save
+  3 — and neither refusal writes.
 - **A SAVE IS REFUSED TOO, ON #308's GROUND RATHER THAN #72's.** A draft may be
   half-finished; a job the reader may not raise on is a wrong answer, not a missing
   one. So a draft written on a job the office has since taken its requester off, or
@@ -688,19 +683,19 @@ its requester had no part in, and a direct call could put one on any job at all.
   reader can leave it but not come back to it.
 - **THE REFUSAL IS `Select a Job you're assigned to.`** It is the screen's own
   `Select a Job` placeholder with the one thing that is wrong added, in the family of
-  `Select a Discipline.` and `Select a Vendor.` beside it, and the assets axis says the
+  `Select a Job.` and `Select a Vendor.` beside it, and the assets axis says the
   same fact as `Choose a job you are assigned to.` It names the control to change and
   not the job, because the control shows the job. `offline/request-job.mjs` holds that
   the brief quotes it.
-- **EVERY OTHER WRITE OF A REQUEST'S DISCIPLINE, READ FOR THIS ISSUE.** There are two:
-  `createOverageDraft` copies the original request's, after
-  `createOverageDraftAction` has asked `canAccessJobDeliveries` of the delivery's job
-  — the job that discipline is on, since the ordered item behind the delivery was
-  found through that job's disciplines — and `claimDirectPurchase` writes none. Both
-  drafts are finished here, through the same two actions. `editAndContinueAction` —
-  a signer's turn, and the requester's when a request is returned to them — writes
-  the items, the notes, the shipping fee and new quotations, and never `Discipline`;
-  approving, returning and withdrawing write none either.
+- **EVERY OTHER WRITE OF A REQUEST'S JOB.** There are two: `createOverageDraft`
+  copies the original request's, after `createOverageDraftAction` has asked
+  `canAccessJobDeliveries` of the delivery's job — the job the original request is
+  on, since the ordered item behind the delivery was found through that job's
+  requests — and `claimDirectPurchase` writes none. Both drafts are finished here,
+  through the same two actions. `editAndContinueAction` — a signer's turn, and the
+  requester's when a request is returned to them — writes the items, the notes, the
+  shipping fee and new quotations, and never `Job`; approving, returning and
+  withdrawing write none either.
 - **SO A SIGNER CANNOT MOVE A REQUEST'S JOB, AND IF ONE EVER COULD, THE TEST WOULD BE
   THE REQUESTER'S JOBS AND NOT THE SIGNER'S.** The job is the requester's choice and
   the chain approves a request on it; the request stays the requester's through every
@@ -709,17 +704,17 @@ its requester had no part in, and a direct call could put one on any job at all.
   its chain: this rule is about raising one. A requester who needs another job
   withdraws and raises a new request.
 - **FOUND ON THE WAY, AND FIXED: A SECOND PRESS AFTER A REFUSAL COULD SEND NO
-  DISCIPLINE AND NO VENDOR.** React resets this form when an action settles, and a
-  controlled `<select>` lands on its disabled placeholder, which a form does not
-  submit, until the next render puts the selection back
-  (`app/prs/[prId]/EditAndContinueForm.js` records the reset). The Discipline and
-  Vendor were submitted from those selects. Measured on the test base: after a
-  refused save, the form's data held no vendor picked since the page loaded, and no
-  discipline either on a draft resumed from the prompt — so `Save draft` pressed
-  again with nothing changed would have written the draft without them, and a job
-  refusal answered that way would have saved by emptying the job. Both go from state
-  through hidden inputs now, as the address, the items and the signers already did;
-  measured again, the data after a refusal holds both. The selects still look empty
+  VENDOR, NOR THE CHOICE THE JOB WAS THEN REACHED THROUGH.** React resets this form
+  when an action settles, and a controlled `<select>` lands on its disabled
+  placeholder, which a form does not submit, until the next render puts the
+  selection back (`app/prs/[prId]/EditAndContinueForm.js` records the reset). Both
+  were submitted from their selects. Measured on the test base: after a refused save,
+  the form's data held no vendor picked since the page loaded, nor the other choice a
+  draft resumed from the prompt had set — so `Save draft` pressed again with nothing
+  changed would have written the draft without them, and a job refusal answered that
+  way would have saved by emptying the job. Both went from state through hidden
+  inputs, as the address, the items and the signers already did, and the job has
+  since #708; measured again, the data after a refusal held both. The selects still look empty
   until the next render, which is the cost the reset was already recorded as having.
 - **NOT IN THIS ISSUE:** a job that has ended (#488) — none exists yet, and whether
   one leaves this list is that issue's to say. And the address screen's job picker,
@@ -736,11 +731,11 @@ admits less the closed ones, and both actions refuse a closed one by the same ru
 "a form already holding it keeps it".
 
 - **THE HELD JOB IS THE REQUEST'S, AND A DIRECT-PURCHASE DRAFT HAS ONE BEFORE ITS
-  DISCIPLINE.** A request reaches its job through `Discipline`, and the claim raises
-  a direct purchase's draft with none (#272), so without more that draft's job is
-  nobody's until the requester picks a discipline — and the job the office recorded
-  the purchase on, once closed, could never be picked. `lib/prKind.js:requestJobId`
-  answers the discipline's job, and before there is one the job whose
+  OWN.** The claim raises a direct purchase's draft with no job (#272), so without
+  more that draft's job is nobody's until the requester picks one — and the job the
+  office recorded the purchase on, once closed, could never be picked.
+  `lib/prKind.js:requestJobId` answers the request's own job, and before there is one
+  the job whose
   `Direct Purchases` names the draft's purchase, off the job list both callers
   already read; `loadPRDraft` carries the purchase's id off the record it read. So
   the material a closed job bought still gets its request on that job. The form does
@@ -751,18 +746,17 @@ admits less the closed ones, and both actions refuse a closed one by the same ru
   who declined the prompt and wrote a new request was offered a closed job the save
   then refused, seen on the test base. The page hands the held job apart, with the
   draft's record id, and the form lists it while `draftRecordId` — the record a save
-  re-targets, and so the draft `jobRefusal` keeps the job for — is that draft's.
+  re-targets, and so the draft `judgeJob` keeps the job for — is that draft's.
 - **A DRAFT ON A CLOSED JOB SAVES AND SUBMITS.** The screen offers it, so the server
   accepts it: one rule, `offeredJobs` and `closedJobRefusal` asked of the same held
-  job. Its disciplines stay choosable, since the held value is the job and not the
-  discipline. Moving the draft to another job and saving makes that job the held one,
+  job. Moving the draft to another job and saving makes that job the held one,
   and the closed job is then refused like any other. The signing chain does not ask:
   it cannot move a request's job (#639's section above), and a request already in
   review when its job closes goes on through its chain, as one whose requester left
   the job does.
 - **WHAT IT COSTS.** The page reads nothing more — `Closed Date` comes with the
-  `getAllJobs` it already made. Each save or submit that names a discipline reads
-  the jobs beside the disciplines, in the same `Promise.all`, one operation more.
+  `getAllJobs` it already made. Each save or submit that names a job reads the jobs,
+  one list, where it read them beside a second list until #708.
 - **THE REFUSAL SAYS THE FACT AND NO VERB** — `{Job Code} is closed.` — since this
   form says `Select a Job` where the asset screens say `Choose`, and the choice drawn
   again under it says what to do. **A CHOICE CLOSED JOBS EMPTY SAYS WHY**: a requester
@@ -771,18 +765,75 @@ admits less the closed ones, and both actions refuse a closed one by the same ru
   use every job, told apart by comparing what they may use with every job so no office
   clause is spelled again here. A draft's own closed job is no open job, so the line
   stands under it too, as why nothing else is offered.
-- **A NEW DISCIPLINE TAKES NO CLOSED JOB EITHER.** A discipline is how a request is
-  filed, so one added under a closed job could take no new request.
-  `/admin/disciplines/new` offers the open jobs alone and its action refuses a closed
-  one off the row it already reads. This is one of the two places the issue's body
-  gained when this was decided; the other is the office's change of an asset's job
-  (`tools.md`).
+- **THE ADMIN FORM THAT ADDED TO A JOB TOOK NO CLOSED JOB EITHER**, offering the open
+  jobs alone and refusing a closed one off the row it read — one of the two places
+  the issue's body gained when this was decided, the other being the office's change
+  of an asset's job (`tools.md`). #708 removed that form.
 - **WHAT A BROWSER SHOWED**, as `soo@` on `next dev` against the test base, with
   `26-DEMO-01` and `25-USA-13` closed: a draft saved on `26-DEMO-01` before it closed
   (`HYE-PR-261117-01`, kept on the test base) opened with that job chosen in
-  `All Jobs` and its discipline under it, and saved again; behind the resume prompt,
-  and so for a new request, the choice held the five open jobs alone; resumed, it held
-  the five and `26-DEMO-01`. `/admin/disciplines/new` listed the five open jobs.
-  `/prs/new` read 15 operations for a new request, #639's figure, and 19 with a draft
-  opened; a first save 5, one more than #639's 4 — the jobs read beside the
-  disciplines.
+  `All Jobs`, and saved again; behind the resume prompt, and so for a new request,
+  the choice held the five open jobs alone; resumed, it held the five and
+  `26-DEMO-01`, and the admin form under a job listed the five open jobs. `/prs/new`
+  read 15 operations for a new request, #639's figure, and 19 with a draft opened; a
+  first save 5, one more than #639's 4 — the jobs read beside the list the job was
+  then reached through.
+
+### A request names its own job (#708)
+
+A request reached its job through a link to a child table of `Jobs`, picked on
+`/prs/new` under the job, and a lookup through that link. #708 gave `Purchase
+Requests` a `Job` link of its own and took the child table out of the app — its
+admin page, its module and every read — so a request is raised, judged, listed and
+walked per job alone. The base edit is `airtable-access.md`'s nineteenth entry.
+
+- **THE FORM SUBMITS THE JOB, AND THE SERVER JUDGES THAT.** The job select carries
+  no name; `jobId` goes from state through a hidden input, as the vendor has since
+  #639, and `judgeJob(user, jobId, existing)` answers the job's row or a refusal —
+  `Select a Job.` for none named or an id naming no job, then #639's and #488's as
+  before. It reads `getAllJobs` once, where the actions read the child table's list
+  beside it. A draft's row, in the resume prompt and in the drafts list, shows the
+  job's code where the child row's label stood, off the jobs the page already read.
+- **THE DUPLICATE WARNING (#61) ASKS THE JOB, IN A NUMBER OF READS ITS HISTORY DOES
+  NOT SET.** The question is #61's but for its scope: whether a request already
+  raised on the same job — in any status, the draft being submitted excepted — holds
+  exactly the submitted items, each keyed on its name as `normalizeItemText` stores
+  it and without case, its `Qty` and its `Unit Price`, order and repeats aside. The
+  check used to read every earlier request in its scope and then each one's items,
+  one read apiece, and a job holds more requests than any part of one did. Now
+  `prItems.js:getItemsMatching` asks the base for the item rows holding one of the
+  submitted name, quantity and price triples — one select, built by
+  `airtableFormula.js:orByRows` — the rows on a request of this job are kept, off
+  `job.purchaseRequests` on the row `judgeJob` already read, and a request whose
+  matched rows are the submitted set exactly is a candidate. A candidate may hold
+  rows besides, which no match returns, so the candidates are read by id and one
+  with exactly as many rows as were submitted is the duplicate; its requester is read
+  last. The first in the job's link order wins.
+- **MEASURED ON THE TEST BASE, 2026-12-02, the same submissions both ways.** On
+  `26-DEMO-01`, a match cost 27 operations before and 3 after, and a submission
+  matching nothing 95 before — 46 requests walked — and 1 after, the job holding 47.
+  `HYE-PR-261007-01` on `26-DEMO-05` and `HYE-PR-261001-01` on `26-DEMO-04`, several
+  items each, prices in cents and an apostrophe in a name, matched in 3, and in 1
+  found nothing when excluded as the draft being submitted. The one read holds until
+  more than a hundred item rows across the base hold one of a submission's exact
+  triples, when the select pages; the rows of every job come back, since `PR Items`
+  holds no job to be asked about.
+- **WHAT ELSE STOPPED READING THE CHILD TABLE.** `/prs/[prId]` and `/pos/[poId]`
+  dropped their line for it, one read fewer each. `getDeliveryCandidates` walks job,
+  requests, orders and ordered items off each job's own `purchaseRequests`, one
+  level fewer than it walked, and a job with no request answers the vendors alone —
+  #694's branch. An overage draft copies the original request's job; a
+  direct-purchase claim still writes none (#639's section above).
+- **THE SCREENS, MEASURED ON THE TEST BASE AS soo@, 2026-12-02, main's `app/` and `lib/`
+  against the branch's on the same records.** `/prs/new` 19 and 18, `/prs/[prId]` for
+  `HYE-PR-260911-39` 9 and 8, `/pos/[poId]` for `HYE-PO-260911-34` 11 and 10,
+  `/deliveries/new` 12 and 11, `/materials/[jobCode]` for `26-DEMO-01` 13 and 12 — each
+  the one read of the child table — and `/prs` 15, `/pos` 11, `/invoices` 12,
+  `/invoices/new` 3 and `/deliveries/[deliveryId]` for `HYE-DL-261130-01` 12 both ways.
+  Through the app, `createPRAction` given `HYE-PR-260911-32`'s one item answered the
+  warning in 7 operations, the check's 3 among them, and the same item at another
+  quantity went on to the quotation refusal in 5; neither wrote.
+- **WHO MAY RAISE OR READ A REQUEST DID NOT MOVE.** Raising is `canAccessJobDeliveries`
+  of the request's job, as #639 made it, and `canViewPR` reads the request's `Job`
+  as it did, the link holding the job the lookup resolved to — the fill script
+  copied each value across, 65 of 65 on the test base.

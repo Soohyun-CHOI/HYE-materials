@@ -45,7 +45,7 @@
 // including the item-axis rows, which are TAG-prefixed and referenced by nothing
 // outside the run, so leaving them would put fixture items on the /materials
 // screen for good. Creates nothing in Vercel Blob. Reuses (never modifies, never
-// deletes) one active User, two Vendors and one Discipline.
+// deletes) one active User, two Vendors and one Job.
 //
 // Exit codes: 0 all clear, 1 something failed, 2 clean but incomplete.
 
@@ -71,7 +71,6 @@ import { canAccessJobDeliveries } from "../../lib/deliveryAccess.js";
 import { canDeleteDelivery, deleteDeliveryAsUser, resolveDeleteCopy } from "../../lib/deliveryDelete.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
-import { getAllDisciplines } from "../../lib/airtable/disciplines.js";
 import { getAllJobs, getJobByRecordId } from "../../lib/airtable/jobs.js";
 import { base, TABLES } from "../../lib/airtable/client.js";
 import { CANONICAL_UNITS } from "../../lib/units.js";
@@ -206,10 +205,10 @@ const track = fixtures.track;
  * saying so. Finding them by tag does not depend on that lookup working, and the
  * census then reports how many it found either way.
  */
-async function makeOrder({ requester, vendor, discipline, itemName, size, unit, qty, unitPrice }) {
+async function makeOrder({ requester, vendor, job, itemName, size, unit, qty, unitPrice }) {
     const pr = await createPR({
         requesterId: requester.id,
-        disciplineId: discipline.id,
+        jobId: job.id,
         vendorId: vendor.id,
         notes: `${TAG} fixture`,
     });
@@ -283,16 +282,16 @@ console.log("\nPart A — the schema is there and wired as the code assumes:");
 }
 
 // ---------------------------------------------------------------------------
-const [users, vendors, disciplines] = await Promise.all([getActiveUsers(), getAllVendors(), getAllDisciplines()]);
+const [users, vendors, jobs] = await Promise.all([getActiveUsers(), getAllVendors(), getAllJobs()]);
 const requester = users[0];
 const [vendorA, vendorB] = vendors;
-const discipline = disciplines.find((l) => l.jobId);
+const fixtureJob = jobs[0];
 
 let complete = false;
 if (incomplete && incomplete.startsWith("the Deliveries")) {
     // Nothing below can run without the tables.
-} else if (!requester || !vendorA || !vendorB || !discipline) {
-    incomplete = "need one active User, TWO Vendors and one Discipline attached to a Job in the base";
+} else if (!requester || !vendorA || !vendorB || !fixtureJob) {
+    incomplete = "need one active User, TWO Vendors and one Job in the base";
     console.log(`\n  SKIP  ${incomplete}`);
 } else {
   // EVERY FIXTURE THIS RUN CREATES IS DELETED BELOW, so an unexpected throw in
@@ -302,22 +301,25 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
   // was always survivable — check()/assert() only set `pass` — but a THROW was
   // not, and the cleanup sits outside this block precisely so it always runs.
   try {
-    const job = await getJobByRecordId(discipline.jobId);
+    const job = fixtureJob;
     console.log(
-        `\nFixture context: job "${job.jobCode}", vendors "${vendorA.vendorName}" / "${vendorB.vendorName}", discipline "${discipline.disciplineLabel}" (all reused, not modified)`
+        `\nFixture context: job "${job.jobCode}", vendors "${vendorA.vendorName}" / "${vendorB.vendorName}" (all reused, not modified)`
     );
+    // #708 — THE WALK STARTS FROM THE JOB'S OWN `Purchase Requests`, so every read of the
+    // candidates below takes the job afresh: `job` was read before the orders it is to find.
+    const freshJob = () => getJobByRecordId(job.id);
 
     const itemName = `${TAG} Pipe`;
     const po1 = await makeOrder({
-        requester, vendor: vendorA, discipline,
+        requester, vendor: vendorA, job,
         itemName, size: '2"', unit: "EA", qty: 10, unitPrice: 30,
     });
     await makeOrder({
-        requester, vendor: vendorA, discipline,
+        requester, vendor: vendorA, job,
         itemName, size: '2"', unit: "EA", qty: 10, unitPrice: 32,
     });
 
-    const candidates = await getDeliveryCandidates([job]);
+    const candidates = await getDeliveryCandidates([await freshJob()]);
     const ourItems = candidates.orderedItems.filter((l) => l.itemName === itemName);
     assert("every candidate ordered item is attributed to a Job", candidates.orderedItems.every((l) => l.jobRecordId));
     assert("and to this one", candidates.orderedItems.every((l) => l.jobRecordId === job.id));
@@ -406,7 +408,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
 
     // -----------------------------------------------------------------------
     console.log("\nPart C — one quantity spanning two POs becomes two rows:");
-    const fresh = await getDeliveryCandidates([job]);
+    const fresh = await getDeliveryCandidates([await freshJob()]);
     const freshItems = fresh.orderedItems.filter((l) => l.itemName === itemName);
     const plan = planDelivery({
         addressRecordId: deliveryAt,
@@ -444,7 +446,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
 
     // -----------------------------------------------------------------------
     console.log("\nPart D — over-delivery: flagged, its own row, and ATTACHED (#165):");
-    const afterSplit = await getDeliveryCandidates([job]);
+    const afterSplit = await getDeliveryCandidates([await freshJob()]);
     const overPlan = planDelivery({
         addressRecordId: deliveryAt,
         orderedItems: afterSplit.orderedItems.filter((l) => l.itemName === itemName),
@@ -530,10 +532,10 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     // -----------------------------------------------------------------------
     console.log("\nPart E — a withdrawn PO's ordered item stops being a candidate:");
     const po3 = await makeOrder({
-        requester, vendor: vendorB, discipline,
+        requester, vendor: vendorB, job,
         itemName: `${TAG} Valve`, size: "", unit: "PCS", qty: 8, unitPrice: 12,
     });
-    const beforeWithdraw = await getDeliveryCandidates([job]);
+    const beforeWithdraw = await getDeliveryCandidates([await freshJob()]);
     const valveBefore = beforeWithdraw.orderedItems.filter((l) => l.itemName === `${TAG} Valve`);
     check("the new order's ordered item is a candidate while live", valveBefore.length, 1);
 
@@ -544,7 +546,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     );
     check(`Ordered Qty drops to 0 on withdrawal (${settleNote(ordered)})`, ordered.value, 0);
 
-    const afterWithdraw = await getDeliveryCandidates([job]);
+    const afterWithdraw = await getDeliveryCandidates([await freshJob()]);
     const valvePlan = planDelivery({
         addressRecordId: deliveryAt,
         orderedItems: afterWithdraw.orderedItems.filter((l) => l.itemName === `${TAG} Valve`),
@@ -608,10 +610,10 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     // the same ordered item, then read back and collapsed to items again.
     const multiItemName = `${TAG} Bolt`;
     await makeOrder({
-        requester, vendor: vendorA, discipline,
+        requester, vendor: vendorA, job,
         itemName: multiItemName, size: "M12", unit: "EA", qty: 50, unitPrice: 1.2,
     });
-    const forMulti = await getDeliveryCandidates([job]);
+    const forMulti = await getDeliveryCandidates([await freshJob()]);
     const pipeItems = forMulti.orderedItems.filter((l) => l.itemName === itemName);
     const boltItems = forMulti.orderedItems.filter((l) => l.itemName === multiItemName);
     check("the second material has its own candidate ordered item", boltItems.length, 1);
@@ -673,7 +675,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     const boltDelivered = await getDeliveredQtyForPOItem(boltItems[0].id);
     check("the attached over-delivery pushes the ordered item's rollup past its Qty", boltDelivered, 60);
     assert("delivered now exceeds ordered on that ordered item", boltDelivered > boltItems[0].qty);
-    const boltAfter = await getDeliveryCandidates([job]);
+    const boltAfter = await getDeliveryCandidates([await freshJob()]);
     assert(
         "so the ordered item is no longer a candidate for the next delivery",
         !planDelivery({

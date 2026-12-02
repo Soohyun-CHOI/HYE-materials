@@ -506,42 +506,6 @@ export function run(reporter) {
         );
     }
 
-    // ── a submitted Job is resolved before a Discipline is created (#196) ─────
-    //
-    // #29's guarantee, kept on #30's record id: the dropdown can only offer real
-    // Jobs, so what this defends against is a forged or stale direct call, and the
-    // property is the ORDER — resolve, refuse, and only then create.
-    //
-    // IT REPLACED verify-line-job-dropdown-30.mjs, whose header said in as many
-    // words that it mirrored this guard 1:1. Its resolveJobGuard re-typed the
-    // try/catch into the script and ran four cases against the copy, which says
-    // nothing about the action: the copy answers the same way whether or not the
-    // action still resolves anything. The Admin gate that script explicitly did NOT
-    // claim ("verified by inspection, not here") is authz-structure.mjs's, which
-    // proves the export is withAdminAction with the wrapper's own arity.
-    //
-    // EXERCISING THE REAL ACTION WAS AVAILABLE AND IS DELIBERATELY LEFT ALONE.
-    // verify-invoice-recorder-382.mjs reaches a Server Action over HTTP (as
-    // verify-invoice-pairing-231.mjs did until #640 deleted it), and soo@ is
-    // both Admin and named, so this one is reachable today. #250 owns settling that
-    // harness against the heaviest write there is; a second one grown here for an
-    // input check would be the duplication that issue exists to avoid.
-    log("");
-    log("A submitted Job is resolved before a Discipline is created (#196/#30):");
-    const disciplineActions = "app/admin/disciplines/new/actions.js";
-    const disciplineFn = bodyOf(fileOf(disciplineActions), "createDisciplineAction", disciplineActions, reporter);
-    if (disciplineFn) {
-        assert(
-            "  createDisciplineAction resolves the submitted Job before creating anything",
-            callsBefore(disciplineFn, "getJobByRecordId", "createDiscipline")
-        );
-        // ANTI-VACUITY: callsBefore is false when EITHER call is absent, so the
-        // clause above is also what a renamed creator reports. Naming both halves
-        // makes a rename fail as a rename rather than as an ordering violation.
-        check("  and calls getJobByRecordId at all", callsFunction(disciplineFn, "getJobByRecordId"), true);
-        check("  and calls createDiscipline at all", callsFunction(disciplineFn, "createDiscipline"), true);
-    }
-
     // ── each write control's render condition matches its action's gate (#281) ──
     log("");
     log("PO controls render on exactly their own action's gate (#281):");

@@ -195,7 +195,7 @@ export async function GET(request, { params }) {
         if (!attachment?.url) return notFound();
 
         // The attachment url is used the instant it is read and stored nowhere, which
-        // is the same discipline `sendPOToVendorAction` keeps. Not an Airtable
+        // is the same rule `sendPOToVendorAction` keeps. Not an Airtable
         // operation, so the counter above cannot see it.
         const upstream = await fetch(attachment.url);
         if (!upstream.ok || !upstream.body) {

@@ -32,15 +32,10 @@
 //      issue newly needs here: the items handed to `getInvoiceDeliveryStatus` feed a
 //      `PO Items` read, so an ungated hand-over puts a refused row's ordered items on
 //      the wire.
-//   5  ONE WORD ON FOUR LISTS, AND THE READ WENT WITH THE COLUMN. The four render
-//      files head `Job` and none of them heads a pair; `/prs` and `/pos` fetch no
-//      Disciplines level and name no discipline. **This is the mutant particular to
-//      this issue:** remove the render, leave the read, and the screen is right, the
-//      budget is unchanged and nothing anywhere fails.
-//   6  AND THE WORD HAS A HOME. `/pos`'s column was the only place an order's
-//      discipline appeared anywhere in the app, so removing it without adding one is a
-//      loss rather than a tidying-up. `/pos/[poId]` names it now, as `/prs/[prId]`
-//      already did.
+//   5  ONE WORD ON FOUR LISTS. The four render files head `Job` and none of them heads
+//      a pair. #314 also held here that `/prs` and `/pos` stopped reading the level
+//      behind the pair, and that an order's own page named it instead; #708 removed the
+//      level, and `offline/job-alone.mjs` holds that no file names it.
 //
 // WHAT A PASS DOES NOT PROVE. That the column renders, or that the two readers see the
 // same code on a given row. Source shape is not execution and this tier renders no
@@ -75,19 +70,6 @@ const HEADER_FILES = {
     "/deliveries": "app/deliveries/DeliveriesListClient.js",
     "/invoices": "app/invoices/InvoicesListClient.js",
 };
-
-/** The two pages that stopped reading the level, and the strips that stopped rendering it. */
-const DISCIPLINE_FREE = [
-    "app/prs/page.js",
-    "app/prs/PRListClient.js",
-    "app/pos/page.js",
-    "app/pos/POListClient.js",
-    "app/pos/AwaitingPOStrip.js",
-    "app/pos/AwaitingSendStrip.js",
-];
-
-/** The two screens a discipline legitimately lives on — the controls for assertion 5. */
-const DISCIPLINE_HOMES = ["app/prs/[prId]/page.js", "app/pos/[poId]/page.js"];
 
 const PRIVILEGE_CALLS = new Set(["seesEveryInvoice", "requireAdmin", "requirePresident"]);
 const PRIVILEGE_FIELDS = new Set(["isAdmin", "role"]);
@@ -299,7 +281,7 @@ export function run({ check, assert, log }) {
     for (const [route, relPath] of Object.entries(HEADER_FILES)) {
         const heads = tableHeads(parseFile(relPath).ast);
         check(`${route} heads it \`Job\``, heads.filter((h) => h === "Job").length, 1);
-        const paired = heads.filter((h) => h.includes("Discipline"));
+        const paired = heads.filter(isPair);
         check(
             `  and heads no pair${paired.length ? ` (${paired.join(", ")})` : ""}`,
             paired.length,
@@ -309,53 +291,16 @@ export function run({ check, assert, log }) {
     // ANTI-VACUITY: the head reader has to be seen finding the retired heading, or
     // "no pair anywhere" is what a walk that visits no JSX reports.
     const oldHeading = parseSource(
-        "const T = () => <tr><th>Job / Discipline</th><th>Total</th></tr>;\n",
+        "const T = () => <tr><th>Job / Vendor</th><th>Total</th></tr>;\n",
         "<old-heading>"
     );
     const oldHeads = tableHeads(oldHeading.ast);
-    assert("the retired heading is seen by the head reader", oldHeads.includes("Job / Discipline"));
+    assert("a paired heading is seen by the head reader", oldHeads.includes("Job / Vendor"));
+    assert("  and judged a pair", isPair("Job / Vendor") && !isPair("Job") && !isPair("Total"));
     assert("  and a plain neighbor beside it", oldHeads.includes("Total"));
 
     log("");
-    log("and the read went with it — neither list fetches or names a discipline:");
-    for (const relPath of DISCIPLINE_FREE) {
-        const parsed = parseFile(relPath);
-        const named = disciplineNames(parsed.ast);
-        check(
-            `${relPath} names none${named.length ? ` (${[...new Set(named)].join(", ")})` : ""}`,
-            named.length,
-            0
-        );
-    }
-    // ANTI-VACUITY, and it is the one that matters most here: the detector must be seen
-    // finding a discipline where one legitimately remains. Both of these render the
-    // word on purpose — the second because this issue put it there — so a detector
-    // reporting zero across the app would be reporting its own blindness.
-    for (const relPath of DISCIPLINE_HOMES) {
-        assert(
-            `  the detector finds one on ${relPath}, where it belongs`,
-            disciplineNames(parseFile(relPath).ast).length > 0
-        );
-    }
-
-    // ── 6: the word has a home ──────────────────────────────────────────────
-    log("");
-    log("an order's discipline is on the order's own page, which is what makes the removal not a loss:");
-    const detail = parseFile("app/pos/[poId]/page.js");
-    const detailHeads = jsxTexts(detail.ast).filter((t) => t.startsWith("Discipline"));
-    assert("app/pos/[poId]/page.js renders a Discipline line", detailHeads.length > 0);
-    assert(
-        "  and reads the row to fill it",
-        callsNamed(detail.ast).has("getDisciplineByRecordId")
-    );
-    // The request's own screen still does, which is the pair the two describe one way.
-    assert(
-        "app/prs/[prId]/page.js still renders one",
-        jsxTexts(parseFile("app/prs/[prId]/page.js").ast).some((t) => t.startsWith("Discipline"))
-    );
-
-    log("");
-    log(`  4 lists, ${DISCIPLINE_FREE.length} files swept, 1 judgment called on 7 shapes`);
+    log(`  4 lists, 1 judgment called on 7 shapes`);
 }
 
 /** The property names of a function's one destructured argument, or null. */
@@ -417,31 +362,9 @@ function readsJob(node) {
     return reads;
 }
 
-/**
- * Every discipline name this subtree touches — the reader, the map, the field.
- *
- * `Discipline` as a JSX text node is deliberately NOT one of these: `/pos/[poId]`'s own
- * label is that string, and a file rendering the label is the thing assertion 6 wants
- * to find. What assertion 5 forbids is READING the level, which is what these four
- * identifiers are.
- */
-const DISCIPLINE_NAMES = new Set([
-    "getAllDisciplines",
-    "getDisciplineByRecordId",
-    "disciplineById",
-    "disciplineName",
-    "disciplineLabel",
-]);
-
-function disciplineNames(node) {
-    const found = [];
-    walk(node, (n) => {
-        if (n.type === "Identifier" && DISCIPLINE_NAMES.has(n.name)) found.push(n.name);
-        if (n.type === "MemberExpression" && DISCIPLINE_NAMES.has(n.property?.name)) {
-            found.push(n.property.name);
-        }
-    });
-    return found;
+/** A heading carrying the job with a second value, as `/prs` and `/pos` did until #314. */
+function isPair(heading) {
+    return heading !== "Job" && /\bJob\b/.test(heading);
 }
 
 /** The text of every `<th>` in this file, whitespace collapsed. */
@@ -459,26 +382,6 @@ function tableHeads(ast) {
         if (text) out.push(text);
     });
     return out;
-}
-
-/** Every non-empty JSX text node in this file, whitespace collapsed. */
-function jsxTexts(ast) {
-    const out = [];
-    walk(ast, (node) => {
-        if (node.type !== "JSXText") return;
-        const text = node.value.replace(/\s+/g, " ").trim();
-        if (text) out.push(text);
-    });
-    return out;
-}
-
-/** Every function name this subtree calls. */
-function callsNamed(ast) {
-    const names = new Set();
-    walk(ast, (node) => {
-        if (node.type === "CallExpression" && node.callee?.name) names.add(node.callee.name);
-    });
-    return names;
 }
 
 /** Does this subtree mention the identifier `name`? */

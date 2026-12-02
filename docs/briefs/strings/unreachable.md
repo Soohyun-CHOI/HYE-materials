@@ -141,7 +141,7 @@ received date.
   required.`**, **`Add at least one item.`**, **`Every item needs to be picked from
   the list.`**, **`Every item needs how much was delivered.`** — six clauses of that
   one gate. `Select the vendor who delivered.` was reachable on a job with no
-  discipline, every vendor refused there, until #694 found and fixed it.
+  request, every vendor refused there, until #694 found and fixed it.
 - **`Attach a photo of the packing list.`** — a clause of the gate until #700 made the
   photo optional; now the refusal of a url not on this app's Blob store, which the
   form's own upload never sends.
@@ -178,27 +178,19 @@ rendered only in the state its refusal excludes.
   **`Something went wrong generating the PDF. Please try again.`** — need Airtable to
   fail.
 
-## `/admin/jobs/new`, `/admin/vendors/new`, `/admin/disciplines/new`
+## `/admin/jobs/new`, `/admin/vendors/new`
 
-- **`Not authorized.`** — `/admin/disciplines/new` only, and **returned since #185**:
-  its form goes through `useActionState`, so the refusal lands in the same red box its
-  two validation failures use. Unreachable all the same, because the page refuses a
-  non-Admin before the form exists.
-- **The other two screens' refusal is not a string here at all.** `/admin/jobs/new`
-  and `/admin/vendors/new` still throw, because each page is a Server Component
+- **Neither screen's refusal is a string here at all.** `/admin/jobs/new` and
+  `/admin/vendors/new` throw, because each page is a Server Component
   handing the action to `<form action={…}>`, a binding that discards a return — so
   there is no `state` for a message to reach and no error slot on either screen. A
   thrown message renders nowhere in this app, so it is developer-facing text and out
   of this file's subject (see the note at the top).
-- **`That Job doesn't exist. Pick one from the list.`** — `/admin/disciplines/new`
-  only.
-  The submit is disabled until a Job is chosen from the combobox, and the value is
-  that Job's record id, so a nonexistent one needs a forged submit.
 
 ## `/prs/new`
 
 Fifteen refusals; **thirteen judged unreachable, two reachable.** The form carries
-`required` on the job, the discipline, the vendor and every item field, and the
+`required` on the job, the vendor and every item field, and the
 submit is disabled until a quotation file has uploaded — which answers eleven of the
 thirteen. The reachable pair are both a second tab's: #438's `One of this draft's
 quotations was changed in another tab. Reopen the draft and try again.`, once the
@@ -327,11 +319,10 @@ control is `required` and the submit is disabled until the plan is complete.
   no plan. So every state this sentence describes is one the form cannot submit.
 - **`That level 2 is not in the catalog. Pick one from the list.`** — the value
   submitted is a code the page put in the option, and it is also what the level-1 and
-  level-3 codes are checked against, so reaching this needs a forged submit. Same
-  shape as `/admin/disciplines/new`'s Job refusal.
-- **`Not authorized.`** — returned rather than thrown, like that sibling's, and
-  unreachable for the same reason: the page refuses a non-Admin before the form
-  exists. What an ordinary reader meets is the page's own
+  level-3 codes are checked against, so reaching this needs a forged submit.
+- **`Not authorized.`** — returned rather than thrown, its form going through
+  `useActionState`, and unreachable all the same: the page refuses a non-Admin before
+  the form exists. What an ordinary reader meets is the page's own
   `Not authorized. This page is Admin-only.`
 - **`{parent} has no code left between 901 and 999, which is the range this office
   adds paths in.`** — needs 99 paths added under one parent. **Unreachable by
