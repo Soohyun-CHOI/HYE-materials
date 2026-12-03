@@ -458,6 +458,16 @@ const EXEMPTIONS = [
             "overage request (#167) and the direct purchase (#272) it replaced. The draft is raised from a " +
             "fresh read, so one raised in another tab lands as a refusal rather than a second draft.",
     },
+    {
+        file: "app/invoices/[invoiceId]/actions.js",
+        name: "declineSiteAskAction",
+        mustCall: "requireUser",
+        reason:
+            `${DELIVERY_JOB_AXIS} Issue #672 — raiseRetroactiveRequestAction's axis and walk: who may ` +
+            "decline the office's ask is who may answer it with a request, a reader who sees the invoice " +
+            "(resolveInvoiceScope) and reaches its job's deliveries, compared in declineSiteAsk " +
+            "(lib/retroactiveRequest.server.js). Deliberately not Admin, since the ask is put to the site.",
+    },
 ];
 
 function wrapperOf(init) {

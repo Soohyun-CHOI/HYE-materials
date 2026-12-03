@@ -1,10 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRefusalFocus } from "@/app/components/Controls";
 import Instant from "@/app/components/Instant";
 import { DAY_FORMAT } from "@/lib/format";
-import { ACCEPTANCE_COPY, VARIANCE_COPY } from "@/lib/variance";
-import { acceptVarianceAction } from "./actions";
+import { ACCEPTANCE_COPY, VARIANCE_COPY, isAcceptableKind } from "@/lib/variance";
+import { VARIANCE_WAIT_COPY } from "@/lib/varianceWait";
+import { acceptVarianceAction, askSiteAction, declineSiteAskAction, raiseWithVendorAction } from "./actions";
 
 // AN INVOICE'S VARIANCE AND, FOR AN ADMIN, THE CONTROL THAT ACCEPTS IT (#648).
 //
@@ -20,14 +23,34 @@ import { acceptVarianceAction } from "./actions";
 // `Cancel` closes it, and a save closes it because the action redirects and the segment is
 // replaced. `Reason` is not `required`: the action refuses a blank one — and one of spaces,
 // which the attribute would let through — in the app's own words, inside the form.
+//
+// A REFUSED REASON TAKES THE CARET BACK (#522's rule, `useRefusalFocus`). The submit is disabled
+// while the action runs, which drops focus to the page, so the refusal would leave the reader
+// nowhere. The action marks a blank reason's refusal `refused: "reason"`; the box says it
+// refuses (`data-refused`), carries the sentence as its description, and takes focus once the
+// sentence has rendered.
+//
+// #672 — AND WHAT THE VARIANCE WAITS ON, BESIDE THE SAME BADGE. A quantity variance is not
+// accepted any more; the office asks the site for a retroactive request, or raises the variance
+// with the vendor, and either wait is a chip after the figures with who started it on a line
+// under them (`lib/varianceWait.js:varianceWaits`, resolved on the server with the names).
+// `Ask site` and `Raise with vendor` are one press each — nothing is typed — and `Decline`,
+// the site's answer, opens the reason form `Accept` does. Every control arrives decided as
+// `waits.controls`: the page knows who the reader is, and each action asks again.
 
 /**
  * The badge, the line under it, and the control — for an item's price or quantity variance.
  * `figures` (#660) is what the variance compared, resolved on the server, beside the badge.
+ * `waits` (#672) is `{ chips, notes, controls }`, each chip `{ key, text, href }` and each
+ * note `{ key, lead, byName, at, tail }` with the names already resolved.
  */
-export function VarianceMark({ kind, state, invoiceId, itemRecordIds, note, canAccept, figures }) {
-    const [opened, setOpened] = useState(false);
+export function VarianceMark({ kind, state, invoiceId, itemRecordIds, note, canAccept, figures, waits }) {
+    // Which reason form is open — `accept` or `decline` — or none.
+    const [opened, setOpened] = useState(null);
     const accepted = state === "accepted";
+    // #672 — a price variance or the totals, open: a quantity variance is not accepted.
+    const acceptable = !accepted && isAcceptableKind(kind);
+    const controls = waits?.controls ?? {};
     return (
         <>
             <span
@@ -38,21 +61,131 @@ export function VarianceMark({ kind, state, invoiceId, itemRecordIds, note, canA
                 {accepted ? ACCEPTANCE_COPY.badge[kind] : VARIANCE_COPY[kind]}
             </span>
             {figures && <span className="ml-1 text-xs tabular-nums text-zinc-500">{figures}</span>}
-            {canAccept && !accepted && !opened && (
-                <button type="button" onClick={() => setOpened(true)} className="ml-1 text-xs text-zinc-500 underline">
+            {(waits?.chips ?? []).map((chip) => (
+                <WaitChip key={chip.key} chip={chip} />
+            ))}
+            {canAccept && acceptable && !opened && (
+                <button type="button" onClick={() => setOpened("accept")} className="ml-1 text-xs text-zinc-500 underline">
                     {ACCEPTANCE_COPY.open}
                 </button>
             )}
+            {controls.askSite && !opened && (
+                <AskSiteForm invoiceId={invoiceId} itemRecordId={itemRecordIds[0]} />
+            )}
+            {controls.raiseWithVendor && !opened && (
+                <RaiseWithVendorForm invoiceId={invoiceId} kind={kind} itemRecordId={itemRecordIds[0]} />
+            )}
+            {controls.decline && !opened && (
+                <button type="button" onClick={() => setOpened("decline")} className="ml-1 text-xs text-zinc-500 underline">
+                    {VARIANCE_WAIT_COPY.decline}
+                </button>
+            )}
             <AcceptanceNote note={note} />
-            {canAccept && !accepted && opened && (
+            {(waits?.notes ?? []).map((line) => (
+                <WaitNote key={line.key} note={line} />
+            ))}
+            {canAccept && acceptable && opened === "accept" && (
                 <AcceptForm
                     invoiceId={invoiceId}
                     kind={kind}
                     itemRecordIds={itemRecordIds}
-                    onCancel={() => setOpened(false)}
+                    onCancel={() => setOpened(null)}
                 />
             )}
+            {controls.decline && opened === "decline" && (
+                <DeclineForm invoiceId={invoiceId} itemRecordId={itemRecordIds[0]} onCancel={() => setOpened(null)} />
+            )}
         </>
+    );
+}
+
+/**
+ * A wait beside a badge (#672): `Waiting on vendor · 3d`, `Waiting on site · 2d`, or the stage of
+ * the request raised for it, which opens that request where the reader may see it. The chip the
+ * page already draws a draft's holder in.
+ */
+function WaitChip({ chip }) {
+    return (
+        <span className="ml-1 rounded bg-zinc-200 px-2 py-0.5 text-xs text-zinc-700">
+            {chip.href ? (
+                <Link href={chip.href} className="underline">
+                    {chip.text}
+                </Link>
+            ) : (
+                chip.text
+            )}
+        </span>
+    );
+}
+
+/**
+ * Who started a wait, or what ended one (#672), `AcceptanceNote`'s line: a lead, the name where
+ * the line names somebody, the day in the reader's zone, then a dash and the rest.
+ */
+function WaitNote({ note }) {
+    return (
+        <span className="block text-xs text-zinc-500">
+            {note.lead}
+            {"byName" in note && <> {note.byName || "—"}</>}
+            {note.at && (
+                <>
+                    {" "}
+                    <span aria-hidden="true">·</span> <Instant at={note.at} format={DAY_FORMAT} />
+                </>
+            )}
+            {note.tail && <> — {note.tail}</>}
+        </span>
+    );
+}
+
+/**
+ * The two controls that act in one press (#672), nothing typed. Each binds its own action, so a
+ * refusal lands beside its own badge, as `AcceptForm`'s does.
+ */
+function AskSiteForm({ invoiceId, itemRecordId }) {
+    const [state, formAction, pending] = useActionState(askSiteAction, null);
+    return (
+        <PressFields
+            state={state}
+            formAction={formAction}
+            pending={pending}
+            fields={{ invoiceId, invoiceItemId: itemRecordId }}
+            label={VARIANCE_WAIT_COPY.askSite}
+            pendingLabel={VARIANCE_WAIT_COPY.asking}
+        />
+    );
+}
+
+function RaiseWithVendorForm({ invoiceId, kind, itemRecordId }) {
+    const [state, formAction, pending] = useActionState(raiseWithVendorAction, null);
+    return (
+        <PressFields
+            state={state}
+            formAction={formAction}
+            pending={pending}
+            fields={{ invoiceId, kind, invoiceItemId: itemRecordId }}
+            label={VARIANCE_WAIT_COPY.raiseWithVendor}
+            pendingLabel={VARIANCE_WAIT_COPY.raising}
+        />
+    );
+}
+
+/** A one-press form: its hidden fields, the button, and the refusal under it. */
+function PressFields({ state, formAction, pending, fields, label, pendingLabel }) {
+    return (
+        <form action={formAction} className="inline">
+            {Object.entries(fields).map(([name, value]) => (
+                <input key={name} type="hidden" name={name} value={value ?? ""} />
+            ))}
+            <button type="submit" disabled={pending} className="ml-1 text-xs text-zinc-500 underline disabled:opacity-50">
+                {pending ? pendingLabel : label}
+            </button>
+            {state?.error && (
+                <span className="mt-1 block rounded border border-red-300 bg-red-50 px-2 py-1 text-xs text-red-700">
+                    {state.error}
+                </span>
+            )}
+        </form>
     );
 }
 
@@ -123,34 +256,85 @@ function AcceptanceNote({ note }) {
 /** The reason and the two buttons. One form per mark, so a refusal lands beside its own badge. */
 function AcceptForm({ invoiceId, kind, itemRecordIds, onCancel }) {
     const [state, formAction, pending] = useActionState(acceptVarianceAction, null);
-    const fieldId = `reason-${kind}-${itemRecordIds[0] ?? "invoice"}`;
     return (
-        <form action={formAction} className="mt-1 block space-y-1 text-zinc-900">
+        <ReasonFields
+            state={state}
+            formAction={formAction}
+            pending={pending}
+            fields={{ invoiceId, kind }}
+            itemRecordIds={itemRecordIds}
+            fieldId={`reason-${kind}-${itemRecordIds[0] ?? "invoice"}`}
+            submitLabel={ACCEPTANCE_COPY.submit}
+            pendingLabel={ACCEPTANCE_COPY.pending}
+            onCancel={onCancel}
+        />
+    );
+}
+
+/** The site's answer to the office's ask (#672): a reason, which is what the office takes to the vendor. */
+function DeclineForm({ invoiceId, itemRecordId, onCancel }) {
+    const [state, formAction, pending] = useActionState(declineSiteAskAction, null);
+    return (
+        <ReasonFields
+            state={state}
+            formAction={formAction}
+            pending={pending}
+            fields={{ invoiceId, invoiceItemId: itemRecordId }}
+            fieldId={`decline-${itemRecordId}`}
+            submitLabel={VARIANCE_WAIT_COPY.decline}
+            pendingLabel={VARIANCE_WAIT_COPY.declining}
+            onCancel={onCancel}
+        />
+    );
+}
+
+/**
+ * A reason and the two buttons, for either action that takes one: accepting a variance, and since
+ * #672 declining the office's ask. The action is bound by the caller, so each refusal is its own.
+ */
+function ReasonFields({ state, formAction, pending, fields, itemRecordIds = [], fieldId, submitLabel, pendingLabel, onCancel }) {
+    const formRef = useRef(null);
+    const focusRefused = useRefusalFocus();
+    const reasonRefused = state?.refused === "reason";
+    const refusalId = `${fieldId}-refusal`;
+    // Each refusal is a new state, so pressing again with the box still blank brings it back too.
+    useEffect(() => {
+        if (state?.refused === "reason") focusRefused(formRef.current);
+    }, [state, focusRefused]);
+    return (
+        <form ref={formRef} action={formAction} className="mt-1 block space-y-1 text-zinc-900">
             {state?.error && (
-                <p className="rounded border border-red-300 bg-red-50 px-2 py-1 text-xs text-red-700">{state.error}</p>
+                <p id={refusalId} className="rounded border border-red-300 bg-red-50 px-2 py-1 text-xs text-red-700">
+                    {state.error}
+                </p>
             )}
-            <input type="hidden" name="invoiceId" value={invoiceId} />
-            <input type="hidden" name="kind" value={kind} />
+            {Object.entries(fields).map(([name, value]) => (
+                <input key={name} type="hidden" name={name} value={value ?? ""} />
+            ))}
             {itemRecordIds.map((id) => (
                 <input key={id} type="hidden" name="invoiceItemId" value={id} />
             ))}
-            <label htmlFor={fieldId} className="block text-xs font-medium">
-                {ACCEPTANCE_COPY.reasonLabel}
-            </label>
-            <textarea
-                id={fieldId}
-                name="reason"
-                rows={2}
-                autoFocus
-                className="block w-full max-w-md rounded border border-zinc-300 px-2 py-1 text-sm"
-            />
+            <div data-refused={reasonRefused ? "" : undefined} className="space-y-1">
+                <label htmlFor={fieldId} className="block text-xs font-medium">
+                    {ACCEPTANCE_COPY.reasonLabel}
+                </label>
+                <textarea
+                    id={fieldId}
+                    name="reason"
+                    rows={2}
+                    autoFocus
+                    aria-invalid={reasonRefused || undefined}
+                    aria-describedby={reasonRefused ? refusalId : undefined}
+                    className="block w-full max-w-md rounded border border-zinc-300 px-2 py-1 text-sm"
+                />
+            </div>
             <div className="flex items-center gap-3">
                 <button
                     type="submit"
                     disabled={pending}
                     className="rounded bg-foreground px-3 py-1 text-xs text-background disabled:opacity-50"
                 >
-                    {pending ? ACCEPTANCE_COPY.pending : ACCEPTANCE_COPY.submit}
+                    {pending ? pendingLabel : submitLabel}
                 </button>
                 <button
                     type="button"

@@ -112,6 +112,10 @@ const HREF_SITES = {
         kind: "blob-preview",
         why: "The invoice file before the invoice exists. The one place keeping the anchor costs something to lose: the reader is transcribing that PDF into this form.",
     },
+    "app/invoices/[invoiceId]/edit/EditInvoiceForm.js": {
+        kind: "blob-preview",
+        why: "The vendor's corrected invoice before the save that attaches it (#672), the entry form's line: the upload's own url on our store, which is the file the figures below are typed from. The file on record is named, never linked.",
+    },
 };
 
 /** Where the download control lives, and the only place `download` may appear. */

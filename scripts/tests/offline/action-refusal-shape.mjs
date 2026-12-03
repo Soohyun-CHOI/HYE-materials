@@ -115,6 +115,20 @@ const ACTIONS = {
         binding: "useActionState",
         why: "VarianceAcceptance.js binds it, one form per mark, and renders state.error inside that form (#648)",
     },
+    askSiteAction: {
+        text: "Only an Admin can ask the site.",
+        file: "app/invoices/[invoiceId]/actions.js",
+        shape: "return",
+        binding: "useActionState",
+        why: "VarianceAcceptance.js binds it, one form per mark, and renders state.error under the button (#672)",
+    },
+    raiseWithVendorAction: {
+        text: "Only an Admin can raise a variance with the vendor.",
+        file: "app/invoices/[invoiceId]/actions.js",
+        shape: "return",
+        binding: "useActionState",
+        why: "the same, for the vendor mark (#672)",
+    },
     deleteInvoiceAction: {
         text: "Only an Admin can delete invoices.",
         file: "app/invoices/[invoiceId]/actions.js",

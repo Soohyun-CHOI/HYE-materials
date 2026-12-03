@@ -84,6 +84,10 @@ const UPLOAD_FORMS = {
         screen: "/deliveries/[deliveryId]/edit",
         what: "a replacement packing list photo",
     },
+    "app/invoices/[invoiceId]/edit/EditInvoiceForm.js": {
+        screen: "/invoices/[invoiceId]/edit",
+        what: "the vendor's corrected invoice, replacing the file (#672)",
+    },
 };
 
 /** Repo-relative posix paths of every .js file under `dir`. */

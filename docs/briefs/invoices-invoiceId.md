@@ -129,11 +129,13 @@ not say what stands in its place, nothing does — no empty box, no placeholder,
 no reserved space.
 
 **When the reader is an Admin:** an `Edit` link beside the heading, an `Accept` control
-beside each variance nobody has accepted, an `Edit payment` control in the `Payment`
-section, and a delete button at the foot of the page behind a top border. For everyone
-else none of them exists, and no disabled control marks where they were. **Four kinds of
-control, and only the middle two edit in place** — the other two open another screen and
-a confirmation.
+beside each price variance and totals difference nobody has accepted, `Ask site` and
+`Raise with vendor` beside a variance waiting on neither (#672), an `Edit payment`
+control in the `Payment` section, and a delete button at the foot of the page behind a
+top border. For everyone else none of them exists, and no disabled control marks where
+they were. **Only `Accept` and `Edit payment` edit in place**; `Ask site` and
+`Raise with vendor` act in one press, and the other two open another screen and a
+confirmation.
 
 **When the delete button is pressed:** a confirmation, headed
 `Delete this invoice?`, naming the invoice and saying that it and its invoice
@@ -335,14 +337,17 @@ own and both colors appear on it.
 mark is — under the item's badges, or inside the totals box — with `Accept` and
 `Cancel` under it, and the control that opened it goes while it is open. Not a dialog,
 for `Edit payment`'s reason. **A reason is required**, and a blank one is refused inside
-that form in the app's own words (`Reason is required.`) rather than by the browser. Each
-of the three is accepted on its own — a price variance, a quantity variance, the totals
-— and an item spread over two orders is accepted per order, on that order's row.
+that form in the app's own words (`Reason is required.`) rather than by the browser, with
+the caret back in the box. Each of the two is accepted on its own — a price variance,
+the totals — and an item spread over two orders is accepted per order, on that order's
+row. **A quantity variance is not accepted (#672)**: material billed beyond its order is
+settled by a retroactive request the site raises, or by a corrected invoice from the
+vendor, and has no `Accept`.
 
 **When a variance has been accepted:** its badge reads as accepted and stops being red —
-`Price variance · Accepted`, `Quantity variance · Accepted`, `Totals differ · Accepted`,
-in green, the kind's word first as on the open badge and no `⚠` — and the totals box turns
-green with the same comparison after those words. Under it, for every reader who reaches
+`Price variance · Accepted`, `Totals differ · Accepted`, in green, the kind's word first
+as on the open badge and no `⚠` — and the totals box turns green with the same comparison
+after those words. Under it, for every reader who reaches
 the invoice, who accepted it, the day and why: `Accepted by {name} · {day} — {reason}`.
 **What the office decided about an invoice is a fact of the invoice**, of the grade
 payment is, so the line is not behind the control; only `Accept` is the Admin's.
@@ -350,11 +355,44 @@ payment is, so the line is not behind the control; only `Accept` is the Admin's.
 **When an edit moves what an accepted variance was accepted on:** it is open again — red,
 `Accept` beside it for an Admin — with `Reopened · {day} — the figures it was accepted
 on changed.` under it. What it was accepted on is the two figures it compares: a price
-variance's unit price and the order's, a quantity variance's item quantity and the
-order's, the totals' Invoice Total and Calculated Total. An edit that moves neither —
-a Due Date, the vendor's number — leaves it accepted, and one that leaves no variance at
+variance's unit price and the order's, the totals' Invoice Total and Calculated Total. An
+edit that moves neither — a Due Date, the vendor's number — leaves it accepted, and one that leaves no variance at
 all simply takes the mark away. Awaiting delivery is not a variance and is never
 accepted: a delivery recorded makes the invoice `Matched` by itself.
+
+**When the office has asked the site for a retroactive request (#672):** beside the
+quantity variance, after its figures, a gray chip `Waiting on site · 2d`, counted from the
+ask, and under it `Site asked by {name} · {day}`. The item then waits for a request in the
+amber box below and on the request list's strip, which it did not before: an ordered item's
+excess is nobody's to raise a request for until the office has ruled out the vendor's
+mistake. `Ask site` is offered to the office on an open quantity variance with something
+beyond its order and no request covering it, and goes once it is pressed.
+
+**When a request covers the asked item:** the chip says how far it has got in place of the
+wait, naming it — `Requested · HYE-PR-…`, `Approved · HYE-PR-…`,
+`PO created · HYE-PR-…`, or a draft's `draft with {name}` — as a link to it for a reader who may open it. Once its
+order holds what was billed the variance clears, and the chip, the line and the item's wait
+go with it. **The share on that order carries `Retroactive`** beside its PO ID, the mark
+`/pos` gives the order, so an item's two orders say which one recorded the purchase.
+
+**When the site declines the ask:** a reader who may raise the request on the invoice's job
+— its site, and the office, which passes the same gate — sees `Decline` beside an ask no
+request answers yet. It opens a `Reason` box where the mark is, as `Accept` does, the
+reason required in the same words. Once declined the chip goes, the item leaves the wait,
+and `Declined by {name} · {day} — {reason}` stands under the badge, with `Ask site` back
+for the office.
+
+**When a request raised for the ask is withdrawn:** the ask ends with it, unless another
+raised since still stands. `Reopened · {day} — HYE-PR-… was withdrawn.` stands under the
+badge, and `Ask site` is back for the office.
+
+**When the office has raised a variance with the vendor (#672):** a price or quantity
+variance carries a gray chip `Waiting on vendor · 3d`, counted from the mark, and
+`Raised with vendor by {name} · {day}` under it, for every reader. `Raise with vendor` is
+offered to the office on an open price or quantity variance no mark stands on. The mark
+ends when a corrected invoice entered on the edit screen leaves no such variance, or, on a
+price variance, when an Admin accepts it — the acceptance is offered while it waits. Both
+waits can stand on one quantity variance at once.
 
 **When an item has not all arrived:** its row's name and its `This invoice` cell in
 amber — the one tone the table carries, `waiting`. It is a wait, not an error: under
@@ -365,9 +403,10 @@ too. A row answered in full carries no color.
 the items table, counting the invoice items still waiting for a retroactive
 request — `1 item on this invoice isn't covered by a PO.` or
 `N items on this invoice aren't covered by a PO.` An item waits when it is on no
-order, or charges beyond what its ordered item holds, and no submitted request
-covers it. Under the sentence, for a reader who may record deliveries on the
-invoice's job — its site, or the office and the President — the control
+order, or charges beyond what its ordered item holds and the office has asked the site
+for a request (#672), and no submitted request covers it. Under the sentence, for a
+reader who may record deliveries on the invoice's job — its site, or the office and the
+President — the control
 `Raise retroactive request`, reading `Raising…` while it runs. It opens a draft on
 `/prs/new` whose requester is the reader, holding the invoice's vendor and job, its
 file as the quotation and a request item per waiting invoice item. A refusal is said
@@ -412,6 +451,9 @@ purchase order detail is the one screen in the app that shows all three at once.
 **The accepted badges are one set too**, on this page, the edit screen, the purchase
 order detail and — for the totals — the invoice list, each the open badge's word followed
 by `· Accepted`. Who accepted it and why is stated on this page alone; the others mark it.
+**The waits are this page's alone (#672)**: `Waiting on site`, `Waiting on vendor` and the
+lines under them are drawn nowhere else, while the strip above `/prs` lists an asked item
+as it lists every invoice waiting for a request.
 
 **The nesting grammar is shared with `/pos/[poId]`.** A parent row is a
 document's identity and its own facts; a child list under it, indented and in
