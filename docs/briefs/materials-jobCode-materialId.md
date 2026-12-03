@@ -20,8 +20,12 @@ that no longer matches what is there?
   some of it is requested from GC, how it splits between orders and requests
   (`PO 80 + requested from GC 40`).
 - **Issue materials**: the address it is issued from — asked only where more than one
-  holds some — the quantity, and the date it was issued, which starts at the reader's
-  today and may be set back.
+  holds some — where the materials are used (#717), the quantity, and the date it was
+  issued, which starts at the reader's today and may be set back. Where they are used
+  may be the address they are issued from or any of the job's, never another job's,
+  and is asked only where that is more than one address: it starts on the address they
+  are issued from and follows it until another is picked. It moves no stock: what is issued still
+  comes off the address it is issued from.
 - **Send materials**: the address it leaves — asked only where more than one holds
   some — where it goes, the quantity, and the date it was sent, which starts at the
   reader's today and may be set back but not forward. Where it goes is any address of
@@ -87,7 +91,9 @@ that no longer matches what is there?
 - **A refusal** says which field is wrong, or — when the address no longer holds that
   much, or less is on its way than was typed, or the place it goes has closed — what
   is true now, and that nothing was recorded. The page's figures are redrawn with it,
-  since they were out of date. Two people settling one send in the same moment are
+  since they were out of date. An issue with no place picked for where the materials
+  are used asks for one; one naming an address that is not the job's says so and that
+  nothing was issued, over the figures drawn again. Two people settling one send in the same moment are
   told so without a figure, over the figures drawn again. An edit of a count that
   moved since the page was drawn says what the count is now and that nothing was
   changed, over the figures drawn again; one landing beside another record at that
@@ -97,7 +103,9 @@ that no longer matches what is there?
   puts it right.
 - **Activity**, once there is a row, newest first by the day it happened: each
   delivery of the material as `Delivered` and its quantity, `· GC-furnished by {GC}`
-  after it for one a GC furnished (#699), naming the delivery and linking to it; each issue as `Issued`; each send as `Sent`, naming where it went;
+  after it for one a GC furnished (#699), naming the delivery and linking to it; each issue as `Issued`, and where its materials
+  were used after its quantity when that is not the address it was issued from
+  (`Issued 1 EA · used at Hutto Fab Shop`, #717), so no address is said twice; each send as `Sent`, naming where it went;
   each receipt as `Received`, naming where it came from and the day it was sent; each
   cancel as `Send canceled` and each write-off as `Written off`, naming the day the
   send left and where it was going; each count edit as `Count edited`, the count before
@@ -115,7 +123,7 @@ that no longer matches what is there?
   quantity, and a cancel one with `Canceled`, its quantity negative, naming the
   request; the job's list counts what each request still asks for as ordered.
 - An issue is a row of `Material Log` with the event `Issued` and a negative
-  quantity, a send one with `Sent`, a receipt `Received`, a cancel `Send canceled`,
+  quantity, naming where its materials were used in `Usage Address` (#717), a send one with `Sent`, a receipt `Received`, a cancel `Send canceled`,
   a write-off `Written off` and a count edit `Count edited`, its quantity the count
   less the stock it replaced and the count itself beside it; the job's list counts
   them the same way this page does.
@@ -134,8 +142,10 @@ that no longer matches what is there?
   Recording a cancel costs 9 — the session, the job and its requests before the write
   and again after it, the job's deliveries and the GC-furnished ones' items once, the
   id and the row; a refusal for the quantity 6, for who 1. Recording an issue costs 11: the
-  session, the stock read before the write and again after it, the id and the row; a
-  refusal for the stock, 6 or 7. Recording a send costs 13 — the issue's reads, and
+  session, the stock read before the write and again after it, the id and the row — 12 on `26-DEMO-04` and `26-DEMO-05`, measured with #717 — and
+  one more, the address table, when its materials are used somewhere other than where
+  they are issued from (#717); a refusal for the stock, 6 or 7, for no address picked for where they are used 1,
+  and for one that is not the job's 3. Recording a send costs 13 — the issue's reads, and
   the jobs and addresses where it goes — a receipt 6, a cancel and a write-off 7; a
   refusal for what is left, 2 to 4. Editing a count costs 11, as an issue; a refusal
   for the stock 7, and one for a field or for who 1.

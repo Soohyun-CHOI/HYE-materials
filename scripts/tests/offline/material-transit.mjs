@@ -87,7 +87,7 @@ const W1 = row("recW1", E.WRITTEN_OFF, -3, JOB, A, { send: ["recS1"] });
 // Sent 4 from A to JOB's own B: 1 received, 3 still on the way.
 const S2 = row("recS2", E.SENT, -4, JOB, A, { destinationJob: [JOB], destinationAddress: [B], settledBy: ["recR2"], eventDate: "2026-11-19" });
 const R2 = row("recR2", E.RECEIVED, 1, JOB, B, { send: ["recS2"] });
-const I1 = row("recI1", E.ISSUED, -2, JOB, A);
+const I1 = row("recI1", E.ISSUED, -2, JOB, A, { usageAddress: [A] });
 // A receipt whose Sent row was taken back: its `Send` link emptied with the row.
 const ORPHAN = row("recR3", E.RECEIVED, 5, JOB, B);
 

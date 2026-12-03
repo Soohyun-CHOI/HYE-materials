@@ -16,7 +16,7 @@ here about that module is the reasoning its header points at.
 Each module this area owns, with what it owns — moved here from CLAUDE.md's Service layer pattern, which keeps only the modules whose rule binds code outside their own area. Why each owns what it does is in the sections below.
 
 - `lib/addressCreation.js` — creating an address (#384): the label key, the refusals and every word the screen says.
-- `lib/jobAddresses.js` — the addresses a job uses (#384), and so where a delivery may stand (#680).
+- `lib/jobAddresses.js` — the addresses a job uses (#384), and so where a delivery may stand (#680) and where an issue's materials may be used (#717).
 
 ### Giving a job as many addresses as it uses (#384)
 
@@ -468,3 +468,7 @@ them, which is the fifth and sixth confirmation of #334's 5-of-5 measurement.
 ### A closed job takes no new address (#488)
 
 `/addresses/new` offers the open jobs alone, a closed one — whose `Closed Date` holds a day — being offered nowhere a job is newly chosen (`lib/closedJob.js`). **A closed job submitted is dropped, not refused**, which is this screen's own judgment for a job that resolves to nothing (#384): the job is a convenience here and the address the subject, so losing it must not lose what was typed. `createAddressAction` resolves the id among the open jobs, the page's list, so a job closed since the page was drawn writes the address with no job and the line says `Created {label}.` **`?job=` naming a closed job chooses nothing**, as an unknown code does — which is the one case a requester sent here from a draft holding a closed job meets: the draft keeps its job, and the address it comes back with is in `All addresses` rather than under it. **Seen in a browser** on the test base with `25-USA-13` and `26-DEMO-01` closed: `/addresses/new?job=25-USA-13` opened on `No job` with the five open jobs offered.
+
+### Where an issue's materials are used (#717)
+
+`docs/notes/materials.md` owns the issue — the field, the form and the activity. What belongs here is what it adds to the chain: **one more address fact, where issued materials were used, and the one that moves no stock.** It is held to where the stock left or one of the addresses `addressesOnJob` returns, through `isAddressOnJob`, so the job's addresses are asked of `lib/jobAddresses.js` by the issue form too, and another job's address is a send's (#677) rather than a use's.
