@@ -8,6 +8,7 @@ import {
     showsFilterBar,
 } from "@/lib/listFilters";
 import { StatusChip } from "@/app/components/DeliveryStatusMarks";
+import { PR_KIND_COPY } from "@/lib/prKind";
 import { LIST_TABLE_CLASS } from "@/app/components/listTableWidth";
 import ListFilterBar, { ListPageFoot, useListFilters } from "@/app/components/ListFilterBar";
 
@@ -243,6 +244,12 @@ export default function POListClient({ rows, options, initialFilters, initialPag
                                             <Link href={`/pos/${row.poId}`} className="underline">
                                                 {row.poId}
                                             </Link>
+                                            {/* #674 — the request's own mark, as `/prs` draws it. */}
+                                            {PR_KIND_COPY.chip[row.kind] && (
+                                                <span className="ml-2 rounded bg-zinc-200 px-1.5 py-0.5 text-xs text-zinc-700">
+                                                    {PR_KIND_COPY.chip[row.kind]}
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="py-1 pr-2">{row.vendorName}</td>
                                         <td className="py-1 pr-2">{row.jobCode || "—"}</td>

@@ -64,8 +64,8 @@ export function run({ check, log, assert }) {
 
     log("");
     log("a row with no Material is never folded, and that is not a fallback:");
-    // A split can only produce rows carrying the link, since the overage PO Item
-    // gets its Material from #18's cache during the same generation. So a row
+    // A split can only produce rows carrying the link, since the retroactive PO Item
+    // (#674) gets its Material from #18's cache during the same generation. So a row
     // without one cannot be half of a split, and folding it on name/size/unit could
     // merge two invoice items that were never one.
     const noMaterial = [

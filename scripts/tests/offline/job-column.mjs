@@ -80,7 +80,8 @@ export function run({ check, assert, log }) {
     const judgment = parseFile(JUDGMENT);
     const params = destructuredParams(judgment.ast, "jobForInvoices");
     assert("jobForInvoices destructures its one argument", Boolean(params));
-    check("  and takes exactly the three levels", (params || []).join(","), "invoiceItems,poById,prById");
+    // #674 added the invoices themselves, whose own `Job` answers one charging no order.
+    check("  and takes exactly the four levels", (params || []).join(","), "invoices,invoiceItems,poById,prById");
 
     const asked = privilegeTermsIn(judgment.ast);
     check(
@@ -121,8 +122,9 @@ export function run({ check, assert, log }) {
     // CALLED RATHER THAN READ, which is what being import-free buys. The cases are the
     // practice's own: an invoice charges orders on one job (`lib/invoiceJob.js`'s header;
     // a corollary of the one-delivery premise until #640), so two orders on ONE
-    // job is the ordinary reason to carry two — a correction that split every item
-    // across an order and its overage order — and two orders on two jobs is the state
+    // job is the ordinary reason to carry two — an item split across its order and the
+    // order of the retroactive request raised for what it charged past it (#674) — and
+    // two orders on two jobs is the state
     // no write of this app produces and no hand edit is stopped from producing.
     log("");
     log("the judgment names one job or none, and never picks between two:");
@@ -134,7 +136,7 @@ export function run({ check, assert, log }) {
     ]);
     const prById = new Map([
         ["prA", { id: "prA", job: ["jobOne"] }],
-        // Two requests, ONE job — the overage split. Distinct requests must not read as
+        // Two requests, ONE job — the retroactive split. Distinct requests must not read as
         // distinct jobs, which is why the judgment counts jobs rather than orders.
         ["prB", { id: "prB", job: ["jobOne"] }],
         ["prNoJob", { id: "prNoJob", job: [] }],
@@ -194,6 +196,26 @@ export function run({ check, assert, log }) {
     });
     check("two invoices are judged separately (first)", twoInvoices.get("inv1"), "jobOne");
     check("  and the second", twoInvoices.get("inv2"), "jobTwo");
+
+    // #674 — an invoice charging no order names its own `Job`, and only while it charges none:
+    // once an item names an order, the order's request answers and the invoice's own is not read.
+    const notOnPO = (invoice) => ({ invoice: [invoice], po: [] });
+    const ownJob = jobForInvoices({
+        invoices: [{ id: "inv1", job: ["jobTwo"] }],
+        invoiceItems: [notOnPO("inv1")],
+        poById,
+        prById,
+    });
+    check("an invoice charging no order names its own job", ownJob.get("inv1"), "jobTwo");
+    const ownJobIgnored = jobForInvoices({
+        invoices: [{ id: "inv1", job: ["jobTwo"] }],
+        invoiceItems: [notOnPO("inv1"), item("inv1", "poA")],
+        poById,
+        prById,
+    });
+    check("  and one charging an order names its order's", ownJobIgnored.get("inv1"), "jobOne");
+    const noneYet = jobForInvoices({ invoices: [{ id: "inv1", job: [] }], invoiceItems: [notOnPO("inv1")] });
+    check("  and one with no job yet has no entry", noneYet.has("inv1"), false);
 
     // ── 3: no privilege branch carries the job ──────────────────────────────
     log("");

@@ -298,6 +298,11 @@ already failed.
 
 ### 3. `/prs` — over-deliveries waiting for a request
 
+> **Retired by #674 — read as the record of the overage request, not as the app
+> today.** A delivery raises nothing now. An invoice charging past its order waits
+> for a retroactive request, and `/prs` lists those invoices in one strip whose rows
+> open the invoice; the five reasons below went with the delivery-side button.
+
 Seven rows. Two carry a `Raise the request` button; five say what has to happen
 first, in four different words — the first two share one, because what a reader
 does about either direction is take it up with the vendor. **This table named
@@ -404,6 +409,12 @@ order column in the items table: a folded row can span two orders, so that cell
 would have no single value.
 
 ### 5. `/deliveries/HYE-DL-260819-05` — raise the request, live
+
+> **Retired by #674**, with steps 6 and 7's labels. The correction is raised from
+> the invoice now: its page lists the item charged beyond the order and carries
+> `Raise retroactive request`, and the order it generates takes the invoice item and
+> the over-delivered row. Steps 6 and 7 name delivery-side states that no longer
+> show.
 
 The banner names the excess and the order. `(2 over)` sits on the quantity —
 **only the excess is coloured, never the total**.

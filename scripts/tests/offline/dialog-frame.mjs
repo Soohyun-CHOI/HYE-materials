@@ -101,11 +101,8 @@ const ON_OLD_FRAME = [
     "app/components/ConfirmDialog.js",
     "app/components/FileViewer.js",
     "app/deliveries/[deliveryId]/DeleteDeliveryButton.js",
-    "app/deliveries/[deliveryId]/OverageButton.js",
     "app/invoices/[invoiceId]/DeleteInvoiceButton.js",
-    "app/invoices/new/InvoiceForm.js",
     "app/pos/[poId]/WithdrawPOForm.js",
-    "app/prs/DirectPurchaseButton.js",
     "app/prs/[prId]/WithdrawPRForm.js",
     "app/prs/new/PRForm.js",
 ];

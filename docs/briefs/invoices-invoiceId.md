@@ -64,13 +64,16 @@ figure the invoice list shows for this row, from the same functions, so the row 
 reader clicked and the page they land on cannot describe the invoice differently.
 `Matched` says everything this invoice charges has been delivered, read through the
 ordered items it names (#640): what has been delivered on an ordered item answers
-its invoices oldest first, in the order they were entered.
+its invoices oldest first, in the order they were entered. **On an invoice that
+charges no order the whole `Delivery` section is not drawn (#674)**: no delivery
+can answer an item until a retroactive request's order takes it, and the invoice
+list draws that row's cell as an em dash.
 
 **evidence — the orders this invoice charges.** A heading that is `Purchase Order`
 or `Purchase Orders` depending on the count, then one line per order: the order
 ID as a link, an em dash, and the order's status in bold. Absent entirely when
-there are no orders to name — see the items table below for the one state that
-does that.
+there are no orders to name: on an invoice that charges no order (#674), and in the
+one state the items table below describes.
 
 **evidence — the items table.** Eight columns: Item, Size, Maker, Unit, Qty, Unit
 Price, Amount, Remark. The last three of the first seven are right-aligned
@@ -83,7 +86,9 @@ so that cell has no single value. **Where an order is named** is one of three
 answers, from the invoice's orders oldest first: nowhere when the invoice charges one
 order; on the rows under a spread item only, when every item has a share on the
 oldest order; and on every item — its own row, or the rows under it — when some item
-has none on the oldest. Under the table, a totals footer: Items Subtotal, Shipping
+has none on the oldest. **An item no order stands behind carries `No PO` beside its
+name (#674)**, and a row under a spread item for a part no order covers yet carries
+the same mark. Under the table, a totals footer: Items Subtotal, Shipping
 Fee, and `Calculated Total` in bold.
 
 **Both this section and the one above it are conditional on the invoice having
@@ -355,6 +360,43 @@ accepted: a delivery recorded makes the invoice `Matched` by itself.
 amber — the one tone the table carries, `waiting`. It is a wait, not an error: under
 the three-way match the rest may still be on its way, which is what the chip says
 too. A row answered in full carries no color.
+
+**When the invoice charges for material no PO covers (#674):** an amber box under
+the items table, counting the invoice items still waiting for a retroactive
+request — `1 item on this invoice isn't covered by a PO.` or
+`N items on this invoice aren't covered by a PO.` An item waits when it is on no
+order, or charges beyond what its ordered item holds, and no submitted request
+covers it. Under the sentence, for a reader who may record deliveries on the
+invoice's job — its site, or the office and the President — the control
+`Raise retroactive request`, reading `Raising…` while it runs. It opens a draft on
+`/prs/new` whose requester is the reader, holding the invoice's vendor and job, its
+file as the quotation and a request item per waiting invoice item. A refusal is said
+under the control in red. **The control is here rather than on the request list's
+strip** because the reader becomes the requester of what this page shows — the
+items, their unit prices and the file.
+
+**When somebody's draft holds a waiting item:** a chip in the same box naming them —
+`draft with chkim` — a link to the draft for its own requester and plain words for
+anyone else, the chip the request list's strip shows. The control stays while some
+waiting item is in nobody's draft or request; a draft holding every one leaves the
+chip alone.
+
+**When the invoice charges no order and has no job yet:** the office reads
+`Add the job to this invoice so a retroactive request can be raised for it.` in the
+same box, and nobody is offered the control: a request's job is its invoice's, and
+the edit screen adds one.
+
+**When a retroactive request has been raised from the invoice:** a
+`Retroactive requests` section between the orders and the items, one line per
+request the reader may see — its PR ID as a link, an em dash, and its status in
+bold, as the orders section names an order. A withdrawn one stays, because the
+section is the invoice's record of what was raised from it; a draft is listed for
+its requester alone, as every draft is, and opens on `/prs/new`.
+
+**When the delete is refused because a request stands on the invoice:** the
+confirmation says so in red, naming each —
+`HYE-PR-261203-09 was raised from this invoice, so it can't be deleted.`, `were`
+for two or more. A withdrawn request does not stand.
 
 ## What must agree elsewhere
 

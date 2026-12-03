@@ -7,6 +7,7 @@ import { base, TABLES } from "@/lib/airtable/client";
 import { getPRById, updatePR } from "@/lib/airtable/purchaseRequests";
 import { getSignersByPR, updateSigner } from "@/lib/airtable/prSigners";
 import { getItemsByPR, updateItem } from "@/lib/airtable/prItems";
+import { retroactiveSaveRefusal } from "@/lib/retroactiveRequest.server";
 import {
     getEditRequestsByPR,
     createEditRequest,
@@ -255,8 +256,7 @@ export async function editAndContinueAction(prevState, formData) {
             // uploaded, so its url is on our Blob store; anything else came from a
             // direct call, and Airtable would fetch and keep whatever it points at.
             // Refused here, before this turn reads or writes anything, with the
-            // sentence a missing file gets; the real reason is logged —
-            // createDirectPurchaseAction's shape.
+            // sentence a missing file gets; the real reason is logged.
             if (!isOurBlobUrl(q.url)) {
                 console.error("editAndContinueAction refused a quotation file url that is not on our Blob store");
                 return { error: "Every quotation needs a file attached." };
@@ -306,6 +306,25 @@ export async function editAndContinueAction(prevState, formData) {
 
         const originalItems = await getItemsByPR(pr.id);
         const originalById = Object.fromEntries(originalItems.map((it) => [it.id, it]));
+
+        // #674 — a signer's turn writes quantities onto a retroactive request as its requester's
+        // save does, so each item is asked against what its invoice item charges beyond an order
+        // now, its unit and quantity as this turn would leave them.
+        if (pr.invoice?.[0]) {
+            const submittedById = new Map(editedItems.map((it) => [it.id, it]));
+            const retroactiveRefusal = await retroactiveSaveRefusal({
+                request: pr,
+                items: originalItems.map((original) => {
+                    const submitted = submittedById.get(original.id);
+                    return {
+                        invoiceItemRecordId: original.invoiceItem?.[0] || "",
+                        unit: submitted?.unit ?? original.unit,
+                        qty: submitted ? parseFloat(submitted.qty) : original.qty,
+                    };
+                }),
+            });
+            if (retroactiveRefusal) return { error: retroactiveRefusal };
+        }
 
         // #367 — the four levels every row picked, resolved to category records
         // in ONE query for the whole submission rather than one per item, the

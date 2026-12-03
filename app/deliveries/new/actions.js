@@ -199,7 +199,7 @@ export async function createDeliveryAction(prevState, formData) {
         // store, and nothing else: Airtable fetches and keeps whatever an attachment url points
         // at. Before the PO read and the create, so a call turned away writes nothing; the reader
         // is told what they can act on, in the sentence a missing photo got until #700, and the
-        // real reason is logged — createDirectPurchaseAction's shape.
+        // real reason is logged.
         if (fileUrl && !isOurBlobUrl(fileUrl)) {
             console.error("createDeliveryAction refused a packing list url that is not on our Blob store");
             return { error: "Attach a photo of the packing list." };

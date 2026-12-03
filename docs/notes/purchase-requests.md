@@ -12,8 +12,8 @@ Each module this area owns, with what it owns — moved here from CLAUDE.md's Se
 - `lib/editLogFields.js` — the labels a `PR Edit Log` row can be about. No call site may pass `createEditLogEntry` a string literal.
 - `lib/prItemMerge.js` — identical PR item rows are one item on save (#170), and `PR_ITEM_MERGE_COPY`.
 - `lib/rollbackReport.js` — what a failed rollback in the signing chain reports (#188).
-- `lib/prKind.js` — which of three kinds a request is (#272), the mark for each and the signer's sentence.
-- `lib/prWait.js` — a record waiting for a request: `WAIT_STAGE`, and the listed-against-offered split both strips above `/prs` obey (#272).
+- `lib/prKind.js` — which of two kinds a request is (#272, #674), read off `Purchase Requests."Invoice"`, the retroactive kind's mark and its signer's sentence.
+- `lib/prWait.js` — how far a request raised for a waiting record has got: `WAIT_STAGE`, `waitStage` and the draft chip (#272); the listed-against-offered split over them is `lib/retroactiveRequest.js:coverState`'s since #674.
 
 ### Purchase Requests
 
@@ -346,6 +346,8 @@ Two rows agreeing on name, size, unit, unit price, remark and quotation are one
 
 ### A request that has not found its requester yet (#272)
 
+**Retired by #674.** The office records an invoice charging no order as an invoice now, its invoice items `Not on a PO` and its `Job` added once it knows it, and the site raises a retroactive request from it (`deliveries-and-invoices.md`). `Direct Purchases` lost its every reader and writer, and goes by hand after the deploy (`data-model.md`). What follows is #272's record — including the candidate it closed, an invoice entered early, which #674 is.
+
 A site buys material directly from a vendor with no order behind it. The invoice
 reaches the office, `/invoices/new` has no order for it to charge, and the office
 cannot raise the request either — so the office records what the invoice says on a
@@ -391,6 +393,8 @@ new table, `Direct Purchases`, and the site raises the request from it.
 
 ### Listing and offering are two questions (#272)
 
+**#674 kept the split and made the two strips one.** What waits now is an invoice item charging beyond an order, listed on the strip above `/prs` and on its invoice's page, and `lib/retroactiveRequest.js:coverState` folds `waitStage`'s stages into the two answers. `stillWaiting` and `requestOfferable` went with the two strips, as did `awaitsOverageRequest` and `overageStillWaiting`, and `offline/pr-wait.mjs` pins the one composition left. What follows is #272's record.
+
 Both strips above `/prs` hand a record to somebody who will raise a request from
 it, and both had the same hole until this issue: the row left the list the moment
 anybody pressed the button.
@@ -433,7 +437,7 @@ anybody pressed the button.
   every row has a button, or every row vanishes the moment somebody drafts a
   request — the state that shipped. So the first thing asserted is that the two
   answers diverge at all, before any per-stage detail. Verified by mutation:
-  making `stillWaiting` mean `requestOfferable` fails it on the first line.
+  making `stillWaiting` mean `requestOfferable` failed it on the first line, while the two functions stood.
 
 ### A save that names a request asks whose it is (#440)
 
@@ -534,6 +538,8 @@ linked an item to whatever `existing:` quotation id it was handed.
 
 ### Three kinds, and where the kind lives (#272)
 
+**#674 made the two exceptional kinds one, the retroactive request, so a request is one of two kinds, read off one link, `Purchase Requests."Invoice"`.** The decision below stands — the kind is a link and no field, and ordinary is silent — and what it says of the overage and direct-purchase kinds, their two links and their words is #272's record. The signer's sentence is the retroactive kind's now, and it is signed through the ordinary chain: its requester names the signers, each turn is the same, and a signer's edit turn asks the refusal a save asks, `retroactiveItemsRefusal` (`deliveries-and-invoices.md`). `offline/pr-kind.mjs` asserts two different answers.
+
 A signer approving a request is making one of three different decisions —
 whether to buy something, whether to accept an excess that already arrived and
 was invoiced, or whether to accept a purchase somebody already made — and until
@@ -595,11 +601,11 @@ Five axes, from a bar `/prs` shares with the other three document lists. The rul
 - **THE PICKERS' OPTIONS CAME FROM THE READER'S ASSIGNMENTS AND NOW COME FROM THE VISIBLE ROWS, WHICH IS `/pos`'s RULE ADOPTED RATHER THAN A NEW ONE.** `docs/notes/purchase-orders.md` recorded the divergence when that page was written: assignments are wrong in both directions. An assignment with no request on it is an option that empties the table, and a request visible only through `canViewPR` clause 5 or 6 — a signer, or an edit-request recipient, neither of which implies assignment — was a row in the list that no filter could reach. That note called the fix "a UI decision", made it where the page was new, and said the divergence would close here. It leaks nothing: every job and every vendor named is already on a row this reader can read, in a column they can read it in.
 - **`Requested by me` RATHER THAN `Raised by me`, AND THIS LIST IS THE ONE THAT MOVED.** The two request-side lists read one field — `Purchase Requests."Requester"`, from the row here and through the parent request on `/pos` — so they may not be two words, and `/pos` said `Requested by me` while this said `Raised by me`. The tie-break is which word is true of the OTHER list's row: an order is generated when a request is fully approved and #138 records that it carries no requester of its own, so nobody raises one and `Raised by me` is false there. `Requested by me` is true of both, and on this list it matches the `Requester` column head exactly where `Raised by me` introduced a verb no column uses.
   - **BOTH BRIEFS WERE QUOTING THE LOSING WORD.** `docs/briefs/prs.md` and `docs/briefs/pos.md` each said `Raised by me`, so the PO brief had been false about its own screen since it was written — found while settling this and corrected here rather than filed (#181).
-- **THE KIND IS A FILTER AND THE RULE PRODUCES IT.** `prKind` reads whether two of the request's own reverse-link arrays are non-empty and reads no field of any other document, so it is a state the request is in rather than a wait: a direct-purchase request never becomes ordinary. `lib/prKind.js` had already written down that the kind cannot be selected in a `filterByFormula` and that this costs nothing because "`/prs` filters in the browser over rows it already holds" — which is exactly the arrangement the filter uses.
-  - **TWO OPTIONS AND NEVER `Ordinary`.** `PR_KIND_COPY.chip` is deliberately `null` for the ordinary kind, on the ground that "a word on every row makes the exceptional rows ordinary". A select offering `Ordinary` would coin that word in the one place a reader would then meet it. The labels are read off `chip` rather than written again, so a mark and the option that narrows to it cannot come apart. A select that is not a partition of the rows is this screen's existing shape: the status select already offers four of five values, because a Draft never reaches this list.
+- **THE KIND IS A FILTER AND THE RULE PRODUCES IT.** `prKind` reads whether the request's own `Invoice` link is non-empty — two reverse-link arrays until #674 — and reads no field of any other document, so it is a state the request is in rather than a wait: a retroactive request never becomes ordinary. `lib/prKind.js` had already written down that the kind cannot be selected in a `filterByFormula` and that this costs nothing because "`/prs` filters in the browser over rows it already holds" — which is exactly the arrangement the filter uses.
+  - **ONE OPTION SINCE #674, TWO BEFORE IT, AND NEVER `Ordinary`.** `PR_KIND_COPY.chip` is deliberately `null` for the ordinary kind, on the ground that "a word on every row makes the exceptional rows ordinary". A select offering `Ordinary` would coin that word in the one place a reader would then meet it. The labels are read off `chip` rather than written again, so a mark and the option that narrows to it cannot come apart. A select that is not a partition of the rows is this screen's existing shape: the status select already offers four of five values, because a Draft never reaches this list.
 - **THE THREE EMPTY STATES, AND `/prs` HAD TWO.** The brief recorded the defect itself — the second sentence "covers both an empty base and a reader whose scope is empty, and it does not distinguish them" — and the fix costs nothing, since `getSubmittedPRs()` returns every submitted request before the gate and the page was already holding that array. The rule is `lib/poListView.js`'s, written when `/pos` was built and obeyed only there until now.
 - **THE BAR IS DRAWN FROM THE ROWS BEFORE ANY FILTER.** Keyed off what survived, it disappears exactly when a filter has emptied the list — the one moment `Clear all filters` is what the reader wants — and leaves them editing the address bar. `offline/list-filters.mjs` walks the implication exhaustively rather than reading it off the code, because the mutant is one identifier.
-- **NEITHER STRIP IS NARROWED.** `OverageStrip` and `DirectPurchaseStrip` are gated by the delivery rule and by job access rather than by `canViewPR`, and each heading carries a count of what is waiting; a filtered count under an unfiltered sentence is the heading lying.
+- **NEITHER STRIP IS NARROWED, NOR THE ONE #674 LEFT.** `OverageStrip` and `DirectPurchaseStrip` were gated by the delivery rule and by job access rather than by `canViewPR`, as the strip of invoices waiting for a retroactive request is by job access, and each heading carries a count of what is waiting; a filtered count under an unfiltered sentence is the heading lying.
 
 ### What the request list searches (#325)
 
@@ -607,9 +613,9 @@ A box above the bar, on `/prs` as on the other three. The rule that decides what
 
 - **A REQUEST IS AN INTERNAL DOCUMENT AND HAS NO SECOND NAME, WHICH THE LIVE SCHEMA CONFIRMS.** `Purchase Requests` holds `PR ID` and nothing else a person could be reading off paper. Nobody outside the company ever names a request: the vendor's involvement is the quotation, which happens before the request exists (#19), and the vendor never sees the request itself.
 - **TWO VENDOR-SIDE NAMES ARE ONE LINK AWAY AND NEITHER IS SEARCHED.** `Quotations."Vendor Quotation Code"` is on the quotation's row, and a request may carry several; `Direct Purchases."Vendor Invoice Code"` is on the direct purchase's row, and only a request of that kind has one at all. Both name ANOTHER document, which is the far side of the rule's line, and both would cost this page a read of a table it does not fetch.
-  - **THE SECOND ONE IS THE TEMPTING CASE AND IS WORTH THE SENTENCE.** #272's direct-purchase request exists precisely because a site bought material against a vendor's invoice, so a reader holding that invoice really is holding a name for something. What they are holding names the DIRECT PURCHASE — the record `lib/directPurchase.server.js` already puts in a strip above this list, with the code in it — and that strip is where the reader carrying one looks.
-- **THE `Kind` MARKS ARE NOT SEARCHABLE WORDS.** `Overage` and `Direct purchase` are the select's business (#324); the box matches names, and a mark is a state.
-- **NEITHER STRIP IS NARROWED BY THE BOX**, for the reason neither is narrowed by the bar: each heading carries a count of what is waiting.
+  - **THE SECOND ONE IS THE TEMPTING CASE AND IS WORTH THE SENTENCE.** #272's direct-purchase request exists precisely because a site bought material against a vendor's invoice, so a reader holding that invoice really is holding a name for something. What they are holding names the DIRECT PURCHASE — the record `lib/directPurchase.server.js` already puts in a strip above this list, with the code in it — and that strip is where the reader carrying one looks. **#674 took the direct purchase away**: a request raised from an invoice is named on that invoice's page, which `/invoices` finds by the vendor's own number.
+- **THE `Kind` MARKS ARE NOT SEARCHABLE WORDS.** `Retroactive` is the select's business (#324), as `Overage` and `Direct purchase` were until #674; the box matches names, and a mark is a state.
+- **NEITHER STRIP IS NARROWED BY THE BOX, NOR THE ONE #674 LEFT**, for the reason neither is narrowed by the bar: each heading carries a count of what is waiting.
 
 ### Filtering the request list by requester (#630)
 
@@ -627,7 +633,7 @@ A third picker on `/prs`, declared in `lib/listFilters.js` beside the job and ve
 
 #254 put two predicates in `lib/variance.js` and enforced them on the invoice write path, on the ground that the guard sits downstream of every copy. It does, and that premise is untouched here. What it could not stop is the timing: a figure typed on a request was accepted, frozen into `PO Items` at approval, printed on the PDF the office sends the vendor, and refused only when somebody entered the invoice for it — an order that becomes uninvoiceable through the app after it has already been placed. This section is the request half; `docs/notes/purchase-orders.md` carries the freeze and the retry.
 
-- **THE BODY SAID TWO WRITE PATHS AND THE CODE HAS FOUR, WHICH IS WHAT THE READING FOUND.** `createPRAction` and `editAndContinueAction` are the two a person types into. `saveDraftAction` writes `PR Items` rows with no per-item validation at all (#72, deliberately), and `lib/overage.server.js` writes one from a delivery's excess. Only the first two reach `PO Items` — a Draft's rows are destroyed and rebuilt from the submitted `itemsJson` at submit, and the overage Draft is submitted through `createPRAction` like any other — so guarding those two is what closes the chain. The other two matter for a different reason, below.
+- **THE BODY SAID TWO WRITE PATHS AND THE CODE HAS FOUR, WHICH IS WHAT THE READING FOUND.** `createPRAction` and `editAndContinueAction` are the two a person types into. `saveDraftAction` writes `PR Items` rows with no per-item validation at all (#72, deliberately), and `lib/overage.server.js` wrote one from a delivery's excess — `lib/retroactiveRequest.server.js` writes one per waiting invoice item since #674. Only the first two reach `PO Items` — a Draft's rows are destroyed and rebuilt from the submitted `itemsJson` at submit, and the overage Draft was submitted through `createPRAction` like any other, as a retroactive one is — so guarding those two is what closes the chain. The other two matter for a different reason, below.
 - **THE DRAFT REFUSES TOO, AND THAT IS A DECISION RATHER THAN A SWEEP.** Once `createItem` throws, a Draft save with `2.5` in a quantity box fails inside `persistPRFromForm` and the requester meets `Couldn't save the draft. Please try again.` — the exact shape #254 spent an issue removing from the invoice form, on an input they could have fixed. So the Draft asks the predicates too. **#72 is not bent by this**: a Draft is allowed to be half-FINISHED, and a fraction is not an unfinished state but a wrong value. The coercion is what keeps the two apart — the Draft path asks through `toNumberOrUndefined`, which is what `persistPRFromForm` already writes with, and both predicates abstain on `undefined`, so a row with an empty quantity saves exactly as it did before.
   - **THE SUBMIT PATH USES `parseFloat` INSTEAD, and the difference is which question was already answered.** `createPRAction` refuses a blank one line above with `Every item needs a quantity and a unit price.`, so by the time the precision test runs there is a figure; `isWholeQty("3")` is false, which is why every one of these call sites parses first.
 - **THE EDIT TURN CHECKS EVERY SUBMITTED ROW, NOT ONLY THE CHANGED ONES, AND TWO THINGS FORCE THAT.** A row broken outside this app — the hand edit in the Airtable UI that #254 records as reaching nothing — would otherwise ride through on a turn that edited its remark. And #188's rollback restores the STORED figures, so a turn allowed to begin over a bad row would meet the service guard on the way back out and report a failed restore, which is that issue's worst state reached through this one's guard. Refusing the whole submission before the `try` closes both, and the figure is in an editable box on the same screen, which is the condition #254 required of a refusal like this.
@@ -650,8 +656,9 @@ its requester had no part in, and a direct call could put one on any job at all.
 - **THE RULE IS `canAccessJobDeliveries`, AND IT WAS ALREADY THE ONE FOR RAISING A
   REQUEST.** A person's own `Assigned Jobs`, and every job for the office and the
   President, is what the issue asks for word for word, and it is what that function
-  answers. It already gates the two other ways a request is raised — the overage
-  draft and the direct-purchase claim — so a second predicate here would be the same
+  answers. It already gated the two other ways a request was raised — the overage
+  draft and the direct-purchase claim — and gates the one #674 left, a retroactive
+  request raised from an invoice, so a second predicate here would be the same
   judgment written twice. `naming.md`'s row on the name records why it still says
   deliveries. The page offers `accessibleJobs(user, jobs)`; the actions ask
   `canAccessJobDeliveries` of the request's job. One function behind both is
@@ -687,11 +694,13 @@ its requester had no part in, and a direct call could put one on any job at all.
   same fact as `Choose a job you are assigned to.` It names the control to change and
   not the job, because the control shows the job. `offline/request-job.mjs` holds that
   the brief quotes it.
-- **EVERY OTHER WRITE OF A REQUEST'S JOB.** There are two: `createOverageDraft`
-  copies the original request's, after `createOverageDraftAction` has asked
-  `canAccessJobDeliveries` of the delivery's job — the job the original request is
-  on, since the ordered item behind the delivery was found through that job's
-  requests — and `claimDirectPurchase` writes none. Both drafts are finished here,
+- **EVERY OTHER WRITE OF A REQUEST'S JOB.** There is one since #674:
+  `raiseRetroactiveRequest` writes the invoice's job, the one `lib/invoiceJob.js`
+  gives it, after asking `canAccessJobDeliveries` of it, and the two actions keep
+  that job and the invoice's vendor whatever a submission says (`retroactiveState`).
+  Until then there were two: `createOverageDraft` copied the original request's,
+  after `createOverageDraftAction` had asked `canAccessJobDeliveries` of the
+  delivery's job, and `claimDirectPurchase` wrote none. Each draft is finished here,
   through the same two actions. `editAndContinueAction` — a signer's turn, and the
   requester's when a request is returned to them — writes the items, the notes, the
   shipping fee and new quotations, and never `Job`; approving, returning and
@@ -730,16 +739,18 @@ admits less the closed ones, and both actions refuse a closed one by the same ru
 **but for the job the draft being edited already stands on**, which is the issue's
 "a form already holding it keeps it".
 
-- **THE HELD JOB IS THE REQUEST'S, AND A DIRECT-PURCHASE DRAFT HAS ONE BEFORE ITS
-  OWN.** The claim raises a direct purchase's draft with no job (#272), so without
-  more that draft's job is nobody's until the requester picks one — and the job the
-  office recorded the purchase on, once closed, could never be picked.
-  `lib/prKind.js:requestJobId` answers the request's own job, and before there is one
+- **THE HELD JOB IS THE REQUEST'S, AND A DIRECT-PURCHASE DRAFT HAD ONE BEFORE ITS
+  OWN.** The claim raised a direct purchase's draft with no job (#272), so without
+  more that draft's job was nobody's until the requester picked one — and the job the
+  office recorded the purchase on, once closed, could never have been picked.
+  `lib/prKind.js:requestJobId` answered the request's own job, and before there was one
   the job whose
   `Direct Purchases` names the draft's purchase, off the job list both callers
-  already read; `loadPRDraft` carries the purchase's id off the record it read. So
-  the material a closed job bought still gets its request on that job. The form does
-  not preselect it — it never did — it only keeps it among the choices.
+  already read; `loadPRDraft` carried the purchase's id off the record it read. So
+  the material a closed job bought still got its request on that job. The form did
+  not preselect it — it never did — it only kept it among the choices. **#674
+  retired the direct purchase and `requestJobId` with it**: a retroactive draft is
+  created on its invoice's job, so the job it holds is its own from the start.
 - **THE FORM OFFERS THE HELD JOB WHILE IT EDITS THAT DRAFT AND NO OTHER.** The page
   loads the reader's latest draft for the resume prompt as well as for a draft opened
   from the list, and the first version offered its held job either way — so a reader
@@ -822,8 +833,9 @@ walked per job alone. The base edit is `airtable-access.md`'s nineteenth entry.
   dropped their line for it, one read fewer each. `getDeliveryCandidates` walks job,
   requests, orders and ordered items off each job's own `purchaseRequests`, one
   level fewer than it walked, and a job with no request answers the vendors alone —
-  #694's branch. An overage draft copies the original request's job; a
-  direct-purchase claim still writes none (#639's section above).
+  #694's branch. A retroactive draft takes its invoice's job (#674), where an
+  overage draft copied the original request's and a direct-purchase claim wrote none
+  (#639's section above).
 - **THE SCREENS, MEASURED ON THE TEST BASE AS soo@, 2026-12-02, main's `app/` and `lib/`
   against the branch's on the same records.** `/prs/new` 19 and 18, `/prs/[prId]` for
   `HYE-PR-260911-39` 9 and 8, `/pos/[poId]` for `HYE-PO-260911-34` 11 and 10,

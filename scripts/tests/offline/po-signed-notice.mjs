@@ -176,6 +176,15 @@ export function run({ check, assert, log }) {
         // request's path is the same defect one level in.
         assert("the url it passes is an order's", /poUrl:\s*`\$\{baseUrl\}\/pos\//.test(src));
         assert("  and the request's path is gone from this function", !src.includes("/prs/"));
+        // #674 — an order recording a retroactive request is never sent, so the one thing
+        // this mail asks for is refused on the page it links. The return has to come
+        // before the requester's read, or the mail's reads stay for a mail never sent.
+        const retroactiveReturn = src.search(/if\s*\(\s*prKind\(pr\)\s*===\s*PR_KIND\.retroactive\s*\)\s*return\b/);
+        const requesterRead = src.indexOf("getUserByRecordId(");
+        assert(
+            "  and mails nobody for a retroactive request's order, returning before the requester's read",
+            retroactiveReturn !== -1 && requesterRead !== -1 && retroactiveReturn < requesterRead
+        );
         // #292 TOOK THE MONEY ASSERTION THAT STOOD HERE, AND THE RULE DID NOT GO WITH
         // IT — it moved one layer down. This file asserted `totalAmount: formatUSD(`
         // at this call site, which was exactly the fix #290 made; #292 put the

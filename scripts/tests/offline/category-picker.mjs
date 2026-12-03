@@ -245,6 +245,14 @@ export function run({ check, log, assert }) {
         "  the copy carries a sentence for a row whose category was cleared",
         CATEGORY_PICKER_COPY.cleared("X").text.includes("X")
     );
+    // #674: a retroactive request's row typed from a vendor's invoice was made
+    // today, so the sentence it shows may not say it predates the catalog.
+    assert(
+        "  and one for a row from a vendor's invoice that does not date it before the catalog",
+        /invoice/.test(CATEGORY_PICKER_COPY.fromInvoice.text) &&
+            !/before the catalog/.test(CATEGORY_PICKER_COPY.fromInvoice.text) &&
+            CATEGORY_PICKER_COPY.fromInvoice.key !== CATEGORY_PICKER_COPY.fromBeforeTheCatalog.key
+    );
 }
 
 /** Every `.js` under `app/`, repo-relative and posix-spelled. */

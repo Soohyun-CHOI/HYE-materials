@@ -1038,16 +1038,15 @@ export function run({ check, log, assert }) {
     // that a tidy-up hunting dead exports could not delete them — the exception #182
     // was carrying. #219 narrowed that question's candidates to the invoices naming the
     // delivery an excess delivered against, which is the `spansInvoices` rethink #210 left
-    // as its non-goal, and moved both into lib/overage.js. The ordering is PRIVATE
-    // there, so the exception is retired rather than relocated, and what this file
-    // pins is the absence.
+    // as its non-goal, and moved both into lib/overage.js, which #674 removed with the
+    // overage request. The exception was retired rather than relocated, and what this
+    // file pins is the absence.
     for (const moved of ["sortInvoicesOldestFirst", "INFERRED_PREMISE"]) {
         assert(`\`${moved}\` is no longer exported here (#219)`, !(moved in deliveryStatus));
         assert(`  nor named anywhere in the module`, !identifiers.has(moved));
     }
     // AND THE ORDERING ITSELF IS GONE, not merely its name: a second sort by the same
-    // field would be the duplicate implementation offline/overage.mjs asserts against
-    // on the other side.
+    // field would be a duplicate implementation of an ordering nothing here owns.
     const sortedFields = new Set();
     walk(ast, (node) => {
         if (node.type !== "CallExpression") return;

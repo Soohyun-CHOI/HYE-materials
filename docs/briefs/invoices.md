@@ -91,10 +91,11 @@ for.** Its shape is fixed, so the cell is matched and looked up rather than read
 words — which is why it can be narrow, and why it is a poor column to scan for a
 row. A design that treats it as a name will give it width it cannot use.
 
-**An invoice holds no job, which is why this is the only one of the four that needed
-a judgment behind it.** A delivery and a request each hold a `Job` link; an invoice
-reaches one only by walking to the order it
-charges and the request behind that. **It is the same walk this screen's row gate
+**An invoice holds no job unless it charges no order, which is why this is the only
+one of the four that needed a judgment behind it.** A delivery and a request each
+hold a `Job` link; an invoice charging an order reaches one only by walking to the
+order it charges and the request behind that, and one charging none holds its own
+since #674, added by the office on entry or on edit. **It is the same walk this screen's row gate
 already makes**, so the column costs no query of its own — and it is resolved by one
 function that takes no reader, which is the whole of what keeps two readers from
 seeing two values on one row. Measured: the office and a site employee spend the
@@ -125,7 +126,9 @@ invoice differently. `Matched` says everything the invoice charges has been deli
 invoices and deliveries meet only through the ordered items both name, and what has
 been delivered on an ordered item answers its invoices oldest first, in the order they
 were entered. Until then the invoice is `Awaiting delivery` — a wait, never an error,
-since the rest may still be on its way.
+since the rest may still be on its way. **An invoice charging no order has no chip,
+only an em dash (#674)**: no delivery can answer its items until a retroactive
+request's order takes them.
 
 **Beside `Awaiting delivery`, in gray, how long it has waited** — `12d`, the days since
 its `Issue Date`, the same figure the strip above prints for the same invoice. It is

@@ -29,7 +29,7 @@
 // EVERYTHING GOES THROUGH THE PRODUCTION FUNCTIONS, and the reason is `Material`
 // again: `lib/materialsCache.js` writes that link at PO-GENERATION time, so a
 // hand-made `PO Items` row is invisible to allocation, to both material screens, and
-// to the overage apply step. So orders are made by approving a real PR and calling
+// to the retroactive attach step. So orders are made by approving a real PR and calling
 // `generatePOForApprovedPR`, and invoice variance is computed by the same three
 // checks `createInvoiceAction` runs rather than being set by hand.
 //
@@ -1285,6 +1285,12 @@ await scenario("SHORTFALL", "an invoice charging 200 against a delivery of 150",
 // data, because they are the only records that put an unwritable state on a screen.
 
 // --- OVER — the correction the demo raises live ----------------------------
+//
+// #674 MOVED THE CORRECTION TO THE INVOICE. A delivery raises nothing now: each invoice
+// below charging past its order waits for a retroactive request, raised on the invoice's
+// page. What OVER_BLOCKED, OVER_INFER, OVER_UNPAIRED and OVER_EXCEEDS say about which
+// correction could be raised is the record of #167's delivery-side eligibility, which went
+// with it; their records still seed, and OVER's invoice is the one the demo raises from.
 await scenario("OVER", "12 delivered against 10 ordered, invoiced 12, invoice has a file", async () => {
     const order = await makeOrder({
         scenarioName: "OVER",
@@ -1740,8 +1746,7 @@ async function printGuide() {
     row("/invoices strip 2, word 1", get("INV_WAIT_A", "invoices"), " — nothing delivered yet");
     row("/invoices strip 2, word 2", get("INV_WAIT_B", "invoices"), " — partly delivered");
     row("/pos strip", get("PO_WAIT", "prs", 0), " and ", get("PO_WAIT", "prs", 1));
-    row("/prs strip, with a button", get("OVER", "deliveries"));
-    row("/prs strip, blocked rows", "5 — see Act IV for which reason is which");
+    row("/prs strip: an invoice waiting", get("OVER", "invoices"), " — a retroactive request (#674)");
 
     console.log("\nACT IV — when they disagree                              (mixed)");
     row("live: record 3 against", get("MISMATCH_START", "pos"), " → ", get("MISMATCH_START", "invoices"), " shows 3 of 10 delivered");
@@ -1749,13 +1754,7 @@ async function printGuide() {
     row("Price variance", get("VAR_PRICE", "invoices"), " on ", get("VAR_PRICE", "pos"));
     row("Totals differ, and paid", get("VAR_TOTAL", "invoices"));
     row("per-order breakdown", get("MULTI_ORDER", "invoices"));
-    row("correction: raise it here", get("OVER", "deliveries"), " (invoice ", get("OVER", "invoices"), ")");
-    row("correction: Inferred:", get("OVER_INFER", "deliveries"));
-    row("blocked: no invoice yet", get("OVER_BLOCKED", "deliveries", 0));
-    row("blocked: spans two invoices", get("OVER_BLOCKED", "deliveries", 1));
-    row("blocked: invoice has no file", get("OVER_BLOCKED", "deliveries", 2));
-    row("blocked: two unpaired invoices", get("OVER_UNPAIRED", "deliveries"));
-    row("blocked: invoice under the excess", get("OVER_EXCEEDS", "deliveries"));
+    row("correction: raise it here", get("OVER", "invoices"), " (delivery ", get("OVER", "deliveries"), ")");
     row("excess against no order", get("UNATTRIB", "deliveries"));
 
     console.log("\nACT V — at a glance                                    (pre-made)");

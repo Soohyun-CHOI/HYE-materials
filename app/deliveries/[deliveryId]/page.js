@@ -26,8 +26,6 @@ import {
 } from "@/lib/deliveryAllocation";
 import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { canDeleteDelivery, resolveDeleteCopy } from "@/lib/deliveryDelete";
-import { describeOveragePreview, tieBreakLabel } from "@/lib/overage";
-import { getOverageContext } from "@/lib/overage.server";
 import { LINK_COPY, NO_ORDER_COPY, itemsWithoutOrder } from "@/lib/deliveryLink";
 import { GC_FURNISHED_COPY, deliveryGc, isGcFurnished } from "@/lib/gcRequest";
 import { GC_MATERIAL_CODE_COPY } from "@/lib/gcMaterialCode";
@@ -35,7 +33,6 @@ import { getGcsByRecordIds } from "@/lib/airtable/gcs";
 import { readLinkChoices } from "@/lib/deliveryLink.server";
 import DeleteDeliveryButton from "./DeleteDeliveryButton";
 import LinkOrderDialog from "./LinkOrderDialog";
-import OverageButton from "./OverageButton";
 import Instant from "@/app/components/Instant";
 import UndrawnPage from "@/app/components/UndrawnPage";
 import { withOpsLabel } from "@/lib/airtableOps";
@@ -255,40 +252,9 @@ async function renderDeliveryDetailPage({ params }) {
         };
     });
 
-    // Issue #167 — the overage-request affordance, one entry per over-delivered row.
-    // Costs no query on an ordinary delivery: getOverageContext returns immediately
-    // when no row is flagged and none carries a request already. Job-scoped
-    // rather than office-gated, per the issue — raising the request is site work,
-    // which narrows what #166 withheld on the deliveries LIST. See
-    // createOverageDraftAction on what that reveals and what it does not.
-    const overageByRow = await getOverageContext(items, {
-        // #217 — a map, because getOverageContext now takes rows spanning deliveries
-        // so the strip above /prs can walk them all at once. One entry here.
-        deliveryIds: new Map([[delivery.id, delivery.deliveryId]]),
-    });
-    const overages = items
-        .filter((item) => overageByRow.has(item.id))
-        .map((item) => {
-            const context = overageByRow.get(item.id);
-            return {
-                id: item.id,
-                label: itemLabel(item),
-                eligible: context.eligibility.eligible,
-                // #265 — the marker is the TIE-BREAK now, not an inference: #219's
-                // tiers are gone and a request is offered only where the excess is
-                // invoiced, so what the `!` reports is that several invoices could have
-                // supplied the quotation at the same price. #217 put the lookup in
-                // lib/overage.js because the strip renders the same marker.
-                tieBreakLabel: tieBreakLabel(context.eligibility),
-                // `signersDropped: 0` WAS FORCED HERE AND IS NOT ANY MORE (#217). It
-                // made the one message that reports a dropped signer unreachable on
-                // the only screen that shows the preview, while getOverageContext paid
-                // to compute the count — measured at 14 of the 19 operations that walk
-                // cost, for a fact no render could reach. Nothing else about the box
-                // changes: the count is 0 on every row of this base today.
-                messages: describeOveragePreview(context.eligibility, context.facts),
-            };
-        });
+    // #167's overage request was raised here, one per over-delivered row, and #674 took it
+    // away: material beyond its order reaches a request from the invoice charging it, so this
+    // page reports the over-delivery and raises nothing.
 
     const mayDelete = canDeleteDelivery(user, delivery);
     // #309 — the third voice names the vendor as already paid, and it is offered to
@@ -389,52 +355,6 @@ async function renderDeliveryDetailPage({ params }) {
                         </div>
                     )}
                     {item.none && <p className="mt-1">{item.none}</p>}
-                </div>
-            ))}
-
-            {/* Issue #167 — the overage request, right under the banner that reports the
-                over-delivery, because that is where a reader has just been told
-                there is one. An INELIGIBLE row still says why rather than showing
-                nothing: "there is no invoice yet" and "the excess spans two
-                invoices" are both answers, and a missing button is not. */}
-            {overages.map((overage) => (
-                <div
-                    key={overage.id}
-                    className="mt-2 rounded border border-zinc-200 px-3 py-2 text-sm"
-                >
-                    <p className="font-medium">Overage — {overage.label}</p>
-                    {/* #217 — a message that names a request arrives in parts so the
-                        id can be a link: copy stays a pure module with no JSX in it,
-                        and this is the one site that can render one. Everything else
-                        is the flattened sentence, which is also what the Server
-                        Action returns as its refusal. */}
-                    {overage.messages.map((message, i) => (
-                        <p key={i} className="mt-1 text-zinc-600">
-                            {message.prId ? (
-                                <>
-                                    {message.prefix}
-                                    <Link
-                                        href={`/prs/${encodeURIComponent(message.prId)}`}
-                                        className="underline"
-                                    >
-                                        {message.prId}
-                                    </Link>
-                                    {message.suffix}
-                                </>
-                            ) : (
-                                message.text
-                            )}
-                        </p>
-                    ))}
-                    {overage.eligible && (
-                        <div className="mt-2">
-                            <OverageButton
-                                deliveryItemId={overage.id}
-                                messages={overage.messages.map((m) => m.text)}
-                                tieBreakLabel={overage.tieBreakLabel}
-                            />
-                        </div>
-                    )}
                 </div>
             ))}
 

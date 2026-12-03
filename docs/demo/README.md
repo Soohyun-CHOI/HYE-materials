@@ -12,8 +12,9 @@ or a preview deployment, which open them and reach the test base the demo is see
 
 ## Between rehearsals — the one command
 
-A rehearsal leaves the base changed, not just fuller: Act IV's overage request re-points
-the over-delivered row onto the corrective order and clears its flag, and Act I's
+A rehearsal leaves the base changed, not just fuller: a retroactive request raised from
+the OVER invoice (#674) moves the over-delivered row onto the corrective order and
+clears its flag, and Act I's
 approvals advance the signing chain. Neither rewinds, so the way back is a rebuild.
 That is one command:
 

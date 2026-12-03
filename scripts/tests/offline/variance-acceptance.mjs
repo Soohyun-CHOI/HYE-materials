@@ -236,10 +236,11 @@ export function run({ check, assert, log }) {
     check("  by its two functions", [...new Set(cacheWrites.map((w) => w.split(":")[1]))].sort().join(", "), "acceptVariance, judgeInvoiceAgain");
 
     const edit = resolveFunction(parseFile("app/invoices/[invoiceId]/actions.js").ast, "updateInvoiceAction");
-    const split = resolveFunction(parseFile("lib/overage.server.js").ast, "splitInvoiceItemForOverage");
+    // #674 — the split a retroactive request's order makes, which replaced #167's overage split.
+    const split = resolveFunction(parseFile("lib/retroactiveRequest.server.js").ast, "attachRetroactiveItems");
     assert("the edit action judges the invoice again", Boolean(edit) && callsTo(edit, "judgeInvoiceAgain").length === 1);
     assert("  and names whose edit it was", Boolean(edit) && callsTo(edit, "judgeInvoiceAgain").every((c) => callPassesProperty(c, "recordedByUserId")));
-    assert("an overage's split judges its items again", Boolean(split) && callsTo(split, "judgeInvoiceAgain").length === 1);
+    assert("a retroactive request's split judges its items again", Boolean(split) && callsTo(split, "judgeInvoiceAgain").length === 1);
     assert(
         "  and leaves the totals alone, which it does not move",
         Boolean(split) && callsTo(split, "judgeInvoiceAgain").every((c) => callPassesProperty(c, "totals"))

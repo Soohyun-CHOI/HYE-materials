@@ -39,8 +39,8 @@ onto the other screen.
 
 **action — `Items`,** with a standing sentence directly under the heading,
 `INVOICE_SPREAD_COPY.editIntro`: where an item can be on more than one order, its
-split by PO is under it, Size, Maker and Unit are fixed, and adding or removing an
-item means deleting and re-entering the invoice. This is the sentence that draws the boundary, and it is
+split by PO is under it, Size, Maker and Unit are fixed on an item from a PO, and
+adding or removing an item means deleting and re-entering the invoice. This is the sentence that draws the boundary, and it is
 always visible rather than appearing on a failed attempt.
 
 **Each item is a card — an item as the vendor wrote it, as the invoice detail shows
@@ -50,6 +50,12 @@ remark are editable, and the name, price and remark are the item's on every orde
 is on. Size, Maker and Unit are rendered as **disabled inputs**, not as text — they are
 frozen reference copies from the ordered item, and the disabled control shows both what
 they are and that they are not yours to change.
+
+**An item not on a PO is a card of its own kind (#674)**, marked `No PO` at its top:
+its `Item Name`, `Size`, `Maker`, `Unit` — a select from the list every Unit field
+holds — `Qty`, `Unit Price` and `Remark` are all typed, as on the new-invoice form,
+and it has no split. A part an item on an order has kept on no order, the part a
+retroactive request did not take, is stated in its folded line as `No PO`.
 
 **action — the split by PO, under the item, as the new-invoice form shows it (#665).**
 Folded, it is one line of text, each order's part (`INVOICE_SPREAD_COPY.splitPart`), so
@@ -102,6 +108,14 @@ happens: a save that moves the item's unit price (for a price variance) or its q
 variance again on the invoice's page, and one that leaves no variance clears it. A save
 that moves neither leaves it accepted.
 
+**When the invoice charges no order (#674):** a `Job (optional)` select under the
+header fields, with the line
+`The job this material went to. Its site can raise the retroactive request once it's added.`
+under its label. It opens on the job the invoice holds, or `No job yet`, and offers
+the open jobs and the one it holds even once closed (#488). A job newly named and
+closed since the page was drawn is refused with `{Job Code} is closed.` An invoice
+charging an order has no such select: its job is its orders'.
+
 **While saving:** the button reflects it.
 
 ## What must agree elsewhere
@@ -110,9 +124,9 @@ that moves neither leaves it accepted.
 invoice detail, and on the purchase order detail's list of invoices.** One flag,
 one word, three places, for each.
 
-**Size, Maker and Unit are read-only here and on the new-invoice form, for one reason:** a
-mismatch means the wrong ordered item was picked, so the fix is the link and never
-the value. Both screens have to keep saying that, and the disabled-input treatment
+**Size, Maker and Unit are read-only on an item from a PO, here and on the new-invoice
+form, for one reason:** a mismatch means the wrong ordered item was picked, so the fix
+is the link and never the value. An item not on a PO has no link, so they are typed. Both screens have to keep saying that, and the disabled-input treatment
 is currently how this one says it.
 
 **An invoice item's quantity has to be a whole number and its unit price a whole

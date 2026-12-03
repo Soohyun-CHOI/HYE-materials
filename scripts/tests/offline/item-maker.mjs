@@ -3,7 +3,7 @@
 // WHY A CHECK RATHER THAN A RULE IN A MODULE. A request item's maker is typed beside
 // its size and travels every path the size does — into the order and its document,
 // the invoice and delivery rows that copy the order, the material that tells items
-// apart, the overage request raised from a delivery, the edit turn and its rollback.
+// apart, the retroactive request raised from an invoice, the edit turn and its rollback.
 // #629 added it to forty-odd places, and none of them is a judgment a module could
 // own: each is one more property beside `size` in an object that already carried one.
 // So the property that matters is structural — a size that travels without its maker

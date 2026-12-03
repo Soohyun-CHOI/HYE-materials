@@ -55,7 +55,6 @@ chunks, so a concatenated sentence counts more than once.
 | Constant | Module | Reached through | Screens | Pieces |
 |---|---|---|---|---|
 | `STATUS_COPY` | `lib/deliveryStatus.js` | `describeInvoiceColumn`, `describeDeliveryColumn`, `describePOColumn`, `describePOInvoicingColumn`, `describePOPaymentColumn`, `describeInvoiceOverdue` | `/invoices`, `/deliveries`, `/pos`, `/pos/[poId]` | 28 |
-| `OVERAGE_COPY` | `lib/overage.js` | `describeOveragePreview`, `describeOverageBanner`, `tieBreakLabel` | `/deliveries/[deliveryId]`, `/deliveries/[deliveryId]/edit`, `/pos/[poId]`, `/prs/[prId]` | 94 |
 | `ALLOCATION_COPY` | `lib/deliveryAllocation.js` | `describePlan`, `itemOptionLabel` | `/deliveries/new` | 38 |
 | `DELETE_COPY` | `lib/deliveryDelete.js` | `resolveDeleteCopy` | `/deliveries/[deliveryId]` | 22 |
 | `WITHDRAW_COPY` | `lib/poWithdraw.js` | `getWithdrawCopy` | `/pos/[poId]` | 5 |
@@ -63,8 +62,8 @@ chunks, so a concatenated sentence counts more than once.
 | `ROLLBACK_COPY` | `lib/rollbackReport.js` | `rollbackMessage` | `/prs/[prId]` | 15 |
 | `RESTORE` | `lib/rollbackReport.js` | `rollbackMessage` | `/prs/[prId]` | 8 |
 | `UPLOAD_LIMIT_COPY` | `lib/uploadLimit.js` | `refuseOversizeUpload`, `uploadLimitRefusal` | `/prs/new`, `/prs/[prId]`, `/invoices/new`, `/deliveries/new`, `/deliveries/[deliveryId]/edit` | 3 |
-| `FILE_AXIS_LABEL` | `lib/fileLinks.js` | `fileViewerTitle`, and `FileViewer` given an axis token | `/prs/[prId]`, `/pos/[poId]`, `/invoices/[invoiceId]`, `/deliveries/[deliveryId]`, `/deliveries/[deliveryId]/edit`, `/prs`, `/prs/new`, `/invoices/new` | 5 |
-| `FILE_VIEWER_COPY` | `lib/fileLinks.js` | `FileFrame`, `PdfPages`, `FileControls`, in `FileViewer` and in the file pane | the same eight | 13 |
+| `FILE_AXIS_LABEL` | `lib/fileLinks.js` | `fileViewerTitle`, and `FileViewer` given an axis token | `/prs/[prId]`, `/pos/[poId]`, `/invoices/[invoiceId]`, `/deliveries/[deliveryId]`, `/deliveries/[deliveryId]/edit`, `/prs/new`, `/invoices/new` | 4 |
+| `FILE_VIEWER_COPY` | `lib/fileLinks.js` | `FileFrame`, `PdfPages`, `FileControls`, in `FileViewer` and in the file pane | the same seven | 13 |
 
 **#331's two rows are the first in this group reached through a COMPONENT rather
 than a function, and the shape is the same one level up.** A screen renders
@@ -86,7 +85,8 @@ constant. The count is unchanged: the pane says what the frame already said.
 The paging and zoom labels, the page count and the two sentences for a PDF that will
 not open are chosen inside `FileControls` and `PdfPages`, which the viewer and the
 pane both render, so the same test answers the same way one level deeper again. The
-screen count is still eight, and the standing sentence under a document is gone.
+screen count stayed eight — seven since #674 took the direct-purchase strip's file
+off `/prs` — and the standing sentence under a document is gone.
 
 **#146's entry reaches more screens than any other row and is the smallest**, which
 is the pairing to notice. One sentence in three template pieces is shown on five

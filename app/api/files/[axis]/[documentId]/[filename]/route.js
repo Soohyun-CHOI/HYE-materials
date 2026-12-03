@@ -6,7 +6,6 @@ import { getVisibleInvoiceIds } from "@/lib/invoiceVisibility";
 import { canViewPR } from "@/lib/prVisibility";
 import { FILE_AXIS, SERVABLE_CONTENT_TYPES } from "@/lib/fileLinks";
 import { getDeliveryById } from "@/lib/airtable/deliveries";
-import { getDirectPurchaseByDirectPurchaseId } from "@/lib/airtable/directPurchases";
 import { getItemsByInvoice } from "@/lib/airtable/invoiceItems";
 import { getInvoiceById } from "@/lib/airtable/invoices";
 import { getPOById } from "@/lib/airtable/purchaseOrders";
@@ -24,10 +23,10 @@ import { getQuotationByQuotationId } from "@/lib/airtable/quotations";
 // as a caution.
 //
 // THE QUIET MUTANT THIS ROUTE IS, AND WHY `authz-structure.mjs` PASSING IS NOT THE
-// ANSWER. Five fields reach one handler and they sit behind THREE different gates. An
+// ANSWER. Four fields reach one handler and they sit behind THREE different gates. An
 // exemption in that check proves only that the named helper is called somewhere
 // inside the export, and it does not check order — so `getActiveUser()` here plus one
-// gate for all five satisfies it completely, no screen changes, and a reader opens a
+// gate for all four satisfies it completely, no screen changes, and a reader opens a
 // file on a job they are not on. `offline/file-route.mjs` is what closes that: the
 // map below declares each axis's gate, each `open*` function must call the gate its
 // own axis declares and no other, and swapping one fails.
@@ -145,21 +144,7 @@ async function openDelivery(user, deliveryId) {
 }
 
 /**
- * A direct purchase's file, on the same Job rule the strip that links it uses.
- *
- * `canAccessJobDeliveries` rather than a rule of its own, which `naming.md` records
- * as a delivery-shaped name for a Job-shaped question: #272 asked it of this table
- * and did not rename it, because one implementation beats two with better names.
- */
-async function openDirectPurchase(user, directPurchaseId) {
-    const directPurchase = await getDirectPurchaseByDirectPurchaseId(directPurchaseId);
-    if (!directPurchase || !canAccessJobDeliveries(user, directPurchase.job?.[0])) return null;
-
-    return directPurchase.file?.[0] ?? null;
-}
-
-/**
- * Axis to gate to opener. THE ONE PLACE THE FIVE FIELDS AND THE THREE GATES MEET.
+ * Axis to gate to opener. THE ONE PLACE THE FOUR FIELDS AND THE THREE GATES MEET.
  *
  * `gate` is a declaration and `open` is the implementation, and they are two places
  * on purpose — `offline/file-route.mjs` compares them against each other and against
@@ -172,7 +157,6 @@ const AXES = {
     [FILE_AXIS.purchaseOrder]: { gate: canViewPR, open: openPurchaseOrder },
     [FILE_AXIS.invoice]: { gate: getVisibleInvoiceIds, open: openInvoice },
     [FILE_AXIS.delivery]: { gate: canAccessJobDeliveries, open: openDelivery },
-    [FILE_AXIS.directPurchase]: { gate: canAccessJobDeliveries, open: openDirectPurchase },
 };
 
 export async function GET(request, { params }) {

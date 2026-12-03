@@ -1,4 +1,5 @@
-// Every invoice item names an ordered item (#278) — the writers, not the judgment.
+// An invoice item names an ordered item, or no order at all (#278, #674) — the writers,
+// not the judgment.
 //
 // WHAT THIS FILE IS FOR IS THE SILENT MUTANT OF A REMOVAL. #278 deleted twenty-six
 // branches, six pieces of copy and a tone; deleting them leaves EMPTY SPACE, and
@@ -7,6 +8,13 @@
 // `createInvoiceAction`, and every other check in this tier stays green — the
 // judgment branches are gone, so there is nothing left to fail. `npm test` would
 // report a clean run over an app that had quietly reacquired the state.
+//
+// #674 REOPENED ONE STATE AND NOT THE OTHER. Material bought before its order is recorded
+// as an invoice item on no PO — `Not on a PO` on the form, its name typed from the
+// vendor's invoice — until a retroactive request's order gives it an ordered item. What
+// #278 closed stays closed: a row on a PO with no ordered item on it, and a row with no
+// name to say what it charges. Freight is still `Shipping Fee`'s, and the form still
+// offers no free-text option.
 //
 // SO THE ASSERTIONS ARE ON THE WRITERS RATHER THAN ON WHAT WAS REMOVED. Whether a
 // verdict exists is a fact about copy and moves whenever copy moves; whether the
@@ -19,7 +27,8 @@
 //      Server Action is reachable directly (CLAUDE.md's re-authorization rule
 //      applies to validity as much as to permission).
 //   2. `createInvoiceItem` throws. The last line of defence, and the one that
-//      catches a caller inside `lib/` — `lib/overage.server.js` is the other one, and a
+//      catches a caller inside `lib/` — a retroactive request's split
+//      (`lib/retroactiveRequest.server.js`) is the other one, and a
 //      future third would fail here rather than write a null link.
 //
 // THE FLAG IS CHECKED AS AN ABSENCE, WHICH IS WEAKER AND IS SAID SO. A constant that
@@ -45,7 +54,7 @@
 import { callsTo, parseFile, walk } from "./_ast.mjs";
 import { isMain, standalone } from "./_harness.mjs";
 
-export const title = "Every invoice item names an ordered item — the writers (#278)";
+export const title = "An invoice item names an ordered item, or no order at all — the writers (#278, #674)";
 
 const ACTION = "app/invoices/new/actions.js";
 const WRITER = "lib/airtable/invoiceItems.js";

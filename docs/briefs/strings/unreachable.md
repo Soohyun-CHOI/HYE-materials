@@ -47,9 +47,12 @@ a future caller who forgets a value fails instead of mailing `undefined`.
 
 ## `/invoices/new`
 
-Fourteen refusals; **ten unreachable, one reachable, three needing a failure.** The
-reachable one is `Every item needs an ordered item from its PO.` — the ordered-item
-select carries no `required`.
+Fourteen refusals when this was counted; **ten unreachable, one reachable, three
+needing a failure** then, and not re-derived since. The reachable one was the
+ordered-item select's refusal, the select carrying no `required`; #674 rewrote it as
+`Every invoice item needs an ordered item, or Not on a PO.`, still reachable for the
+same reason, and added `Every item not on a PO needs a unit.`, which the row's
+`required` `Unit` select pre-empts.
 
 - **`Not authorized.`** — the page refuses a non-Admin before the form exists, so
   neither action can be reached from it.
@@ -63,15 +66,12 @@ select carries no `required`.
   renders only from two rows up.
 - **`Every item needs a name, quantity, and unit price.`** — Qty and Unit Price are
   `required` and the name is copied from the chosen ordered item.
-- **`Every item needs a PO — pick one at the top or per item.`** — a row's own order
-  select is `required` whenever it renders.
 - **`One of the selected POs no longer exists. Reload the form and try again.`** — an
   order must be deleted from the base between the page load and the submit.
-- **`Something went wrong creating the invoice. Please try again.`**,
-  **`Couldn't record the direct purchase. Please try again.`** — a throw inside the
-  rolled-back block, which needs Airtable to fail.
+- **`Something went wrong creating the invoice. Please try again.`** — a throw inside
+  the rolled-back block, which needs Airtable to fail.
 - **`Search failed — try again.`**, **`Couldn't load this PO's items — try
-  re-selecting the PO.`**, **`Couldn't load the jobs — close this and try again`** —
+  re-selecting the PO.`**, **`Couldn't load the jobs — cancel and try again`** —
   each needs its own fetch to fail.
 - **`Upload failed: {error}. …`** — needs a rejected upload, and it is listed for
   the interpolated message rather than the sentence. **The "with effort" this entry
@@ -127,6 +127,14 @@ deciding to remove it.
 - **`That item`** — `INVOICE_SPREAD_COPY.choice`'s fallback for a choice whose
   ordered items carry neither an item name nor a size; an ordered item takes its
   name from its category on every write path.
+
+Not judged: what #674 added — the retroactive request's raise, `Invoice not found.`,
+`Couldn't open the request draft. Please try again.` (moved here from the delivery
+detail with the request it opens), `Add the job to this invoice so a retroactive request can be raised for it.`,
+`You can't raise a request on this invoice's job.` and
+`Nothing on this invoice is waiting for a retroactive request.`, and the delete's
+`{PR IDs} was raised from this invoice, so it can't be deleted.` The button's own
+condition and the section listing the requests decide them.
 
 ## `/deliveries/new`
 
@@ -247,27 +255,25 @@ both are unreachable and on `/prs/[prId]` they may not be.
 
 ## `/prs`
 
-Ten refusals; **none judged**, for the same reason: they belong to the two strips'
-claim actions, whose offering rules are `lib/prWait.js`'s and were not traced.
+No refusals since #674. Ten belonged to the two strips' claim actions, unjudged,
+and went with them; the strip that replaced them raises nothing, its row opening
+the invoice.
 
 ## `/deliveries/[deliveryId]` and `/deliveries/[deliveryId]/edit`
 
-Eleven refusals, shared between the two screens; **seven judged unreachable, four
-not judged.**
+Seven refusals, shared between the two screens; **six judged unreachable, one not
+judged.** Eleven until #674 took the overage request off the delivery detail.
 
 - **`That delivery no longer exists.`**, **`That delivery item no longer exists.`** —
   the record must go between the load and the submit.
 - **`Received Date is required.`** — the edit form's control is `required`.
 - **`Something went wrong saving this delivery. Please try again.`**, **`Something
   went wrong replacing the photo. Please try again.`** — `attaching` for a delivery
-  holding none (#700) — and **`Couldn't open the request draft. Please try again.`**
-  — need Airtable to fail.
+  holding none (#700) — need Airtable to fail.
 - **`A GC-furnished delivery has no order to link.`** (#694) — no GC-furnished
   delivery's page offers the link.
 
-Not judged: `Upload a photo first.`, `Nothing to correct.`, `This over-delivery
-cannot be corrected.`, `Couldn't find the request behind that order.` The last three
-are the overage claim's guards and the strip's own offering rule decides them.
+Not judged: `Upload a photo first.`
 
 ## Screens with nothing here
 
@@ -374,8 +380,12 @@ module, and a file's refusals are attributed to every screen that imports one ex
 from it — which is why `/pos` carries the signing chain's and both delivery detail
 screens carry the same ten.
 
+**The counts in this section were not re-derived for #674**, which removed
+`app/prs/actions.js` and the overage request's refusals and added the retroactive
+request's; the sections above say what moved.
+
 **This file judges the refusals of sixteen screens and names what it did not judge
-per screen.** Every unjudged refusal belongs to one of four files:
+per screen.** Every unjudged refusal belonged to one of four files before #674:
 `app/prs/actions.js`, `app/prs/[prId]/actions.js`, `app/prs/new/actions.js` and
 `app/deliveries/[deliveryId]/actions.js` — plus, since #188, the three in
 `lib/rollbackReport.js` that the second of those reaches, which are judged. In the

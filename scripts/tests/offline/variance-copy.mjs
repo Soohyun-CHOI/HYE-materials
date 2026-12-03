@@ -138,7 +138,7 @@ export function run({ check, assert, log }) {
     // for a row that only went over — the state #623 recomputed the test base out of.
     // Two writers set the flags, and each is held to both predicates and both fields: the
     // create action on the rows it has just made, and since #648 the one re-judgment of a
-    // stored invoice, which the edit action and an overage's split both call
+    // stored invoice, which the edit action and a retroactive request's split both call
     // (`offline/variance-acceptance.mjs` holds that they call it and write no flag of their
     // own). The re-judgment asks the predicates in `itemFlags` and writes in
     // `judgeInvoiceAgain`, so each half is read where it is.

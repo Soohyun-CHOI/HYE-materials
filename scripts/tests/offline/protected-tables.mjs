@@ -162,6 +162,10 @@ const CLASSIFIED = {
     // it; the link fields themselves are only read here, their deletion being a hand step. Descriptions
     // alone, on either base.
     "scripts/import/ran/remove_invoice_delivery_link_640.mjs": { describes: true },
+    // The three links a retroactive request stands on (#674), and the descriptions it made false, one of
+    // them `Asset Log."Recorded By"`'s. The links stand on both bases, so a run on the live base sends a
+    // schema read and descriptions alone, which is all the guard lets through there.
+    "scripts/import/ran/add_retroactive_links_674.mjs": { describes: true },
     // `Asset Log."Event"`'s two loan options (#598), made by a row written with typecast and deleted at
     // once on the test base, and refused on the live base, where they are a hand step.
     "scripts/import/ran/add_loan_events_598.mjs": { writes: ["rowRequest"] },

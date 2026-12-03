@@ -196,9 +196,9 @@ question. The rule that keeps it now is general: a closed set on one of these
 lists becomes a filter when the document or its own item rows hold the value, and
 a strip's subject when the values lie along a wait whose end is the good one.
 `Over Delivered` is a stored checkbox on this delivery's own item rows; it does not
-end, and its absence is not "done". The wait it creates — an excess with no
-request raised for it — is the strip on the request list, which is the same fact
-in the other shape.
+end, and its absence is not "done". The wait it creates — an excess an invoice
+charges for with no request raised for it — is the strip on the request list, whose
+row is the invoice charging it since #674: the same fact in the other shape.
 
 **The `Invoiced` chip is not a filter, by that same rule.** `Awaiting invoice` →
 `Partly invoiced` → `Invoiced` is a wait with degrees, and it already has its

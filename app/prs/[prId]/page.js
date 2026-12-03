@@ -16,10 +16,9 @@ import { getAllJobs } from "@/lib/airtable/jobs";
 import { getPOByRecordId } from "@/lib/airtable/purchaseOrders";
 import { getCategoryTree } from "@/lib/airtable/materialCategories";
 import { getCurrentTurn, getReturnTargets } from "@/lib/prSigning";
-import { describeOverageBanner } from "@/lib/overage";
 import { PR_KIND, PR_KIND_COPY, prKind } from "@/lib/prKind";
 import { awaitingPOCopy } from "@/lib/poListView";
-import { getOverageBannerFacts } from "@/lib/overage.server";
+import { getInvoicesByRecordIds } from "@/lib/airtable/invoices";
 import { formatUSD } from "@/lib/format";
 import { withOpsLabel } from "@/lib/airtableOps";
 import ItemsSummaryRows from "@/app/components/ItemsSummaryRows";
@@ -90,20 +89,12 @@ async function renderPRDetailPage({ params }) {
 
     const po = pr.purchaseOrders?.[0] ? await getPOByRecordId(pr.purchaseOrders[0]) : null;
 
-    // Issue #167 — is this request an overage correction? Free on every ordinary PR:
-    // the reverse-link recordToPR exposes is empty unless a delivery row points here,
-    // and getOverageBannerFacts returns before its first query in that case.
-    // Issue #272 — what kind of request a signer is looking at, read from the two
-    // reverse-links recordToPR already carries. Free on every request, ordinary ones
-    // included, and stored nowhere: see lib/prKind.js.
+    // Issue #272 — what kind of request a signer is looking at, read from the link
+    // recordToPR already carries (#674): free on every request, ordinary ones included,
+    // and stored nowhere — see lib/prKind.js. A retroactive request's invoice is one read,
+    // for the sentence that names it; an ordinary request makes none.
     const kind = prKind(pr);
-
-    const overageBanners =
-        (await getOverageBannerFacts(pr))?.map((banner) => ({
-            ...banner,
-            site: "overagePR",
-            facts: { ...banner.facts, thisPoId: banner.facts.overagePoId },
-        })) ?? [];
+    const [invoice] = kind === PR_KIND.retroactive ? await getInvoicesByRecordIds(pr.invoice) : [];
 
     // Whose turn it is, computed here rather than below the reads because the
     // category tree's cost hangs off it (#367). Pure — `pr` and `signers` are
@@ -254,55 +245,12 @@ async function renderPRDetailPage({ params }) {
             </div>
 
 
-            {/* Issue #167 — the overage banner. EVERY WORD OF IT IS DERIVED from
-                Delivery Items."Overage PR" and its provenance link, so nothing about
-                a correction is stored as state: withdrawing the request reopens the
-                row on its own, and a settled one is told apart from "the order
-                exists but the excess never moved" by the flag alone.
-
-                IT STAYS AFTER SIGNATURE, which is the point rather than an
-                oversight. An overage order read on its own looks like a duplicate
-                with no quotation of its own, and the invoice attached to it also
-                charges the original order — so a payment against that invoice matches
-                neither order's total alone, and whoever reconciles it needs telling
-                exactly once, here. */}
-            {overageBanners.map((banner) =>
-                describeOverageBanner({
-                    site: banner.site,
-                    state: banner.state,
-                    facts: banner.facts,
-                    noLongerOverDelivered: banner.noLongerOverDelivered,
-                }).map(
-                    (m) => (
-                        <p
-                            key={`${banner.rowId}-${m.key}`}
-                            className="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800"
-                        >
-                            {m.text}
-                        </p>
-                    )
-                )
-            )}
-
-            {/* Issue #272 — the direct-purchase kind's own sentence, in the slot the
-                overage banner uses, because the two kinds are answering the same
-                question for a signer: what am I actually approving. The overage kind
-                has no sentence of its own here on purpose — its banner above already
-                says more than one could, and two voices for one fact is what this
-                slot exists to avoid.
-
-                Every word is derived: the vendor is already resolved for the panel
-                below, and the invoice's own number is the quotation's
-                `Vendor Quotation Code`, which the claim wrote and this page already
-                loaded. So the sentence costs no read. */}
-            {kind === PR_KIND.directPurchase && (
+            {/* #674 — the retroactive kind's own sentence: what a signer is approving is a
+                purchase the vendor has already invoiced, so the sentence names the vendor and
+                the invoice the request was raised from, whose file is its quotation below. */}
+            {kind === PR_KIND.retroactive && (
                 <p className="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                    {
-                        PR_KIND_COPY.signer[PR_KIND.directPurchase]({
-                            vendorName,
-                            vendorInvoiceCode: quotations[0]?.vendorQuotationCode || "",
-                        }).text
-                    }
+                    {PR_KIND_COPY.signer[PR_KIND.retroactive]({ vendorName, invoiceId: invoice?.invoiceId }).text}
                 </p>
             )}
 

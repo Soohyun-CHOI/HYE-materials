@@ -113,8 +113,9 @@ async function renderInvoiceListPage({ searchParams }) {
     // this page used to ask is gone with it. `seesEveryInvoice` decided whether to
     // fetch the items at all, because the walk was only ever for the gate and a
     // President or an Admin needs no gate. The `Job` column needs what that walk
-    // RESOLVES rather than what it decides: an invoice holds no job, so the only way
-    // to one is through the order to the request behind it, and that is the walk.
+    // RESOLVES rather than what it decides: an invoice charging an order holds no job,
+    // so the only way to one is through the order to the request behind it, and that
+    // is the walk. One charging none holds its own (#674), which the walk carries too.
     //
     // SO THE COST DECISION BECAME A CORRECTNESS ONE AND LEFT THIS FILE. Resolving the
     // job from a walk one reader skips is a rendered fact derived two ways, which is
@@ -134,7 +135,7 @@ async function renderInvoiceListPage({ searchParams }) {
     // #314 — the job each invoice charges for, from the records the walk above already
     // resolved. No query: the orders and the requests are in hand, and a request
     // carries its `Job` link.
-    const jobByInvoice = jobForInvoices({ invoiceItems, poById, prById });
+    const jobByInvoice = jobForInvoices({ invoices, invoiceItems, poById, prById });
 
     // Issue #166 — whether what each invoice invoiced for has been delivered, as the
     // three-way match reads it since #640: one `PO Items` read over the ordered items

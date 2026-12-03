@@ -65,9 +65,9 @@
 // TWO RULES ABOUT THE TAG, both learned from a real bucket rather than reasoned:
 //
 //   DECLARE `tagField` ONLY IF THE TAG REACHES EVERY ROW IN THE BUCKET. Partial
-//   coverage is the same as none. verify-overage-167.mjs tracks six PRs; it
-//   creates four with a tagged `Notes` and the other two are the overage Drafts
-//   createOverageDraft raises, with notes of its own. Declaring the field anyway
+//   coverage is the same as none. verify-overage-167.mjs, gone with #674, tracked six
+//   PRs; it created four with a tagged `Notes` and the other two were the overage
+//   Drafts createOverageDraft raised, with notes of its own. Declaring the field anyway
 //   made the census report a mismatch and fall back on every single run — a
 //   standing warning for a permanent condition, which is how a warning stops
 //   being read. Leaving it off says the true thing once. Expect the same shape
@@ -120,12 +120,12 @@ import { prefixMatch } from "../../lib/airtableFormula.js";
  * same ceiling `create` has. Not a tuning knob: eleven is a 422 from the API, and
  * lowering it only buys more requests for the same rows.
  *
- * WHAT IT DOES NOT BUY, MEASURED ON `verify-overage-167.mjs`. A request carries
- * one table's ids, and deletion order has to keep every child in front of its
- * parent, so rows are grouped by TABLE rather than packed ten at a time across
- * the run. That script deletes 64 rows spread over 13 tables with no table
- * holding more than 8, so the chunking below never fires there and the cost is
- * 13 requests — one per table — rather than the 7 a table-blind packing would
+ * WHAT IT DOES NOT BUY, MEASURED ON `verify-overage-167.mjs` (gone with #674). A
+ * request carries one table's ids, and deletion order has to keep every child in
+ * front of its parent, so rows are grouped by TABLE rather than packed ten at a
+ * time across the run. That script deleted 64 rows spread over 13 tables with no
+ * table holding more than 8, so the chunking below never fired there and the cost
+ * was 13 requests — one per table — rather than the 7 a table-blind packing would
  * give. Still 64 down to 13; the ceiling starts paying only on a bucket that
  * holds more than ten rows of one table.
  */

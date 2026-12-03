@@ -10,13 +10,13 @@ import { getPOItemByRecordId } from "@/lib/airtable/poItems";
 import { getPOByRecordId } from "@/lib/airtable/purchaseOrders";
 import { confirmIngestThenDelete } from "@/lib/blobIngest";
 import { isOurBlobUrl } from "@/lib/fileSource";
-import { createDirectPurchase } from "@/lib/airtable/directPurchases";
-import { DIRECT_PURCHASE_COPY, directPurchaseBlocked } from "@/lib/directPurchase";
 import { getJobByRecordId } from "@/lib/airtable/jobs";
 import { closedJobRefusal } from "@/lib/closedJob";
 import { isPOWithdrawn } from "@/lib/poWithdraw";
 import { withOpsLabel } from "@/lib/airtableOps";
-import { INVOICE_SPREAD_COPY, splitSum, spreadInvoiceItems, spreadSignature } from "@/lib/invoiceSpread";
+import { INVOICE_SPREAD_COPY, NOT_ON_PO_KEY, splitSum, spreadInvoiceItems, spreadSignature } from "@/lib/invoiceSpread";
+import { RETROACTIVE_COPY } from "@/lib/retroactiveRequest";
+import { CANONICAL_UNITS } from "@/lib/units";
 import { itemLabel } from "@/lib/materialIdentity";
 import { getSpreadOrderedItems } from "@/lib/invoiceSpread.server";
 import {
@@ -68,6 +68,9 @@ async function createInvoiceHandler(prevState, formData) {
         // #660 — the header's orders, which every item is spread over: an item names a material
         // at an ordered price (`lib/invoiceSpread.js`), never one order.
         const poRecordIds = [...new Set(JSON.parse(formData.get("poRecordIdsJson") || "[]").filter(Boolean))];
+        // #674 — the job of an invoice charging no order, which the header asks for once no PO is
+        // picked. Optional: the edit screen can add it later.
+        const jobId = formData.get("jobId") || "";
         const invoiceFileUrl = formData.get("invoiceFileUrl");
         const invoiceFileFilename = formData.get("invoiceFileFilename");
 
@@ -98,8 +101,7 @@ async function createInvoiceHandler(prevState, formData) {
         // Issue #438 — and it has to be the file this form uploaded: a url on our
         // Blob store. Airtable fetches and keeps whatever an attachment url points
         // at, so anything else would make this action a fetcher of caller-supplied
-        // addresses — the refusal createDirectPurchaseAction makes further down this
-        // file. Among the refusals and above the session read, so a submission
+        // addresses. Among the refusals and above the session read, so a submission
         // turned away here still costs nothing (#382); the reader is told what they
         // can act on and the real reason is logged.
         if (!isOurBlobUrl(invoiceFileUrl)) {
@@ -107,9 +109,10 @@ async function createInvoiceHandler(prevState, formData) {
             return { error: "Attach the invoice file." };
         }
         if (items.length === 0) return { error: "Add at least one item." };
-        // #660 — the orders are the header's now and no item picks one; this said `Every item
-        // needs a PO — pick one at the top or per item.` while each item could.
-        if (poRecordIds.length === 0) return { error: "Select a PO." };
+        // #674 — NO PO IS NOW AN ANSWER. #660 refused an invoice whose header picked none with
+        // `Select a PO.`; an invoice charging for material no order covers is recorded at once,
+        // every item `Not on a PO`, and an item choosing from an order the header no longer holds
+        // is the spread's `unknown` below, as it was.
         for (const item of items) {
             if (!item.itemName || !item.qty || !item.unitPrice) {
                 return { error: "Every item needs a name, quantity, and unit price." };
@@ -133,8 +136,16 @@ async function createInvoiceHandler(prevState, formData) {
             // #660 — AN ITEM CHOOSES A MATERIAL AT AN ORDERED PRICE, AND THE SPREAD BELOW NAMES THE
             // ORDERED ITEMS, so what is refused here is an item with no choice. A choice the orders
             // no longer hold is the spread's `unknown`, refused further down once they are read.
+            //
+            // #674 — OR IT CHOOSES `Not on a PO`, which #278 closed and this reopens on purpose: the
+            // item is the vendor's, typed, and stays one until a retroactive request's order takes it
+            // (`lib/retroactiveRequest.server.js`). Its unit is the one a request for it must use, so
+            // it is asked for here, from the list every Unit field holds.
             if (!item.key) {
-                return { error: "Every invoice item needs an ordered item from its PO." };
+                return { error: RETROACTIVE_COPY.entry.needsChoice };
+            }
+            if (item.key === NOT_ON_PO_KEY && !CANONICAL_UNITS.includes(item.unit)) {
+                return { error: RETROACTIVE_COPY.entry.needsUnit };
             }
             // Issue #254 — the premise `TOTALS_TOLERANCE` is derived from, refused
             // where the reader can fix it. `createInvoiceItem` throws on the same
@@ -152,7 +163,7 @@ async function createInvoiceHandler(prevState, formData) {
             // #665 — A SPLIT SET BY HAND: every part a whole number, as the item's own quantity
             // is, and all of them adding up to that quantity — the vendor's figure, which a split
             // divides and never changes. Refused here, before anything is read.
-            if (Array.isArray(item.split)) {
+            if (item.key !== NOT_ON_PO_KEY && Array.isArray(item.split)) {
                 for (const part of item.split) {
                     const n = part?.qty === "" || part?.qty == null ? 0 : parseFloat(part.qty);
                     if (!isWholeQty(n)) return { error: ITEM_PRECISION_COPY.qty };
@@ -232,7 +243,7 @@ async function createInvoiceHandler(prevState, formData) {
             entries: items.map((item) => ({
                 key: item.key,
                 qty: parseFloat(item.qty),
-                ...(Array.isArray(item.split) ? { split: item.split } : {}),
+                ...(item.key !== NOT_ON_PO_KEY && Array.isArray(item.split) ? { split: item.split } : {}),
             })),
             orderedItems,
         });
@@ -244,6 +255,20 @@ async function createInvoiceHandler(prevState, formData) {
                 error: INVOICE_SPREAD_COPY.stale(poIds),
                 invoicedNow: Object.fromEntries(orderedItems.map((o) => [o.id, o.invoicedQty || 0])),
             };
+        }
+
+        // #674 — THE JOB IS THE INVOICE'S OWN ONLY WHILE IT CHARGES NO ORDER (`lib/invoiceJob.js`),
+        // so one named beside an item on an order is not written. A closed job is refused, as
+        // wherever a job is newly chosen (`lib/closedJob.js`, #488); one read, of the one job,
+        // and only when one is named.
+        const chargesAnOrder = spread.some((s) => !s.notOnPO);
+        let invoiceJobId = null;
+        if (jobId && !chargesAnOrder) {
+            const job = await getJobByRecordId(jobId).catch(() => null);
+            if (!job) return { error: "Select a Job." };
+            const closed = closedJobRefusal(job);
+            if (closed) return { error: closed };
+            invoiceJobId = job.id;
         }
 
         // #382 — THE SESSION, FOR THE `Recorded By` THIS CREATE WRITES. It was read
@@ -288,6 +313,7 @@ async function createInvoiceHandler(prevState, formData) {
                 // exists without the person who entered it. The rollback below has
                 // nothing extra to undo: this is one field of one record.
                 recordedByUserId: user.id,
+                jobId: invoiceJobId,
             });
 
             // #660 — AN INVOICE ITEM PER SHARE, every share of one written item holding its place
@@ -296,6 +322,27 @@ async function createInvoiceHandler(prevState, formData) {
             // the item, on every share of it.
             const createdItems = [];
             for (const [index, item] of items.entries()) {
+                // #674 — an item `Not on a PO` is one invoice item naming no order, with what was
+                // typed for it.
+                if (spread[index].notOnPO) {
+                    const created = await createInvoiceItem({
+                        invoiceRecordId: invoice.id,
+                        invoiceId: invoice.invoiceId,
+                        poRecordId: null,
+                        poItemRecordId: null,
+                        itemName: String(item.itemName).trim(),
+                        size: item.size || "",
+                        maker: item.maker || "",
+                        unit: item.unit,
+                        qty: parseFloat(item.qty),
+                        unitPrice: parseFloat(item.unitPrice),
+                        remark: item.remark || "",
+                        position: index + 1,
+                    });
+                    createdItemIds.push(created.id);
+                    createdItems.push(created);
+                    continue;
+                }
                 for (const share of spread[index].shares) {
                     const created = await createInvoiceItem({
                         invoiceRecordId: invoice.id,
@@ -322,12 +369,9 @@ async function createInvoiceHandler(prevState, formData) {
             // never retroactively recomputed for sibling Invoice Items created
             // earlier against the same PO Item.
             //
-            // THE `continue` READS A WRITE THIS FUNCTION JUST MADE, so #278 leaves
-            // it: the refusal above guarantees a link went in, and this reads the
-            // record back. What it guards against is Airtable having failed to store
-            // one, which is not the free-text state and is not something to discover
-            // by dereferencing undefined. It said "free-text `Other` invoice items
-            // have nothing to compare against" and that is no longer why.
+            // THE `continue` SKIPS AN ITEM NOT ON A PO (#674), which has no ordered item to
+            // be compared against — what it charges beyond an order is the retroactive
+            // request's to settle, not a variance's.
             //
             // #660 — ONE `find` PER ORDERED ITEM, where it was two per item: the record carries
             // `Unit Price`, `Qty` and `Invoiced Qty` together since #235, which is why
@@ -412,111 +456,5 @@ async function createInvoiceHandler(prevState, formData) {
         // the app had matched; the pairing is gone (#640), so the arrival says what it
         // says by being the invoice's own page.
         redirect(`/invoices/${encodeURIComponent(invoice.invoiceId)}`);
-    });
-}
-
-// Issue #272 — the way out of the dead end this screen can otherwise only sit in:
-// the vendor's invoice names no order this app holds, or names one whose ordered
-// items are not what it charges for, so there is nothing to record it against.
-// The office records what the invoice says as a `Direct Purchases` row and the
-// site raises the purchase request from it.
-//
-// ADMIN, LIKE EVERY OTHER WRITE ON THIS SCREEN, and by the wrapper rather than a
-// bare call so the handler cannot run unauthorized (#147). The Job scope that
-// decides who may CLAIM the row is the claim action's, not this one's: recording
-// is office work and the office reaches every job.
-export const createDirectPurchaseAction = withAdminAction(
-    () => ({ error: "Not authorized." }),
-    createDirectPurchaseHandler
-);
-
-async function createDirectPurchaseHandler(prevState, formData) {
-    return withOpsLabel("createDirectPurchaseAction", async () => {
-        const vendorId = formData.get("vendorId") || "";
-        const jobId = formData.get("jobId") || "";
-        const jobCode = formData.get("jobCode") || "";
-        const fileUrl = formData.get("invoiceFileUrl") || "";
-        const filename = formData.get("invoiceFileFilename") || "";
-        const vendorInvoiceCode = formData.get("vendorInvoiceCode") || "";
-        const issueDate = formData.get("issueDate") || null;
-        const notes = formData.get("notes") || "";
-
-        // THE SAME PREDICATE THE MODAL ASKED, and this call is the guarantee: a
-        // Server Action is directly callable, so the button's own check proves
-        // nothing about what arrives here. One implementation, so the two cannot
-        // come to disagree about what counts as blank.
-        const blocked = directPurchaseBlocked({ vendorId, fileUrl, jobId });
-        if (blocked) return { error: DIRECT_PURCHASE_COPY.blocked[blocked] };
-
-        // A url this app uploaded, and nothing else. Airtable is about to fetch
-        // whatever is handed to it, so an arbitrary one would make this action a
-        // fetcher of caller-supplied addresses — the restriction CLAUDE.md puts on
-        // every route that takes one. The reader is told what they can act on
-        // rather than how the check is spelled; the real reason is logged.
-        if (!isOurBlobUrl(fileUrl)) {
-            console.error("createDirectPurchaseAction refused a foreign file url");
-            return { error: DIRECT_PURCHASE_COPY.blocked["no-file"] };
-        }
-
-        // #488 — A CLOSED JOB IS NOT OFFERED (`GET /api/jobs`), AND A PRESS NAMING ONE IS
-        // REFUSED BY THE SAME RULE, before the write: the modal's list was read when it
-        // opened and the office may have closed the job since, and a Server Action is
-        // directly callable. One read, of the one job — the only one this action pays for
-        // it. An id naming no job is not answered here; the create refuses it, as before.
-        const closed = closedJobRefusal(await getJobByRecordId(jobId).catch(() => null));
-        if (closed) return { error: closed };
-
-        let record;
-        try {
-            // Re-read for the same reason createInvoiceHandler does: withAdminAction
-            // loads a user to decide the gate and discards it, so an action needing
-            // the person pays one operation for them (#185's question, reported at
-            // #193 rather than fixed by changing every wrapper's contract).
-            const user = await requireUser();
-            record = await createDirectPurchase({
-                vendorRecordId: vendorId,
-                jobRecordId: jobId,
-                vendorInvoiceCode,
-                issueDate,
-                notes,
-                recordedByUserId: user.id,
-                // The invoice the office attached moments ago: a fresh Blob object
-                // nobody has ingested, so it goes to Airtable as it is. The overage
-                // request has to re-upload because its source is Airtable's own copy
-                // of an invoice (#167, #142); this one does not.
-                file: [{ url: fileUrl, filename: filename || undefined }],
-            });
-        } catch (err) {
-            console.error("createDirectPurchaseAction failed", err);
-            return { error: "Couldn't record the direct purchase. Please try again." };
-        }
-
-        // Issue #140 — the end of this action's transaction. Scheduled rather than
-        // awaited, which also survives the redirect below throwing.
-        after(() =>
-            confirmIngestThenDelete([
-                {
-                    table: TABLES.DIRECT_PURCHASES,
-                    recordId: record.id,
-                    field: "File",
-                    blobUrl: fileUrl,
-                    attachmentId: record.file?.[0]?.id,
-                    label: `direct purchase file ${record.directPurchaseId}`,
-                },
-            ])
-        );
-
-        // BACK TO AN EMPTY FORM, WHICH IS THE HONEST DESTINATION. The invoice that
-        // started this cannot be entered until the request is approved and its order
-        // signed, so there is nothing to return to and the modal said so before the
-        // button was pressed. The office's next invoice is the likely next act.
-        //
-        // The Job's CODE rides along beside the id because the confirmation names
-        // it and this action holds only a record id; the client had the code from
-        // `GET /api/jobs`. It is display text rather than the fact — #231's rule is
-        // that a query string carries keys and never sentences, and the sentence is
-        // DIRECT_PURCHASE_COPY's either way.
-        const job = jobCode ? `&job=${encodeURIComponent(jobCode)}` : "";
-        redirect(`/invoices/new?recorded=${encodeURIComponent(record.directPurchaseId)}${job}`);
     });
 }

@@ -169,6 +169,14 @@ const INVENTORY = [
         kind: "wrapped",
         why: "the office's retry for an approved request with no order; the gate is withAdminAction",
     },
+    // ── the invoice ────────────────────────────────────────────────────────────
+    {
+        file: "app/invoices/[invoiceId]/actions.js",
+        fn: "deleteInvoiceHandler",
+        reader: "getPRsByRecordIds",
+        kind: "wrapped",
+        why: "the requests raised from the invoice, which refuse its deletion while one stands (#674); the gate is withAdminAction",
+    },
     // ── the order ──────────────────────────────────────────────────────────────
     {
         file: "app/pos/[poId]/actions.js",
@@ -232,13 +240,12 @@ const INVENTORY = [
         ["app/api/files/[axis]/[documentId]/[filename]/route.js", "openPurchaseOrder", "getPRByRecordId"],
         ["lib/prDraft.js", "loadPRDraft", "getPRById"],
         ["lib/deliveryAllocation.server.js", "getDeliveryCandidates", "getPRsByRecordIds"],
-        ["lib/directPurchase.server.js", "getDirectPurchasesAwaitingRequest", "getPRsByRecordIds"],
-        ["lib/directPurchase.server.js", "describeClaimRefusal", "getPRsByRecordIds"],
         ["lib/invoiceVisibility.js", "resolveInvoiceScope", "getPRsByRecordIds"],
+        ["app/invoices/[invoiceId]/page.js", "renderInvoiceDetailPage", "getPRsByRecordIds"],
+        ["lib/retroactiveRequest.server.js", "getCoverage", "getPRsByRecordIds"],
+        ["lib/retroactiveRequest.server.js", "getInvoicesAwaitingRequest", "getPRsByRecordIds"],
         ["lib/materialPriceView.server.js", "searchMaterialPrices", "getPRsByRecordIds"],
         ["lib/materialPriceView.server.js", "getMaterialPurchaseHistory", "getPRsByRecordIds"],
-        ["lib/overage.server.js", "getOverageContext", "getPRsByRecordIds"],
-        ["lib/overage.server.js", "getOverageBannerFactsForPO", "getPRsByRecordIds"],
     ].map(([file, fn, reader]) => ({ file, fn, reader, kind: "read", why: "a read" })),
 ];
 

@@ -6,8 +6,7 @@
 //      holds a day), the jobs a new choice offers (the open ones and the one a record already
 //      names, `held`), the refusal of a closed one in its two forms, the Equipment & Tools screens'
 //      bare (#667), which of two sentences says a choice is empty
-//      because every job has closed, and every word. The direct-purchase request's held job is
-//      `lib/prKind.js:requestJobId`'s and is pinned beside it.
+//      because every job has closed, and every word.
 //   2. ONE READING OF THE FIELD. `lib/airtable/jobs.js` maps `Closed Date` on both of its readers
 //      that the choosing places read, and no other file under `app/` or `lib/` names the field or
 //      reads `closedDate` off a job: every judgment of it is this module's.
@@ -16,7 +15,7 @@
 //      place a job is newly chosen, which must call what asks the rule, or one that only shows a
 //      job, listed with why. A new reader that is neither fails, and so does a stale entry — so a
 //      new screen choosing a job cannot skip the rule without a line here saying it does not
-//      choose. The four writes that read the job they name each ask the refusal before their
+//      choose. The five writes that read the job they name each ask the refusal before their
 //      write and outside every `try`, the request's two pass the draft they re-target, and the two
 //      screens whose choice closed jobs can empty say why, in words their briefs quote.
 //
@@ -29,7 +28,6 @@
 import { readFileSync, existsSync } from "fs";
 import { relative } from "path";
 import { CLOSED_JOB_COPY, closedJobRefusal, isClosed, noOpenJob, offeredJobs } from "../../../lib/closedJob.js";
-import { requestJobId } from "../../../lib/prKind.js";
 import { callsBefore, callsTo, insideTry, listJsFiles, parentMap, parseFile, parseSource, repoPath, resolveFunction, toPosix, walk } from "./_ast.mjs";
 import { isMain, standalone } from "./_harness.mjs";
 
@@ -48,12 +46,16 @@ const codes = (jobs) => jobs.map((job) => job.jobCode).join(" ") || "none";
  * the choice, and the action is reachable without it.
  */
 const CHOOSES = [
-    ["a purchase request", "app/prs/new/page.js", ["offeredJobs", "noOpenJob", "requestJobId"]],
-    ["a purchase request", "app/prs/new/actions.js", ["closedJobRefusal", "requestJobId"]],
+    ["a purchase request", "app/prs/new/page.js", ["offeredJobs", "noOpenJob"]],
+    ["a purchase request", "app/prs/new/actions.js", ["closedJobRefusal"]],
     ["a delivery", "app/deliveries/new/page.js", ["offeredJobs", "noOpenJob"]],
     ["a delivery", "app/deliveries/new/actions.js", ["closedJobRefusal"]],
-    ["a direct purchase", "app/api/jobs/route.js", ["offeredJobs"]],
-    ["a direct purchase", "app/invoices/new/actions.js", ["closedJobRefusal"]],
+    // #674 — an invoice charging no order names its own job, on entry and on edit: the entry form
+    // asks `/api/jobs` for the open ones, the edit page offers them and the one it holds.
+    ["an invoice charging no order", "app/api/jobs/route.js", ["offeredJobs"]],
+    ["an invoice charging no order", "app/invoices/new/actions.js", ["closedJobRefusal"]],
+    ["an invoice charging no order", "app/invoices/[invoiceId]/edit/page.js", ["offeredJobs"]],
+    ["an invoice charging no order", "app/invoices/[invoiceId]/actions.js", ["closedJobRefusal"]],
     ["an asset's registration", "app/(assets)/asset-categories/page.js", ["registrationJobs", "listRecording"]],
     ["an asset's registration", "app/(assets)/asset-categories/[categoryRecordId]/page.js", ["registrationJobs", "listRecording"]],
     ["an asset's registration", "app/(assets)/asset-categories/actions.js", ["readRegistration"]],
@@ -111,17 +113,19 @@ const SHOWS = [
 ];
 
 /**
- * The four writes that read the job they are about to name, each before its first write. #694 — a
+ * The five writes that read the job they are about to name, each before its first write. #694 — a
  * delivery's and a request's first write is the material its catalog items name, made by
  * `lib/materialIdentity.server.js:materialsNamedInCatalog` before the delivery or the request row.
  * #699 — a request's goes through `lib/gcMaterialCode.server.js:materialsForGcCodes`, which names
  * the material and keeps the GC's number for it, both before the request row. #709 — a GC-furnished
  * delivery's through `lib/gcRequest.server.js:gcFurnishedItems`, which names the material its
- * catalog rows give, before the delivery row.
+ * catalog rows give, before the delivery row. #674 — an invoice's, entered or edited, is the
+ * invoice row.
  */
 const WRITES = [
     ["app/deliveries/new/actions.js", "createDeliveryAction", ["materialsNamedInCatalog", "gcFurnishedItems"]],
-    ["app/invoices/new/actions.js", "createDirectPurchaseHandler", "createDirectPurchase"],
+    ["app/invoices/new/actions.js", "createInvoiceHandler", "createInvoice"],
+    ["app/invoices/[invoiceId]/actions.js", "updateInvoiceHandler", "updateInvoice"],
     ["app/prs/new/actions.js", "judgeJob", null],
     ["lib/gcRequest.server.js", "recordGcRequest", "materialsForGcCodes"],
 ];
@@ -253,12 +257,6 @@ export function run({ check, assert, log }) {
             "Every job you are assigned to is closed, so there is no job to raise a request on. An Admin can add you to a job in Airtable."
     );
 
-    log("");
-    log("the job a request already stands on (requestJobId):");
-    const withPurchases = [{ ...OPEN_A, directPurchases: ["recDp1"] }, { ...SHUT_B, directPurchases: ["recDp2"] }];
-    check("its own, when it has one", requestJobId({ jobId: OPEN_A.id, directPurchaseIds: ["recDp2"] }, withPurchases), OPEN_A.id);
-    check("  before it has one, the job its direct purchase was recorded on", requestJobId({ jobId: "", directPurchaseIds: ["recDp2"] }, withPurchases), SHUT_B.id);
-    check("  and none for a request on no job yet", `${requestJobId({ jobId: "" }, withPurchases)} ${requestJobId({ directPurchaseIds: ["recGone"] }, withPurchases)} ${requestJobId(undefined, undefined)}`, "null null null");
 
     // ── 2: one reading of the field ───────────────────────────────────────────
     log("");
@@ -314,7 +312,7 @@ export function run({ check, assert, log }) {
             const { ast } = parseFile(file);
             return formOf(callsTo((fnName ? resolveFunction(ast, fnName) : ast) ?? {}, "closedJobRefusal")[0]);
         }).join(" "),
-        "default default default default"
+        "default default default default default"
     );
     check(
         "  two forms only while /deliveries/new still says `Select a job.` — once it does not, `refusal` drops its period and `assetRefusal` goes",
@@ -361,7 +359,7 @@ export function run({ check, assert, log }) {
     check(
         "the request page offers the open jobs, says why when there are none, and keeps the draft's own closed one apart",
         ["offered", "noOpenJobAs", "heldJobId", "heldClosed"].map((name) => boundText(requestPage, renderPage, name)).join(" | "),
-        "offeredJobs(reachableJobs) | noOpenJob(jobs, reachableJobs) | initialDraft ? requestJobId(initialDraft, jobs) : null | " +
+        "offeredJobs(reachableJobs) | noOpenJob(jobs, reachableJobs) | initialDraft?.jobId || null | " +
             "reachableJobs.find((j) => j.id === heldJobId && !offered.includes(j)) ?? null"
     );
     check(
@@ -394,7 +392,7 @@ export function run({ check, assert, log }) {
     check(
         "  and the save refuses a closed job but the one its draft stands on",
         `${boundText(requestJudge, judge, "held")} | ${judgeHeld ? requestJudge.source.slice(judgeHeld.start, judgeHeld.end) : "none"}`,
-        "existing ? requestJobId({ jobId: existing.job?.[0], directPurchaseIds: existing.directPurchaseRowIds }, jobs) : null | held"
+        "existing?.job?.[0] ?? null | held"
     );
     const requestForm = parseFile("app/prs/new/PRForm.js");
     let drawsNotice = false;

@@ -33,17 +33,18 @@ import {
 // one control on two screens and a restyle should reach both from one place.
 const selectClass = "rounded border border-zinc-300 px-2 py-1";
 
-export default function CategoryPicker({ categories, codes, itemName, hadCategory, onChange }) {
+export default function CategoryPicker({ categories, codes, itemName, hadCategory, fromInvoice, onChange }) {
     // Recomputed per render rather than stored: it is a pure function of the
     // fetched tree and four codes, so caching it would be a second copy of the
     // same answer.
     const walk = narrowCategories(categories, codes);
     const nothingPicked = !(codes || []).some(Boolean);
 
-    // The three states below the pickers are exclusive, and only one of them is
-    // about a complete path. `cleared` and `fromBeforeTheCatalog` differ by
-    // whether this row ever had a category — see CATEGORY_PICKER_COPY, where
-    // showing the second for the first is the copy defect #367 closed.
+    // The states below the pickers are exclusive, and only one of them is about
+    // a complete path. `cleared` and `fromBeforeTheCatalog` differ by whether
+    // this row ever had a category — see CATEGORY_PICKER_COPY, where showing the
+    // second for the first is the copy defect #367 closed — and `fromInvoice`
+    // is the second for a row a retroactive request took from an invoice (#674).
     const note = walk.complete
         ? { className: "text-zinc-700", text: CATEGORY_PICKER_COPY.resolved(walk.selected.itemName).text }
         : nothingPicked && hadCategory && itemName
@@ -51,7 +52,7 @@ export default function CategoryPicker({ categories, codes, itemName, hadCategor
           : nothingPicked && itemName
             ? {
                   className: "text-amber-800",
-                  text: `${CATEGORY_PICKER_COPY.fromBeforeTheCatalog.text} ${itemName}`,
+                  text: `${(fromInvoice ? CATEGORY_PICKER_COPY.fromInvoice : CATEGORY_PICKER_COPY.fromBeforeTheCatalog).text} ${itemName}`,
               }
             : null;
 

@@ -214,9 +214,10 @@ between the invoice ID and the date.
 **When the reader raised the request and the order has already been sent:** the
 withdrawal control is replaced by a sentence saying it cannot be withdrawn here,
 because calling off an order the vendor already has means agreeing it with them
-first. This is the second of two refusals in that slot — the other is an invoice
-already being linked — and both explain rather than vanish, unlike a status from
-which withdrawal was never possible.
+first. This is one of three refusals in that slot — the others are an invoice
+already being linked, and an order recording a retroactive request (below) — and
+all three explain rather than vanish, unlike a status from which withdrawal was
+never possible.
 
 **When the order has been withdrawn:** a red box above the money and the items,
 saying so in the third person and past tense — it is stated to whoever opens the
@@ -227,14 +228,18 @@ the regeneration control, and replaces the missing-PDF message with one saying
 none will be generated now. An already-generated PDF stays openable, because
 the order did exist and was signed and that document is audit trail.
 
-**When an over-delivery on this order is covered by an overage request:**
-one or more amber banners at the very top, above everything else on the
-page. Every word of them is derived rather than stored, so
-withdrawing the request reopens the situation on its own. They stay visible
-after signature on purpose: an overage order read on its own looks like a
-duplicate with no quotation, and the invoice attached to it also charges the
-original order — so a payment against that invoice matches neither order's total
-alone, and whoever reconciles it needs telling exactly once, here.
+**When the order records a retroactive request (#674):** a small `Retroactive`
+mark beside the PO ID heading — the request's own mark, as the request list draws
+it. Such an order records material the vendor has already invoiced, so it is never
+sent: where `Send to vendor` would be, the requester or the office reads
+`This PO records a retroactive request, so it isn't sent to the vendor.` Nor is it
+withdrawn: where the withdrawal control would be, its requester reads
+`This PO records a retroactive request, so it can't be withdrawn.` rather than the
+linked invoice's sentence, whose unlink no screen offers for the invoice items such
+an order took as it was generated. And the
+purchase order PDF says so in a bordered line under its title —
+`RETROACTIVE — records a purchase already made. Not an order to ship.` — because a
+copy read away from this page has to say it too.
 
 **Four actions land here and none of them says so.** Signing, generating a
 missing document, sending to the vendor and withdrawing all finish on this
@@ -281,8 +286,9 @@ already seen where it goes, so a dialog would ask the same question twice. If a
 redesign moves the address away from the button, the dialog has to come back.
 
 **When the requester or the office cannot send it, the reason is named where the
-control would be**, and on this screen three of the send's five refusals can
-appear: the order was withdrawn; its document is larger than an email to the
+control would be**, and on this screen four of the send's six refusals can
+appear: the order was withdrawn; it records a retroactive request, in the sentence
+above; its document is larger than an email to the
 vendor can carry — which says to download it and send it another way, and that
 the order will still show as not sent, since the app records only what it sent;
 or the vendor has no `PIC Email` on record — which says to add the address on the

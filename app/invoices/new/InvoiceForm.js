@@ -4,9 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { startTransition, useActionState } from "react";
 import { upload } from "@vercel/blob/client";
 import { refuseOversizeUpload } from "@/lib/uploadLimit";
-import { createInvoiceAction, createDirectPurchaseAction } from "./actions";
+import { createInvoiceAction } from "./actions";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
-import { MODAL_BACKDROP, MODAL_CARD } from "@/app/components/modalStyles";
 // Issue #422 — the document this form transcribes, drawn beside it, in the box that
 // took the file in the first place. It is drawn by the component the file viewer
 // uses, so a file is drawn one way in this app; `./PaneFile.js` holds it with the
@@ -34,6 +33,7 @@ import { PO_ORIGIN, claimDetected, poOptionsForSlot } from "@/lib/poPickerOption
 // `spreadChoices` orders the choices that way across every order.
 import {
     INVOICE_SPREAD_COPY,
+    NOT_ON_PO_KEY,
     shareLabel,
     splitSum,
     spreadChoices,
@@ -43,10 +43,10 @@ import {
 } from "@/lib/invoiceSpread";
 // #665 — an item's split by PO, drawn as the edit form draws it.
 import InvoiceItemSplit from "../InvoiceItemSplit";
-// Issue #272 — pure and import-free, same category again: the words for the way
-// out of an invoice with no order, and the one predicate the modal and
-// `createDirectPurchaseAction` both ask so they cannot disagree about it.
-import { DIRECT_PURCHASE_COPY, directPurchaseBlocked } from "@/lib/directPurchase";
+// #674 — pure, same category again: the words for an item no order stands behind, and an
+// invoice charging none, which the office records as it is.
+import { RETROACTIVE_COPY } from "@/lib/retroactiveRequest";
+import { CANONICAL_UNITS } from "@/lib/units";
 // Issue #254 — the same category again, and the one that closes a divergence
 // rather than avoiding one: `lib/variance.js` imports nothing at all, so the
 // predicate the saved flag is set by is reachable from here. The form used to
@@ -70,9 +70,11 @@ import { VARIANCE_COPY, checkTotalsDiffer } from "@/lib/variance";
 // arriving with an order's items needs no second write — and an edit to the item keeps what
 // it was showing. unitPriceEditing: whether the Unit Price lock (#57) is open.
 //
-// `key: ""` IS A STATE OF THE FORM AND NOT OF A SAVED ITEM (#278): before an order is picked
-// and while its items load, none of which may be submitted, which `createInvoiceAction`
-// refuses. Nothing but a choice writes `itemName`.
+// `key: ""` IS A STATE OF THE FORM AND NOT OF A SAVED ITEM (#278): while an order's items load,
+// or once every choice is on another item, none of which may be submitted, which
+// `createInvoiceAction` refuses. #674 — `NOT_ON_PO_KEY` is `Not on a PO`: an item no order stands
+// behind, whose name, size, maker, unit and unit price are typed, and what every item is while
+// no order is on the header.
 const EMPTY_ITEM = {
     key: "",
     itemName: "",
@@ -119,6 +121,26 @@ function withChoice(item, choice) {
     };
 }
 
+// #674 — an item made `Not on a PO`: nothing of a choice is left on it, so what is typed is the
+// vendor's alone.
+function withNotOnPO(item) {
+    return {
+        ...item,
+        key: NOT_ON_PO_KEY,
+        itemName: "",
+        size: "",
+        maker: "",
+        unit: "",
+        unitPrice: "",
+        unitPriceEditing: false,
+        remark: "",
+        split: null,
+        splitBasis: "",
+        splitOpen: false,
+        splitRecalculated: false,
+    };
+}
+
 // #665 — the ordered items a choice can be on, as one string: what a hand split was set over,
 // and what tells it the orders it can be on have changed.
 const basisOf = (choice) => (choice?.orderedItems || []).map((o) => o.id).join(",");
@@ -148,14 +170,18 @@ function withInvoicedNow(cache, invoicedNow) {
 // open on a choice already on the form. Applied across the list in order, so each default
 // sees what the ones above it took, and idempotent, since `choiceTouched` never becomes true
 // from a default. An item whose choice the orders no longer hold, or that has none, takes
-// the first free one.
+// the first free one. #674 — an item the reader made `Not on a PO` keeps it, and with no
+// order on the header, where there is nothing to choose, every item is one.
 function applyDefaultsAcrossItems(itemsList, choices) {
     const keys = new Set(choices.map((c) => c.key));
     const used = new Set(itemsList.filter((it) => it.choiceTouched && keys.has(it.key)).map((it) => it.key));
     return itemsList.map((item) => {
-        if (item.choiceTouched && keys.has(item.key)) return item;
+        if (item.choiceTouched && (keys.has(item.key) || item.key === NOT_ON_PO_KEY)) return item;
         const kept = item.key && keys.has(item.key) && !used.has(item.key) ? choices.find((c) => c.key === item.key) : null;
         const choice = kept ?? choices.find((c) => !used.has(c.key));
+        if (!choice && choices.length === 0) {
+            return item.key === NOT_ON_PO_KEY ? item : withNotOnPO({ ...item, choiceTouched: false });
+        }
         if (!choice) return { ...item, key: "", choiceTouched: false };
         used.add(choice.key);
         return item.key === choice.key ? item : withChoice({ ...item, choiceTouched: false }, choice);
@@ -194,6 +220,12 @@ const fieldClass =
 const confirmChangeMessage = (subject) =>
     `Changing the ${subject} will clear the items you've entered so far. Continue?`;
 
+// #674 REOPENED WHAT THE NEXT TWO PARAGRAPHS CLOSED, AS A CHOICE AND NOT A FLAG: `Not on a PO`
+// records an item no order stands behind, so that a retroactive request can be raised for it
+// (`lib/retroactiveRequest.js`). What #278 said of the state was true of a free-text option that
+// sat beside the orders with nothing to settle it; this one is settled by the order the request
+// generates, which takes the item.
+//
 // `SHOW_OTHER_ITEM_OPTION` STOOD HERE AND IS GONE (#278). It hid an `Other (free
 // text)` choice from the PO Item select and had been false since #96, which left
 // the backend path standing and said flipping it back was the whole of
@@ -234,6 +266,13 @@ function fileListOf(file) {
 // deliberate extra step needed to reveal a second one.
 export default function InvoiceForm({ vendors, pos }) {
     const [state, formAction, pending] = useActionState(createInvoiceAction, null);
+    // #674 — the job of an invoice charging no order: whether the reader has added the field, the
+    // job picked, and the open jobs, fetched the first time the field is added and kept — the
+    // shape #272's modal fetched them in, so a load that never needs them reads nothing
+    // (`GET /api/jobs`). `idle` means never asked.
+    const [jobEnabled, setJobEnabled] = useState(false);
+    const [jobId, setJobId] = useState("");
+    const [jobs, setJobs] = useState({ status: "idle", jobs: [] });
     // #665 — THE ACTION IS HANDED THE FORM RATHER THAN TAKING IT, so React's reset of a form
     // after its action has no form to reset. Taking it, a refusal put the Vendor and PO
     // selects back on their empty option while the state behind them held the picks: the
@@ -245,11 +284,6 @@ export default function InvoiceForm({ vendors, pos }) {
         const form = new FormData(event.currentTarget);
         startTransition(() => formAction(form));
     }
-    // Issue #272 — its own form and its own state, because it cannot be nested
-    // inside the invoice form and a `formAction` override on a button would have
-    // nowhere to put a refusal. The modal renders after `</form>`, beside
-    // ConfirmDialog, for the same reason.
-    const [dpState, dpFormAction, dpPending] = useActionState(createDirectPurchaseAction, {});
 
     // Local copy, not just the prop directly — issue #46's detection can
     // confirm a PO that was created *after* this page's initial server-side
@@ -343,22 +377,6 @@ export default function InvoiceForm({ vendors, pos }) {
     // both.
     const [salesTaxEnabled, setSalesTaxEnabled] = useState(false);
     const [salesTax, setSalesTax] = useState("");
-    // Issue #272 — CONTROLLED ONLY BECAUSE A SECOND FORM NEEDS THEM. Both were
-    // uncontrolled inputs that `createInvoiceAction` read straight off the
-    // FormData; the direct-purchase modal is its own form, so the two facts it
-    // copies off the vendor's document have to be readable from state. Nothing
-    // else about them changed.
-    const [vendorInvoiceCode, setVendorInvoiceCode] = useState("");
-    const [issueDate, setIssueDate] = useState("");
-    // The modal itself: whether it is open, the job picked in it, the note, and
-    // the job list fetched when it opens. FETCHED THERE RATHER THAN ON THE PAGE:
-    // the office reaches this on the rare invoice with no order to charge, so
-    // loading every job on every page load would spend a read on all the others
-    // (`GET /api/jobs`, the same on-demand shape as #57's PO search).
-    const [dpOpen, setDpOpen] = useState(false);
-    const [dpJobId, setDpJobId] = useState("");
-    const [dpNotes, setDpNotes] = useState("");
-    const [dpJobs, setDpJobs] = useState({ status: "idle", jobs: [] });
     // One debounce timer per slot index, since each slot's search toggle
     // is independent.
     const slotSearchTimeoutsRef = useRef({});
@@ -412,22 +430,21 @@ export default function InvoiceForm({ vendors, pos }) {
         };
     }, []);
 
-    // Issue #272 — the jobs are fetched the first time the modal opens and kept
-    // for the rest of the session: the list is small, it does not change while a
-    // form is open, and a second open should not spend a second read. `idle`
-    // means never asked, which is what makes that test one line.
-    async function openDirectPurchase() {
-        setDpOpen(true);
-        if (dpJobs.status !== "idle") return;
-        setDpJobs({ status: "loading", jobs: [] });
+    // #674 — the Job field, added by its own control as Tariff is. The list is small, it does not
+    // change while a form is open, and adding the field a second time should not spend a second
+    // read.
+    async function addJob() {
+        setJobEnabled(true);
+        if (jobs.status !== "idle") return;
+        setJobs({ status: "loading", jobs: [] });
         try {
             const res = await fetch("/api/jobs");
             if (!res.ok) throw new Error(`jobs ${res.status}`);
-            const { jobs = [] } = await res.json();
-            setDpJobs({ status: "done", jobs });
+            const { jobs: list = [] } = await res.json();
+            setJobs({ status: "done", jobs: list });
         } catch (err) {
             console.error("could not load the job list", err);
-            setDpJobs({ status: "error", jobs: [] });
+            setJobs({ status: "error", jobs: [] });
         }
     }
 
@@ -772,15 +789,14 @@ export default function InvoiceForm({ vendors, pos }) {
     );
     // Issue #99 — Items stays locked (visible but faded/disabled, not
     // hidden — so the overall shape of the invoice is visible right away)
-    // until at least one PO is chosen and every currently-selected PO's
-    // items have actually finished loading. Mirrors the existing Vendor-
-    // before-PO gating. Requiring *every* selectedPoId to be "done" (not
-    // just the first) keeps this simple for the multi-PO case, at the
-    // cost of Items staying locked slightly longer than strictly
-    // necessary if only one of several POs is still loading.
-    const itemsReady =
-        selectedPoIds.length > 0 &&
-        selectedPoIds.every((id) => poItemsCache[id]?.status === "done");
+    // until every currently-selected PO's items have actually finished
+    // loading. Requiring *every* selectedPoId to be "done" (not just the
+    // first) keeps this simple for the multi-PO case, at the cost of Items
+    // staying locked slightly longer than strictly necessary if only one of
+    // several POs is still loading. #674 — with no PO picked there is
+    // nothing to load, and every item is `Not on a PO`.
+    const noOrders = selectedPoIds.length === 0;
+    const itemsReady = selectedPoIds.every((id) => poItemsCache[id]?.status === "done");
 
     // #660 — THE CHOICES, THE ITEMS AS SHOWN, AND THEIR SPREAD, all derived on render. The
     // choices are the selected orders' ordered items grouped by material and ordered price;
@@ -1059,7 +1075,14 @@ export default function InvoiceForm({ vendors, pos }) {
         setItems((prev) =>
             prev.map((item, i) => {
                 if (i !== index) return item;
-                const next = { ...(shownItems[i] ?? item), [field]: value };
+                const shown = shownItems[i] ?? item;
+                // #674 — what is typed into an item not on a PO is the reader's, so an order added
+                // to the header afterwards does not turn it into a choice.
+                const next = {
+                    ...shown,
+                    [field]: value,
+                    ...(shown.key === NOT_ON_PO_KEY ? { choiceTouched: true } : {}),
+                };
                 // #665 — a new quantity is poured again, oldest order first: a hand split
                 // divided the old one.
                 return field === "qty" ? { ...next, split: null, splitBasis: "", splitRecalculated: false } : next;
@@ -1095,6 +1118,12 @@ export default function InvoiceForm({ vendors, pos }) {
     // choice is a material at an ordered price across every order, not one order's item.
     // `choiceTouched` keeps a deliberate pick from the defaults.
     function updateChoice(index, key) {
+        if (key === NOT_ON_PO_KEY) {
+            setItems((prev) =>
+                prev.map((item, i) => (i === index ? { ...withNotOnPO(shownItems[i] ?? item), choiceTouched: true } : item))
+            );
+            return;
+        }
         const choice = choices.find((c) => c.key === key);
         if (!choice) return;
         setItems((prev) =>
@@ -1315,21 +1344,58 @@ export default function InvoiceForm({ vendors, pos }) {
                     <button type="button" onClick={handleAddSlot} className="text-xs text-zinc-400 underline">
                         + Add another PO
                     </button>
-                    {/* Issue #272 — THE WAY OUT, AND IT IS ALWAYS HERE. One of the two
-                        dead ends is a judgment only the reader can make — an order
-                        matched, and its ordered items are not what this invoice charges
-                        for — so there is no state to reveal a control on. It sits with
-                        the order picker because that is where a reader runs out of
-                        orders, next to #57's search toggle, which is the other escape
-                        hatch from the same control. */}
-                    <button
-                        type="button"
-                        onClick={openDirectPurchase}
-                        className="text-xs underline"
-                    >
-                        {DIRECT_PURCHASE_COPY.affordance}
-                    </button>
+                    {/* #674 — the Job of an invoice charging no order, offered while no PO
+                        is picked and added by its own control, as Tariff is: optional, since
+                        the edit screen can add it once the office learns it. */}
+                    {noOrders && !jobEnabled && (
+                        <button type="button" onClick={addJob} className="text-xs text-zinc-500 underline">
+                            {RETROACTIVE_COPY.entry.addJob}
+                        </button>
+                    )}
                 </div>
+
+                {noOrders && jobEnabled && (
+                    <div>
+                        <label htmlFor="jobId" className="block text-sm font-medium">
+                            Job
+                        </label>
+                        <p className="text-xs text-zinc-500">{RETROACTIVE_COPY.entry.jobHint}</p>
+                        <div className="mt-1 flex items-center gap-1">
+                            <select
+                                id="jobId"
+                                name="jobId"
+                                value={jobId}
+                                onChange={(e) => setJobId(e.target.value)}
+                                disabled={jobs.status !== "done"}
+                                className={inputClass + " flex-1"}
+                            >
+                                <option value="">
+                                    {jobs.status === "loading"
+                                        ? "Loading jobs..."
+                                        : jobs.status === "error"
+                                          ? "Couldn't load the jobs — cancel and try again"
+                                          : "Select a Job"}
+                                </option>
+                                {jobs.jobs.map((job) => (
+                                    <option key={job.id} value={job.id}>
+                                        {job.jobCode} — {job.jobName}
+                                    </option>
+                                ))}
+                            </select>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setJobEnabled(false);
+                                    setJobId("");
+                                    if (jobs.status === "error") setJobs({ status: "idle", jobs: [] });
+                                }}
+                                className="shrink-0 text-xs text-zinc-500 underline"
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 <div>
                     <label htmlFor="vendorInvoiceCode" className="block text-sm font-medium">
@@ -1339,8 +1405,6 @@ export default function InvoiceForm({ vendors, pos }) {
                         id="vendorInvoiceCode"
                         name="vendorInvoiceCode"
                         placeholder="The vendor's own invoice number, as printed on their document"
-                        value={vendorInvoiceCode}
-                        onChange={(e) => setVendorInvoiceCode(e.target.value)}
                         className={fieldClass}
                     />
                 </div>
@@ -1355,8 +1419,6 @@ export default function InvoiceForm({ vendors, pos }) {
                             id="issueDate"
                             name="issueDate"
                             required
-                            value={issueDate}
-                            onChange={(e) => setIssueDate(e.target.value)}
                             className={fieldClass}
                         />
                     </div>
@@ -1366,122 +1428,6 @@ export default function InvoiceForm({ vendors, pos }) {
                         </label>
                         <input type="date" id="dueDate" name="dueDate" className={fieldClass} />
                     </div>
-                </div>
-            </div>
-        );
-    }
-
-    /**
-     * Issue #272 — recording the invoice as a direct purchase.
-     *
-     * ITS OWN FORM, RENDERED OUTSIDE THE INVOICE FORM. Forms cannot nest, and a
-     * `formAction` override on a button inside the invoice form would return into
-     * nothing: `useActionState` belongs to the form, so a refusal would be silently
-     * dropped. The two hidden fields the invoice form already carries are therefore
-     * restated here off the same state — one source, two readers.
-     *
-     * IT ASKS FOR THE TWO THINGS THE DOCUMENT CANNOT SUPPLY. The Job is what puts
-     * the row in front of a site and the office learns it by telephone; the note is
-     * what that call leaves behind, and it is the only thing the site's list can say
-     * about what was bought, since no items are recorded here.
-     */
-    function renderDirectPurchaseModal() {
-        const fileUrl = invoiceFile.status === "done" ? invoiceFile.url : "";
-        const blocked = directPurchaseBlocked({ vendorId, fileUrl, jobId: dpJobId });
-        const pickedJob = dpJobs.jobs.find((job) => job.id === dpJobId);
-
-        return (
-            <div className={MODAL_BACKDROP}>
-                <div className={`${MODAL_CARD} max-w-lg`}>
-                    <h2 className="text-lg font-medium">{DIRECT_PURCHASE_COPY.modal.heading}</h2>
-                    <div className="mt-3 space-y-2 text-sm text-zinc-600">
-                        <p>{DIRECT_PURCHASE_COPY.modal.summary({ vendorInvoiceCode }).text}</p>
-                        <p>{DIRECT_PURCHASE_COPY.modal.abandons.text}</p>
-                    </div>
-
-                    <form action={dpFormAction} className="mt-4 space-y-3">
-                        <input type="hidden" name="vendorId" value={vendorId} />
-                        <input type="hidden" name="invoiceFileUrl" value={fileUrl} />
-                        <input type="hidden" name="invoiceFileFilename" value={invoiceFile.filename || ""} />
-                        <input type="hidden" name="vendorInvoiceCode" value={vendorInvoiceCode} />
-                        <input type="hidden" name="issueDate" value={issueDate} />
-                        {/* Display text for the confirmation the office lands on, out of
-                            the list this modal already fetched. The id is the fact and
-                            the action carries that; this is what saves a read to turn a
-                            record id back into a job code. */}
-                        <input type="hidden" name="jobCode" value={pickedJob?.jobCode || ""} />
-
-                        <div>
-                            <label htmlFor="dpJob" className="block text-sm font-medium">
-                                Job
-                            </label>
-                            <p className="text-xs text-zinc-500">
-                                {DIRECT_PURCHASE_COPY.modal.job({ jobKnown: false }).text}
-                            </p>
-                            <select
-                                id="dpJob"
-                                name="jobId"
-                                value={dpJobId}
-                                onChange={(e) => setDpJobId(e.target.value)}
-                                disabled={dpJobs.status !== "done"}
-                                className={fieldClass}
-                            >
-                                <option value="">
-                                    {dpJobs.status === "loading"
-                                        ? "Loading jobs..."
-                                        : dpJobs.status === "error"
-                                          ? "Couldn't load the jobs — close this and try again"
-                                          : "Select a Job"}
-                                </option>
-                                {dpJobs.jobs.map((job) => (
-                                    <option key={job.id} value={job.id}>
-                                        {job.jobCode} — {job.jobName}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div>
-                            <label htmlFor="dpNotes" className="block text-sm font-medium">
-                                Notes
-                            </label>
-                            <p className="text-xs text-zinc-500">{DIRECT_PURCHASE_COPY.modal.notes.text}</p>
-                            <textarea
-                                id="dpNotes"
-                                name="notes"
-                                rows={3}
-                                value={dpNotes}
-                                onChange={(e) => setDpNotes(e.target.value)}
-                                className={fieldClass}
-                            />
-                        </div>
-
-                        {/* The refusal a reader can act on, in the order they would fix
-                            them, and the same predicate the action re-asks — so this
-                            button never offers what the server declines. */}
-                        {blocked && (
-                            <p className="text-sm text-amber-700">{DIRECT_PURCHASE_COPY.blocked[blocked]}</p>
-                        )}
-                        {dpState?.error && <p className="text-sm text-red-700">{dpState.error}</p>}
-
-                        <div className="flex justify-end gap-3">
-                            <button
-                                type="button"
-                                onClick={() => setDpOpen(false)}
-                                disabled={dpPending}
-                                className="rounded border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50"
-                            >
-                                {DIRECT_PURCHASE_COPY.modal.cancel}
-                            </button>
-                            <button
-                                type="submit"
-                                disabled={dpPending || Boolean(blocked)}
-                                className="rounded bg-foreground px-3 py-1.5 text-sm text-background disabled:opacity-50"
-                            >
-                                {dpPending ? "Recording..." : DIRECT_PURCHASE_COPY.modal.confirm}
-                            </button>
-                        </div>
-                    </form>
                 </div>
             </div>
         );
@@ -1646,11 +1592,9 @@ export default function InvoiceForm({ vendors, pos }) {
                 <h2 className="text-lg font-semibold">Items</h2>
                 {locked && (
                     <p className="mt-1 text-xs text-zinc-500">
-                        {selectedPoIds.length === 0
-                            ? "Select a PO above to add items."
-                            : selectedPoIds.some((id) => poItemsCache[id]?.status === "error")
-                                ? "Couldn't load this PO's items — try re-selecting the PO."
-                                : "Loading PO items..."}
+                        {selectedPoIds.some((id) => poItemsCache[id]?.status === "error")
+                            ? "Couldn't load this PO's items — try re-selecting the PO."
+                            : "Loading PO items..."}
                     </p>
                 )}
                 <div className={locked ? "mt-2 space-y-3 opacity-50" : "mt-2 space-y-3"}>
@@ -1665,9 +1609,10 @@ export default function InvoiceForm({ vendors, pos }) {
                         // orders have uninvoiced, in place of #57's warning and the Remark box it
                         // asked for — now for each order the split puts past it, and a hand split
                         // that does not add up to the quantity, or that a change of POs dropped.
-                        const itemSpread = !locked && item.key ? spread[i] : null;
+                        const notOnPO = item.key === NOT_ON_PO_KEY;
+                        const itemSpread = !locked && item.key && !notOnPO ? spread[i] : null;
                         const handSum = item.split ? splitSum(splitParts(item.split)) : null;
-                        const unitPriceLocked = !!item.key && !item.unitPriceEditing;
+                        const unitPriceLocked = !!item.key && !notOnPO && !item.unitPriceEditing;
                         return (
                             <div key={i} className="rounded border border-zinc-300 p-3">
                                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -1699,10 +1644,11 @@ export default function InvoiceForm({ vendors, pos }) {
                                                         {INVOICE_SPREAD_COPY.choice(choice)}
                                                     </option>
                                                 ))}
+                                                <option value={NOT_ON_PO_KEY}>{RETROACTIVE_COPY.notOnPO}</option>
                                             </select>
                                             {/* Issue #84 — reference-only, frozen from the chosen ordered
                                                 items; no input, no edit path. */}
-                                            {item.key && (item.size || item.maker || item.unit) && (
+                                            {item.key && !notOnPO && (item.size || item.maker || item.unit) && (
                                                 <p className="text-xs text-zinc-500">
                                                     Size: {item.size || "—"} · Maker: {item.maker || "—"} · Unit: {item.unit || "—"}
                                                 </p>
@@ -1743,7 +1689,7 @@ export default function InvoiceForm({ vendors, pos }) {
                                                 Edit
                                             </button>
                                         )}
-                                        {item.key && item.unitPriceEditing && (
+                                        {item.key && !notOnPO && item.unitPriceEditing && (
                                             <button
                                                 type="button"
                                                 onClick={() => handleCancelUnitPriceEdit(i)}
@@ -1755,6 +1701,52 @@ export default function InvoiceForm({ vendors, pos }) {
                                         )}
                                     </div>
                                 </div>
+                                {/* #674 — an item not on a PO is typed as the vendor wrote it, in the
+                                    delivery form's fields for an item no order names. */}
+                                {notOnPO && (
+                                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                        <input
+                                            aria-label={`Item name, item ${i + 1}`}
+                                            placeholder="Item name"
+                                            required
+                                            disabled={locked}
+                                            value={item.itemName}
+                                            onChange={(e) => updateItem(i, "itemName", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        <input
+                                            aria-label={`Size, item ${i + 1}`}
+                                            placeholder="Size"
+                                            disabled={locked}
+                                            value={item.size}
+                                            onChange={(e) => updateItem(i, "size", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        <input
+                                            aria-label={`Maker, item ${i + 1}`}
+                                            placeholder="Maker"
+                                            disabled={locked}
+                                            value={item.maker}
+                                            onChange={(e) => updateItem(i, "maker", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        <select
+                                            aria-label={`Unit, item ${i + 1}`}
+                                            required
+                                            disabled={locked}
+                                            value={item.unit}
+                                            onChange={(e) => updateItem(i, "unit", e.target.value)}
+                                            className={inputClass}
+                                        >
+                                            <option value="">Unit</option>
+                                            {CANONICAL_UNITS.map((u) => (
+                                                <option key={u} value={u}>
+                                                    {u}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
                                 {itemSpread && !itemSpread.unknown && (total > 0 || item.split) && (
                                     <InvoiceItemSplit
                                         id={`invoice-item-split-${i}`}
@@ -2076,7 +2068,8 @@ export default function InvoiceForm({ vendors, pos }) {
                     }))
                 )}
             />
-            {/* #660 — the header's orders, which the save spreads every item over. */}
+            {/* #660 — the header's orders, which the save spreads every item over. #674 — none is
+                an answer: every item is then `Not on a PO`. */}
             <input type="hidden" name="poRecordIdsJson" value={JSON.stringify(selectedPoIds)} />
             {invoiceFile.status === "done" && (
                 <>
@@ -2101,8 +2094,6 @@ export default function InvoiceForm({ vendors, pos }) {
         </form>
         {renderFilePane()}
         </div>
-
-        {dpOpen && renderDirectPurchaseModal()}
 
         <ConfirmDialog
             open={pendingConfirm !== null}

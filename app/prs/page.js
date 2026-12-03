@@ -9,13 +9,11 @@ import { canViewPR } from "@/lib/prVisibility";
 import { isRequester, requesterOf } from "@/lib/prRequester";
 import { PR_KIND_CHOICES, prKind } from "@/lib/prKind";
 import { jobOptionLabel, parseFilters, pickerOptions } from "@/lib/listFilters";
-import { accessibleJobs as jobsFor } from "@/lib/deliveryAccess";
-import { getOveragesAwaitingRequest } from "@/lib/overage.server";
-import { getDirectPurchasesAwaitingRequest } from "@/lib/directPurchase.server";
+import { getInvoicesAwaitingRequest } from "@/lib/retroactiveRequest.server";
+import { WAIT_COPY } from "@/lib/prWait";
 import { withOpsLabel } from "@/lib/airtableOps";
 import PRListClient from "./PRListClient";
-import OverageStrip from "./OverageStrip";
-import DirectPurchaseStrip from "./DirectPurchaseStrip";
+import RetroactiveStrip from "./RetroactiveStrip";
 import { fullUserName, userName } from "@/lib/userName";
 
 export const metadata = { title: "Purchase Requests" };
@@ -68,28 +66,33 @@ async function renderPRListPage({ searchParams }) {
     // which is the shape that grew with the rows on the page. This list is already
     // distinct, so batching changes nothing else about it.
     const requesterIds = [...new Set(visible.map((pr) => requesterOf(pr)).filter(Boolean))];
-    // Issue #217 — the strip's rows, read alongside the requester names rather than
-    // after them, so the strip costs the page no extra round trip. ITS ROWS ARE
-    // GATED BY THE DELIVERY RULE, NOT THIS PAGE'S: the table is purchase requests
-    // under canViewPR and these are deliveries under canAccessJobDeliveries, which
-    // admit different people — see getOveragesAwaitingRequest for why the delivery rule
-    // is the right one here (createOverageDraftAction re-authorizes on it, so any
-    // other gate would render a button the action refuses). The accessible jobs are
-    // narrowed before the read, so a delivery on a job this viewer cannot reach is
-    // never fetched.
-    // #272 — the second strip's rows, read alongside the first for the same reason:
-    // both walks take the jobs this page has already narrowed, so neither costs a
-    // round trip of its own and neither can fetch a record on a job the viewer cannot
-    // reach. The vendors are passed in as well — this page loads them for its own
-    // column, so naming a direct purchase's vendor costs no query.
-    const [requesterRecords, overages, directPurchases] = await Promise.all([
+    // #674 — THE STRIP'S ROWS, read alongside the requester names rather than after them, so
+    // the strip costs the page no extra round trip (#217's arrangement). ITS ROWS ARE GATED BY
+    // THE JOB, NOT THIS PAGE'S RULE: the table is purchase requests under canViewPR and these
+    // are invoices on the jobs this reader may raise a request on (canAccessJobDeliveries),
+    // which the raise action re-authorizes on. The jobs and vendors are this page's own lists,
+    // so naming them costs no query; one read when nothing on the base charges past an order.
+    const [requesterRecords, awaiting] = await Promise.all([
         getUsersByRecordIds(requesterIds),
-        getOveragesAwaitingRequest(jobsFor(user, jobs)),
-        getDirectPurchasesAwaitingRequest(jobsFor(user, jobs), vendors),
+        getInvoicesAwaitingRequest(user, { jobs, vendors }),
     ]);
+    // The requester of a draft holding a row's items, named on its chip, is read only when the
+    // read above did not already bring them.
+    const knownIds = new Set(requesterRecords.filter(Boolean).map((u) => u.id));
+    const holderIds = [
+        ...new Set(awaiting.filter((r) => !r.offered).map((r) => r.heldByUserId).filter((id) => id && !knownIds.has(id))),
+    ];
+    const holders = holderIds.length > 0 ? await getUsersByRecordIds(holderIds) : [];
     const userNameById = Object.fromEntries(
         requesterRecords.filter(Boolean).map((u) => [u.id, userName(u)])
     );
+    const holderNameById = new Map(
+        [...requesterRecords, ...holders].filter(Boolean).map((u) => [u.id, userName(u)])
+    );
+    const awaitingRows = awaiting.map((row) => ({
+        ...row,
+        heldBy: row.offered ? null : WAIT_COPY.draftChip(holderNameById.get(row.heldByUserId) || null),
+    }));
     // #630 — THE REQUESTER PICKER'S LABELS, FROM THE SAME RECORDS AND SO FROM NO READ.
     // Its options are the requesters of the visible rows, whose records the column
     // already needs, and a request this reader cannot see puts no id into the read above
@@ -168,12 +171,9 @@ async function renderPRListPage({ searchParams }) {
 
             {/* Issue #217 — above the list, because it is about requests that do not
                 exist yet: the same reason #176's strip is a strip rather than a
-                column, since the row that would carry the fact is the thing missing. */}
-            <OverageStrip rows={overages} />
-            {/* #272 — second, and deliberately weakly so: neither list outranks the
-                other, so the strip people already know keeps its position. Both are
-                material the company holds with no request behind it. */}
-            <DirectPurchaseStrip rows={directPurchases} />
+                column, since the row that would carry the fact is the thing missing.
+                #674 made its two strips one. */}
+            <RetroactiveStrip rows={awaitingRows} />
 
             <PRListClient
                 rows={rows}

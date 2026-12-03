@@ -256,6 +256,18 @@ export function run({ check, assert, log }) {
         selectPOsAwaitingSend([{ ...UNSENT, status: "Withdrawn", sentAt: null }]).length === 0 &&
             selectPOsAwaitingSend([UNSENT]).length === 1
     );
+    // #674 — an order recording a retroactive request is never sent, so it never waits for one.
+    const retroactiveRequests = new Map([["prRetro", { id: "prRetro", invoice: ["recInvoice"] }]]);
+    check(
+        "an order recording a retroactive request is not",
+        selectPOsAwaitingSend([{ ...UNSENT, pr: ["prRetro"] }], retroactiveRequests).length,
+        0
+    );
+    check(
+        "  while an ordinary request's is",
+        selectPOsAwaitingSend([{ ...UNSENT, pr: ["prPlain"] }], new Map([["prPlain", { id: "prPlain", invoice: [] }]])).length,
+        1
+    );
     check("no orders is no rows", selectPOsAwaitingSend([]).length, 0);
     check("  and a missing list is not a throw", selectPOsAwaitingSend(undefined).length, 0);
     // THE SELECTOR DOES NOT ORDER, and the page is where that is asserted: the shared
@@ -269,7 +281,7 @@ export function run({ check, assert, log }) {
         assert("  and the day count through the shared arithmetic", /daysWaiting\(signedDate, today\)/.test(src));
         // NO READ OF ITS OWN: the strip maps `visible`, which the table already gated,
         // and names no field the mapper does not carry.
-        assert("  it selects from the rows the table already gated", /selectPOsAwaitingSend\(visible\)/.test(src));
+        assert("  it selects from the rows the table already gated", /selectPOsAwaitingSend\(visible, prById\)/.test(src));
         check("  and adds no Airtable call", callsTo(render, "getUsersByRecordIds").length, 0);
         assert("  nor a sender lookup of any kind", !src.includes("sentBy"));
     }

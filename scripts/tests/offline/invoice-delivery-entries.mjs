@@ -10,7 +10,7 @@
 // THE OTHER TWO MUTANTS ARE THE ARITHMETIC ONES, and each is the plausible mistake:
 //
 //   - RE-FILL AT THE FOLDED SCOPE — add each side, then compare once. A fold can span
-//     an ordered item and its overage order's; adding their totals and comparing would
+//     an ordered item and its retroactive order's (#674); adding their totals and comparing would
 //     let a surplus on one cover a shortfall on the other, and the row would then
 //     disagree with the chip, which reads the per-item `filled` here AND on `/invoices`
 //     where nothing is folded. So the row adds what each member was given.
@@ -74,8 +74,8 @@ const WAITING = {
     items: [item({ id: "recII1", qty: 200 })],
     rows: [row({ id: "recII1", qty: 200, filled: 150, ordered: 200, delivered: 150, invoiced: 200 })],
 };
-// AN OVERAGE SPLIT: one material on one invoice, charged against an order of 10 and its
-// overage order of 2, folded back into one row by the items table's own rule.
+// A RETROACTIVE SPLIT (#674, #167's overage split before it): one material on one invoice,
+// charged against an order of 10 and its retroactive order of 2, folded back into one row by the items table's own rule.
 const SPLIT = {
     items: [item({ id: "recIIa", qty: 10 }), item({ id: "recIIb", qty: 2 })],
     rows: [
@@ -109,7 +109,7 @@ export function run({ check, assert, log }) {
     log("");
     log("one material, one row, with the four figures:");
     const [split] = entriesOf(SPLIT);
-    check("an overage split folds to one row", entriesOf(SPLIT).length, 1);
+    check("a retroactive split folds to one row", entriesOf(SPLIT).length, 1);
     check("  this invoice's quantity is both members'", split.figures.qty, 12);
     check("  and what arrived is what each was given", split.figures.filled, 10);
     check("  the ordered totals add across its two ordered items", split.figures.ordered, 12);

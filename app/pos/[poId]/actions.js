@@ -249,7 +249,7 @@ export async function sendPOToVendorAction(prevState, formData) {
         // Every refusal is re-asked here regardless of what the page rendered: a
         // Server Action is directly callable, so the page hiding the control is not a
         // gate. The predicate is the one the page reads.
-        const eligibility = getPOSendEligibility({ po, vendorEmail: vendor?.picEmail });
+        const eligibility = getPOSendEligibility({ po, vendorEmail: vendor?.picEmail, pr });
         // TWO PEOPLE MAY SEND NOW, SO TWO CAN PRESS AT ONCE (#281). The second one's
         // screen is a moment stale and their button still works; `Sent At` is what
         // refuses them, which is the same judgment that refuses a resend. What they get

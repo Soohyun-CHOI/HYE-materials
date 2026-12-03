@@ -68,19 +68,18 @@ order, chosen from a dropdown. A `+ Add another PO` control appends a slot; each
 slot past the first can be removed. **One slot holds one order and no order can be
 picked twice**, which is the rule the whole picker is built around.
 
-**action — `No PO for this invoice?`,** a small text control on the same row as
-`+ Add another PO`, under the order slots. It opens the direct-purchase modal
-below. **It is always present, and that is a decision rather than an oversight:**
-one of the two dead ends it answers — an order was found, and its ordered items
-are not what this invoice charges for — is a judgment only the reader can make,
-so there is no state the app could reveal the control on. It sits with the order
-picker because that is where a reader runs out of orders.
-
-**The label names what this app is missing, not what the site failed to do.**
-The site placed an order; that is what buying from a vendor is. What is absent
-is the `Purchase Orders` row, which is also the only thing `order` may mean on
-a screen, so the question asks about the gap in the app rather than about the
-purchase.
+**action — `+ Add Job`, while no PO is picked (#674),** a small text control on the
+same row as `+ Add another PO`. It adds an optional `Job` select under the order
+slots, with the line
+`The job this material went to. Its site can raise the retroactive request once it's added.`
+above it and a `Cancel` beside it. The job list is fetched the first time the field
+is added, so the select reads `Loading jobs...` and then `Select a Job`, and **it
+lists the open jobs alone (#488)**: a press naming one closed since is refused with
+`{Job Code} is closed.` A third reading,
+`Couldn't load the jobs — cancel and try again`, needs that request to fail. **The Job is optional because the edit screen
+can add it later**, and until then the invoice's own page tells the office to. It
+is written only while the invoice charges no order; an invoice charging one takes
+its job from its orders.
 
 **Each slot has its own independent search toggle,** labeled
 `Show all / search closed POs`. Off, the dropdown offers orders with something
@@ -308,20 +307,24 @@ where the reader says why, and its placeholder says so — `Remark — why this 
 from the PO`. The field appears when the price lock is open; the placeholder is
 what names its purpose.
 
-**A free-text item, with no ordered item behind it, does not exist (#278).** It
-was hidden behind a flag in this file with its backend path left open, so a
-design was told the option existed and was merely hidden; the flag, the path and
-every branch that described the result are gone. Only a purchase request takes
-typed items. **A second box survived that removal and went in #272**: the one a
+**A free-text item beside an order's does not exist (#278), and one on no order
+is typed (#674).** #278's was hidden behind a flag in this file with its backend
+path left open, so a design was told the option existed and was merely hidden; the
+flag, the path and every branch that described the result went. #674 reopened
+typing for one case: every row's dropdown ends with `Not on a PO`, for an item the
+vendor charges that no order covers. Chosen, the row adds `Item name` and a `Unit`
+select from the list every Unit field holds, both required, and `Size` and
+`Maker`; its quantity and unit price are typed as on any row. **A second box survived that removal and went in #272**: the one a
 row showed before its own order was picked, which the header reaches whenever it
-holds two orders. **Nothing on this screen types an item name.** Every invoice
-item takes its name from the ordered items of its entry, and a row before any
-order is chosen says which choice is missing instead of offering a box. **No row
+holds two orders. **Nothing else on this screen types an item name.** Every
+other invoice item takes its name from the ordered items of its entry. **No row
 can run out of entries**, since no row's list is narrowed by another's, so there is
 no sentence for a row with nothing left to pick.
 
-**The refusal behind it is `Every invoice item needs an ordered item from its PO.`,
-and it is the only one of this action's submit refusals a reader can reach.** It carries both modifiers because it names a row of two tables in one
+**The refusal behind it is `Every invoice item needs an ordered item, or Not on a PO.`,
+and it is the only one of this action's submit refusals a reader can reach**, the
+item dropdown carrying no `required`. Its neighbor for a typed item,
+`Every item not on a PO needs a unit.`, is pre-empted by the `Unit` select's. It carries both modifiers because it names a row of two tables in one
 sentence, which no restructuring avoids — the fact it states IS the relation
 between them (#303).
 Every other is pre-empted by a `required` control or by the submit button being
@@ -329,10 +332,10 @@ disabled, so the words a reader meets on a bad submit are the browser's rather
 than this app's. A design should not lay out room for that error list; the
 exceptions are this one and the whole-number pair below.
 
-**When a row has no purchase order of its own yet:** its item control is a
-disabled dropdown reading `Pick this item's PO first`, and `Select a PO above`
-while the whole section is still waiting for one. The words are short because
-the long form of the same fact is the section's own message above the rows.
+**While a picked order's items are still loading:** every row's item control is a
+disabled dropdown reading `Select a PO above` (`Pick this item's PO first` went
+in #660). With no order picked the rows are open and every one is `Not on a PO`,
+its dropdown's only choice.
 
 **When the vendor is changed, or an order already chosen is replaced:** a modal
 asking `Changing the {Vendor|PO} will clear the items you've entered so far.
@@ -340,23 +343,6 @@ Continue?`, with `Continue` and `Cancel`. It appears **only once the rows have
 diverged from what the app auto-inserted**, so an untouched form swaps silently
 and a reader is interrupted only when there is something to lose. Confirming
 clears every row.
-
-**When the direct-purchase control is used:** a modal headed
-`Record a direct purchase`, over the form rather than replacing it. It states
-what will be recorded and what will not — the file becomes the evidence, and
-what was bought, which part of the job it was for and who signs are the site's
-to fill in — and then that **nothing else typed on this form is kept**, because
-the invoice cannot be entered until the request is approved and its purchase
-order signed. It asks for two things the document cannot supply: the **Job**, required,
-which is what puts the record in front of a site and which the office learns by
-telephone; and a free-text **note**, which is the only thing the site's list can
-say about what was bought, since no items are recorded. The job list is fetched
-when the modal opens, not when the page loads, so its select reads
-`Loading jobs...` and then `Select a Job`. **It lists the open jobs alone (#488)**: a
-closed job takes no new direct purchase, and a press naming one closed since the modal
-opened is refused with `{Job Code} is closed.` A third reading,
-`Couldn't load the jobs — close this and try again`, exists in the code and
-**cannot be reached through this screen** without forcing that request to fail.
 
 **When an item's quantity is not a whole number, or its unit price not a whole
 number of cents:** the form is refused on submit with
@@ -386,17 +372,6 @@ keeps equal to the current value, so any figure sits on its own base and
 only place this screen states the rule, and a design should not read `step` as
 enforcing it. The edit screen's copies of these controls behave differently and
 no better; its brief has the measurement.
-
-**When something is still missing, the modal says which, and in the order a
-reader would fix it:** the attached file, which the form opens with, then the
-vendor under it, then the Job inside the modal. The confirm button is disabled
-while any of them is. The same rule answers the server, so the button never
-offers what the action declines.
-
-**When the reader has just recorded one:** a green line above the form, naming
-the record and the job it is waiting on, over an empty form. There is nothing to
-return to — the invoice that started it cannot be entered yet — and the office's
-likely next act is the next invoice.
 
 ## What must agree elsewhere
 
@@ -449,11 +424,9 @@ already does, just to its left.
 **A file is required: the invoice is entered from the vendor's document**, so the
 document is what makes the record a record. The delivery form's packing list photo is
 not the same rule and is optional (#700): a delivery is recorded from material on the
-ground, which can come with no packing list. **The direct purchase takes the same file
-as this form for the same reason** — it is the whole evidence that a purchase
-happened — and it is the one thing the modal will not proceed without.
+ground, which can come with no packing list.
 
-**The direct purchase leaves this screen and lands on the purchase request list.**
-What is recorded here appears on a strip above `/prs`, on the job picked in the
-modal, for someone at that site to raise the request from. The office's part ends
-at the green line; nothing on this screen changes when the request is raised.
+**An invoice charging for material no PO covers is recorded at once and lands on
+its own page, like every other (#674).** Nothing on this screen raises a request:
+the invoice's page says how many of its items no PO covers, and the site raises the
+retroactive request from there once the invoice has a job.

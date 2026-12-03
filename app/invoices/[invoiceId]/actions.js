@@ -2,13 +2,25 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { requireUser, withAdminAction } from "@/lib/authz";
 import { base, TABLES, getLinkedRecords } from "@/lib/airtable/client";
 import { getInvoiceById, updateInvoice } from "@/lib/airtable/invoices";
+import { getJobByRecordId } from "@/lib/airtable/jobs";
+import { getPRsByRecordIds } from "@/lib/airtable/purchaseRequests";
+import { closedJobRefusal } from "@/lib/closedJob";
+import { RETROACTIVE_COPY } from "@/lib/retroactiveRequest";
+import { raiseRetroactiveRequest } from "@/lib/retroactiveRequest.server";
+import { resolveInvoiceScope } from "@/lib/invoiceVisibility";
+import { jobForInvoices } from "@/lib/invoiceJob";
+import { confirmIngestThenDelete } from "@/lib/blobIngest";
+import { WAIT_STAGE, waitStage } from "@/lib/prWait";
+import { CANONICAL_UNITS } from "@/lib/units";
 import { createInvoiceItem, getItemsByInvoice, updateInvoiceItem } from "@/lib/airtable/invoiceItems";
 import { getPOByRecordId } from "@/lib/airtable/purchaseOrders";
 import {
     INVOICE_SPREAD_COPY,
+    NOT_ON_PO_KEY,
     apartFromInvoice,
     invoicePositions,
     planShareEdits,
@@ -113,6 +125,8 @@ async function updateInvoiceHandler(prevState, formData) {
         const tariff = formData.get("tariff");
         const salesTax = formData.get("salesTax");
         const items = JSON.parse(formData.get("itemsJson") || "[]");
+        // #674 — present only where the form drew the field, on an invoice charging no order.
+        const jobId = formData.has("jobId") ? formData.get("jobId") || "" : null;
 
         if (!vendorId) return { error: "Select a Vendor." };
         if (!issueDate) return { error: "Issue Date is required." };
@@ -142,9 +156,11 @@ async function updateInvoiceHandler(prevState, formData) {
         // taking from the form; `poured`, a new quantity spread oldest order first; `hand`, a
         // split set in the form's boxes, every part a whole number and all of them adding up to
         // the quantity — the vendor's figure, which a split divides and never changes. Anything
-        // else a request names is `saved`.
+        // else a request names is `saved`. #674 — and `typed`, an item not on a PO, whose name,
+        // size, maker, unit and quantity are the reader's, as on the entry form; it is written as
+        // typed only where this read finds the item on no order.
         for (const item of items) {
-            item.mode = item.mode === "poured" || item.mode === "hand" ? item.mode : "saved";
+            item.mode = ["poured", "hand", "typed"].includes(item.mode) ? item.mode : "saved";
             if (!item.itemName || !item.unitPrice) {
                 return { error: "Every item needs a name, quantity, and unit price." };
             }
@@ -155,6 +171,9 @@ async function updateInvoiceHandler(prevState, formData) {
                 const qty = parseFloat(item.qty);
                 if (!(qty > 0)) return { error: "Every item needs a name, quantity, and unit price." };
                 if (!isWholeQty(qty)) return { error: ITEM_PRECISION_COPY.qty };
+            }
+            if (item.mode === "typed" && !CANONICAL_UNITS.includes(item.unit)) {
+                return { error: RETROACTIVE_COPY.entry.needsUnit };
             }
             if (item.mode === "hand") {
                 if (!Array.isArray(item.split)) return { error: INVOICE_SPREAD_COPY.choiceGone };
@@ -216,6 +235,24 @@ async function updateInvoiceHandler(prevState, formData) {
         const positionList = invoicePositions({ items: existing, orderedItemById });
         const submittedByKey = new Map(items.map((item) => [item.key, item]));
 
+        // #674 — THE JOB OF AN INVOICE CHARGING NO ORDER, the one this read finds, and only that:
+        // an invoice charging an order takes its job from it (`lib/invoiceJob.js`), so a job sent
+        // for one is not written. A job newly named is read, and refused when closed, as wherever
+        // a job is newly chosen (#488); the one it holds stays, closed or not.
+        let jobWrite = {};
+        if (jobId !== null && existing.every((it) => !it.poItem?.[0])) {
+            const held = invoice.job?.[0] ?? null;
+            if ((jobId || null) !== held) {
+                if (jobId) {
+                    const job = await getJobByRecordId(jobId).catch(() => null);
+                    if (!job) return { error: "Select a Job." };
+                    const closed = closedJobRefusal(job, held ? [held] : []);
+                    if (closed) return { error: closed };
+                }
+                jobWrite = { jobId: jobId || null };
+            }
+        }
+
         // #665 — EVERY ITEM SPREAD AGAIN, AS THE PAGE SPREAD IT, OVER THIS READ: the ordered items
         // as other invoices left them (`apartFromInvoice`), each item in the order written taking
         // what the ones above left — a saved item its split as stored now, a poured one its new
@@ -229,6 +266,8 @@ async function updateInvoiceHandler(prevState, formData) {
         const within = positionList.map((position) => positionCandidates({ position, orderedItems }).map((o) => o.id));
         const spread = spreadInvoiceItems({
             entries: positionList.map((position, index) => {
+                // #674 — an item on no order is spread over nothing, as on the entry form.
+                if (position.notOnPO) return { key: NOT_ON_PO_KEY, qty: 0 };
                 const item = submittedByKey.get(position.key);
                 const mode = item?.mode ?? "saved";
                 const split =
@@ -266,6 +305,15 @@ async function updateInvoiceHandler(prevState, formData) {
         for (const [index, position] of positionList.entries()) {
             const item = submittedByKey.get(position.key);
             if (!item) continue;
+            // #674 — an item not on a PO, typed: its one invoice item takes what was typed.
+            if (position.notOnPO && item.mode === "typed" && position.shares.length === 1) {
+                const qty = parseFloat(item.qty);
+                if (!(qty > 0) || !String(item.itemName || "").trim()) {
+                    return { error: "Every item needs a name, quantity, and unit price." };
+                }
+                plans.push({ item, position, typed: { id: position.shares[0].id, qty } });
+                continue;
+            }
             // The writes that make the item's shares the spread above: each candidate's quantity
             // on the share already there, or on one made. A share no candidate holds — only a
             // hand edit in Airtable makes one — is not named, and stays as it is.
@@ -302,15 +350,28 @@ async function updateInvoiceHandler(prevState, formData) {
                 // Issue #283 — Tariff's coercion; see createInvoiceHandler for why
                 // it is copied rather than improved on one of the two terms.
                 salesTax: salesTax ? parseFloat(salesTax) : null,
+                ...jobWrite,
             });
 
             // Apply each item's edits to its own invoice items: every share it keeps takes the
             // item's name, unit price and remark with its own quantity; a share it gains is made
             // on that ordered item with the ordered item's frozen size, maker and unit (#84); a
             // share it loses goes, its variances' record ended first and kept.
-            for (const { item, position, plan, number } of plans) {
+            for (const { item, position, plan, number, typed } of plans) {
                 const unitPrice = parseFloat(item.unitPrice);
                 const remark = item.remark || "";
+                if (typed) {
+                    await updateInvoiceItem(typed.id, {
+                        itemName: String(item.itemName).trim(),
+                        size: item.size || "",
+                        maker: item.maker || "",
+                        unit: item.unit,
+                        qty: typed.qty,
+                        unitPrice,
+                        remark,
+                    });
+                    continue;
+                }
                 for (const update of plan.updates) {
                     await updateInvoiceItem(update.id, {
                         itemName: item.itemName,
@@ -360,9 +421,9 @@ async function updateInvoiceHandler(prevState, formData) {
             // nothing to be compared against, and its flags clear. #648 — and an
             // acceptance whose two figures this edit moved ends in the same pass:
             // `Reopened` while its variance still stands, `Cleared` once it does not,
-            // with this Admin as the one whose edit it was. One function, shared with an
-            // overage correction's split, since both writes can move a figure an
-            // acceptance stands on (lib/variance.server.js).
+            // with this Admin as the one whose edit it was. One function, shared with a
+            // retroactive request's attach step (#674), since both writes can move a figure
+            // an acceptance stands on (lib/variance.server.js).
             await judgeInvoiceAgain({ invoiceRecordId: invoice.id, recordedByUserId: user.id });
         } catch (err) {
             // No cross-table transaction: a mid-failure may leave some fields
@@ -383,7 +444,9 @@ async function updateInvoiceHandler(prevState, formData) {
 
 // Issue #117 — delete an invoice and its children. Admin-only, re-checked
 // here. Removes the Invoice Items and, since #648, its `Invoice Variance Log` rows, then the
-// Invoice. The linked POs and their
+// Invoice. #674 — refused while a retroactive request raised from it stands, withdrawn ones
+// apart: its items cover the invoice's items, and once its order is generated the invoice's
+// items charge that order. The linked POs and their
 // PO Items are never touched: deleting an Invoice Item only detaches this
 // invoice via reverse-links, so partial-invoicing tracking on the PO side stays
 // intact. Children go first so a mid-failure can only leave harmless orphan
@@ -399,6 +462,14 @@ async function deleteInvoiceHandler(invoiceId) {
     return withOpsLabel("deleteInvoiceAction", async () => {
         const invoice = await getInvoiceById(invoiceId);
         if (!invoice) return { error: "That invoice no longer exists." };
+        if (invoice.purchaseRequests?.length) {
+            const standing = (await getPRsByRecordIds(invoice.purchaseRequests)).filter(
+                (pr) => waitStage(pr) !== WAIT_STAGE.none
+            );
+            if (standing.length > 0) {
+                return { error: RETROACTIVE_COPY.refusal.deleteInvoice(standing.map((pr) => pr.prId)) };
+            }
+        }
 
         try {
             const items = await getLinkedRecords(
@@ -463,5 +534,48 @@ async function acceptVarianceHandler(prevState, formData) {
         }
 
         redirect(`/invoices/${invoiceId}`);
+    });
+}
+
+// #674 — RAISE THE RETROACTIVE REQUEST for what this invoice charges beyond its orders: a draft
+// whose requester is the reader, covering every waiting item no draft holds, opened on
+// `/prs/new` where its items are lowered or removed and its signers named, as on any draft.
+//
+// NOT ADMIN, AND THAT IS THE POINT: the office recorded the invoice because it could not raise
+// the request, so the request is the site's. The reader must see the invoice — the walk the page
+// takes, `resolveInvoiceScope`, so one they may not see reads as not found, never as refused —
+// and reach its job's deliveries (`canAccessJobDeliveries`, inside `raiseRetroactiveRequest`),
+// the axis the overage request and the direct purchase's claim stood on before it. Everything
+// is read again here, so a request raised in another tab lands as a refusal and not a second
+// draft.
+//
+// A BARE BUTTON RATHER THAN #217's PREVIEW. That preview existed so a reader saw the invoice, its
+// unit prices and the file the quotation is taken from before becoming the requester; the
+// button stands on the invoice's own page, under all three.
+export async function raiseRetroactiveRequestAction(prevState, formData) {
+    return withOpsLabel("raiseRetroactiveRequestAction", async () => {
+        const user = await requireUser();
+        const invoiceId = String(formData.get("invoiceId") || "");
+        const invoice = invoiceId ? await getInvoiceById(invoiceId).catch(() => null) : null;
+        if (!invoice) return { error: "Invoice not found." };
+        const items = await getItemsByInvoice(invoice.id, { rowIds: invoice.invoiceItems || [] });
+        const { visible, poById, prById } = await resolveInvoiceScope(user, [invoice], items);
+        if (!visible.has(invoice.id)) return { error: "Invoice not found." };
+        const jobRecordId =
+            jobForInvoices({ invoices: [invoice], invoiceItems: items, poById, prById }).get(invoice.id) ?? null;
+
+        let result;
+        try {
+            result = await raiseRetroactiveRequest({ user, invoice, invoiceItems: items, jobRecordId });
+        } catch (err) {
+            console.error("raiseRetroactiveRequestAction failed", err);
+            return { error: "Couldn't open the request draft. Please try again." };
+        }
+        if (result.refusal) return { error: result.refusal };
+
+        // #140 — every write has landed, so Airtable holds the quotation's file and the Blob
+        // object can go; scheduled, which also survives the redirect below throwing.
+        after(() => confirmIngestThenDelete(result.blobCleanups));
+        redirect(`/prs/new?draft=${encodeURIComponent(result.pr.prId)}`);
     });
 }

@@ -29,8 +29,8 @@ and appeared nowhere, so a signer could not tell a request shipping to the usual
 place from one shipping somewhere else. It is ungated like every other line here.
 **A request raised before the field existed shows a dash**, and the 39 on this
 base all do: nothing was backfilled. **A mark sits beside the heading when this is
-not an ordinary request** — `Overage` or `Direct purchase`, the same two words the
-request list uses.
+not an ordinary request** — `Retroactive`, the same word the request list
+uses.
 
 **evidence — `Total Amount`.** The request's total, in the largest type on the
 page, in a bordered block of its own.
@@ -178,24 +178,12 @@ dims. The circles stay frozen where they got to, which is the honest record of
 how far it went. The caption is needed because the paused and not-reached colors
 read the same as a chain that never started.
 
-**When this request covers material a site bought directly:** one amber line at
-the top, in the same slot the overage banner uses, saying that the material was
-bought before any request existed, naming the vendor and their own invoice
-number, and then what approving it means — that it accepts a purchase already
-made rather than authorizing a new one. **That last clause is the point of the
-whole mark**: a signer's decision here is not whether to buy.
-
-**The overage kind has no such sentence, deliberately.** Its own banner is
-already at the top of the page and says more than a kind sentence could — how
-much arrived beyond which order, on which delivery. Two voices for one fact is
-what the shared slot exists to avoid, so the two kinds differ only in what fills
-it.
-
-**When this request covers an over-delivery, or one covers its own:** one or more
-amber banners at the very top, above the money. Every word is derived rather than
-stored, so withdrawing the request reopens the situation by itself. They stay
-after signature, because an overage request read on its own looks like a
-duplicate with no quotation of its own.
+**When this request is a retroactive one:** one amber line at the top, above the
+money, saying the vendor has already invoiced this material on the named invoice
+and no PO covered it, then what approving it means — it records a purchase already made — and that its PO isn't sent to the vendor. It names the vendor and
+the invoice the request was raised from, whose file is the quotation further down.
+**The middle clause is the point of the whole mark**: a signer's decision here is
+not whether to buy. It is drawn at every status, signed or not.
 
 **Six actions land here and none of them says so.** Submitting, approving,
 editing, returning for correction, generating the order and withdrawing all
