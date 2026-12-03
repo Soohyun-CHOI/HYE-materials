@@ -69,7 +69,7 @@ const OUR_URL = "https://abcdef123.public.blob.vercel-storage.com/quotation-Xy12
  */
 const ATTACHMENT_WRITERS = {
     "lib/airtable/quotations.js": { field: "File", writers: ["createQuotation"] },
-    "lib/airtable/invoices.js": { field: "File", writers: ["createInvoice"] },
+    "lib/airtable/invoices.js": { field: "File", writers: ["createInvoice", "replaceInvoiceFile"] },
     "lib/airtable/deliveries.js": { field: "Packing List File", writers: ["createDelivery", "replaceDeliveryPhoto"] },
     "lib/airtable/purchaseOrders.js": { field: "PO PDF File", writers: ["updatePO"] },
 };
@@ -107,6 +107,14 @@ const FILE_SOURCES = [
         writer: "createInvoice",
         source: "caller",
         what: "the invoice file on /invoices/new",
+    },
+    {
+        file: "app/invoices/[invoiceId]/actions.js",
+        fn: "updateInvoiceAction",
+        writer: "replaceInvoiceFile",
+        source: "caller",
+        firstWrites: ["updateInvoice"],
+        what: "the vendor's corrected invoice on /invoices/[invoiceId]/edit (#672)",
     },
     {
         file: "app/deliveries/new/actions.js",

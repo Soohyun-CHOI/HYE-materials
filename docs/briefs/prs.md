@@ -143,7 +143,9 @@ the status tones — it says what a request IS, not how far it has got — and t
 shared brief lists it among the distinctions that are not tones.
 
 **When an invoice on one of the reader's jobs charges for material no PO
-covers:** an amber strip between the heading and the filter bar. It carries a
+covers** — an item on no order, or one billed past its order that the office has
+asked the site about from the invoice's page (#672), which nothing lists before the
+ask: an amber strip between the heading and the filter bar. It carries a
 heading with a count — `N invoices are waiting for a retroactive request` — the
 line `Each charges for material no PO covers. Open the invoice to raise the request.`,
 and one row per invoice, the oldest entered first: the invoice ID as a link to the

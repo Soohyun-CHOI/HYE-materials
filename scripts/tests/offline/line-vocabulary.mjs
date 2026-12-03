@@ -380,6 +380,12 @@ const SURVIVING_IDENTIFIERS = {
     polyline: "the SVG element",
     strokeLinecap: "the SVG attribute",
     strokeLinejoin: "the SVG attribute",
+    decline: "the site turning down the office's ask for a retroactive request (#672), the `Declined` event",
+    declined: "the same, the `VARIANCE_EVENTS` key for the `Declined` row",
+    declinedBy: "the same, the lead of the line naming who declined",
+    declineSiteAsk: "the same, the function writing it",
+    declineSiteAskAction: "the same, the Server Action",
+    DeclineForm: "the same, the form taking the reason",
 };
 
 // #231 — likewise for the third name of one fact. Copy only, and with no phrase

@@ -5,15 +5,16 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { requireUser, withAdminAction } from "@/lib/authz";
 import { base, TABLES, getLinkedRecords } from "@/lib/airtable/client";
-import { getInvoiceById, updateInvoice } from "@/lib/airtable/invoices";
+import { getInvoiceById, replaceInvoiceFile, updateInvoice } from "@/lib/airtable/invoices";
 import { getJobByRecordId } from "@/lib/airtable/jobs";
 import { getPRsByRecordIds } from "@/lib/airtable/purchaseRequests";
 import { closedJobRefusal } from "@/lib/closedJob";
 import { RETROACTIVE_COPY } from "@/lib/retroactiveRequest";
-import { raiseRetroactiveRequest } from "@/lib/retroactiveRequest.server";
+import { askSiteForRequest, declineSiteAsk, raiseRetroactiveRequest } from "@/lib/retroactiveRequest.server";
 import { resolveInvoiceScope } from "@/lib/invoiceVisibility";
 import { jobForInvoices } from "@/lib/invoiceJob";
 import { confirmIngestThenDelete } from "@/lib/blobIngest";
+import { isOurBlobUrl } from "@/lib/fileSource";
 import { WAIT_STAGE, waitStage } from "@/lib/prWait";
 import { CANONICAL_UNITS } from "@/lib/units";
 import { createInvoiceItem, getItemsByInvoice, updateInvoiceItem } from "@/lib/airtable/invoiceItems";
@@ -36,11 +37,12 @@ import {
     ACCEPTANCE_COPY,
     ITEM_PRECISION_COPY,
     headerPrecisionRefusal,
-    isVarianceKind,
+    isAcceptableKind,
     isWholeCentPrice,
     isWholeQty,
 } from "@/lib/variance";
-import { acceptVariance, judgeInvoiceAgain, recordInvoiceItemsRemoved } from "@/lib/variance.server";
+import { acceptVariance, judgeInvoiceAgain, raiseWithVendor, recordInvoiceItemsRemoved } from "@/lib/variance.server";
+import { VARIANCE_WAIT_COPY, VENDOR_KINDS } from "@/lib/varianceWait";
 import { ITEMS_MISSING_COPY, invoiceItemsMissing } from "@/lib/invoiceItemsMissing";
 import { withOpsLabel } from "@/lib/airtableOps";
 
@@ -128,9 +130,21 @@ async function updateInvoiceHandler(prevState, formData) {
         // #674 — present only where the form drew the field, on an invoice charging no order.
         const jobId = formData.has("jobId") ? formData.get("jobId") || "" : null;
 
+        // #672 — THE VENDOR'S CORRECTED INVOICE, where the form uploaded one to replace the file:
+        // saved in the same press as the figures it corrects, so the file and what was typed from
+        // it never stand apart. Absent on every save that keeps the file.
+        const invoiceFileUrl = String(formData.get("invoiceFileUrl") || "");
+        const invoiceFileFilename = String(formData.get("invoiceFileFilename") || "");
+
         if (!vendorId) return { error: "Select a Vendor." };
         if (!issueDate) return { error: "Issue Date is required." };
         if (!invoiceTotal) return { error: "Invoice Total is required." };
+        // #438's refusal, `createInvoiceAction`'s words: a url on our Blob store, the file this
+        // form uploaded, or nothing is written. Among the refusals, before the first write.
+        if (invoiceFileUrl && !isOurBlobUrl(invoiceFileUrl)) {
+            console.error("updateInvoiceAction refused an invoice file url that is not on our Blob store");
+            return { error: "Attach the invoice file." };
+        }
         // Issue #405 — the same four figures as `createInvoiceAction`'s, and this
         // screen is the one that can refuse over a box nobody touched: every save
         // from here sends all four, so an invoice carrying an off-cent `Tariff` is
@@ -338,6 +352,7 @@ async function updateInvoiceHandler(prevState, formData) {
             plans.push({ item, position, plan, number });
         }
 
+        let replacedFile = null;
         try {
             await updateInvoice(invoice.id, {
                 vendorId,
@@ -352,6 +367,10 @@ async function updateInvoiceHandler(prevState, formData) {
                 salesTax: salesTax ? parseFloat(salesTax) : null,
                 ...jobWrite,
             });
+            // #672 — the corrected invoice's file, with the header it was typed from.
+            if (invoiceFileUrl) {
+                replacedFile = await replaceInvoiceFile(invoice.id, { url: invoiceFileUrl, filename: invoiceFileFilename });
+            }
 
             // Apply each item's edits to its own invoice items: every share it keeps takes the
             // item's name, unit price and remark with its own quantity; a share it gains is made
@@ -438,6 +457,24 @@ async function updateInvoiceHandler(prevState, formData) {
             return { error: "Something went wrong updating the invoice. Please try again." };
         }
 
+        // #140's step, `createInvoiceAction`'s shape: every write landed, so Airtable holds the
+        // corrected file and the uploaded object can go once its copy is confirmed. Outside the
+        // try, so a failed save keeps the object for the retry the still-open form re-submits.
+        if (replacedFile) {
+            after(() =>
+                confirmIngestThenDelete([
+                    {
+                        table: TABLES.INVOICES,
+                        recordId: invoice.id,
+                        field: "File",
+                        blobUrl: invoiceFileUrl,
+                        attachmentId: replacedFile.file?.[0]?.id,
+                        label: `invoice file ${invoice.invoiceId}`,
+                    },
+                ])
+            );
+        }
+
         redirect(`/invoices/${invoiceId}`);
     });
 }
@@ -517,8 +554,10 @@ async function acceptVarianceHandler(prevState, formData) {
         const itemRecordIds = formData.getAll("invoiceItemId").filter(Boolean);
         const reason = String(formData.get("reason") || "").trim();
 
-        if (!isVarianceKind(kind)) return { error: ACCEPTANCE_COPY.refusals.failed };
-        if (!reason) return { error: ACCEPTANCE_COPY.refusals.reason };
+        // #672 — a price variance or the totals: a quantity variance is not accepted.
+        if (!isAcceptableKind(kind)) return { error: ACCEPTANCE_COPY.refusals.failed };
+        // The reason's own refusal says so, and its form puts the caret back in the box (#522).
+        if (!reason) return { error: ACCEPTANCE_COPY.refusals.reason, refused: "reason" };
 
         const user = await requireUser();
         let result;
@@ -577,5 +616,108 @@ export async function raiseRetroactiveRequestAction(prevState, formData) {
         // object can go; scheduled, which also survives the redirect below throwing.
         after(() => confirmIngestThenDelete(result.blobCleanups));
         redirect(`/prs/new?draft=${encodeURIComponent(result.pr.prId)}`);
+    });
+}
+
+// #672 — THE OFFICE ASKS THE SITE FOR A RETROACTIVE REQUEST for one item's quantity variance: a
+// `Site asked` row and the item's `Site Asked At`, after which the item waits on the strip above
+// `/prs` and under this invoice's `Raise retroactive request`. Admin-only, as accepting is: asking
+// is the office's half of settling an invoice, and the control renders only where `user.isAdmin`
+// is (#185's pair). Returned, not thrown — `VarianceAcceptance.js` binds it — and a refusal about
+// the page being out of date refreshes as it refuses (#378).
+export const askSiteAction = withAdminAction(
+    () => ({ error: "Only an Admin can ask the site." }),
+    askSiteHandler
+);
+
+async function askSiteHandler(prevState, formData) {
+    return withOpsLabel("askSiteAction", async () => {
+        const invoiceId = String(formData.get("invoiceId") || "");
+        const itemRecordId = String(formData.get("invoiceItemId") || "");
+        const invoice = invoiceId ? await getInvoiceById(invoiceId).catch(() => null) : null;
+        if (!invoice) return { error: "Invoice not found." };
+        const user = await requireUser();
+        let result;
+        try {
+            result = await askSiteForRequest({ invoice, itemRecordId, recordedByUserId: user.id });
+        } catch (err) {
+            console.error("askSiteAction failed", err);
+            return { error: VARIANCE_WAIT_COPY.refusals.askSite };
+        }
+        if (result.stale) {
+            refresh();
+            return { error: VARIANCE_WAIT_COPY.refusals.stale };
+        }
+        redirect(`/invoices/${invoiceId}`);
+    });
+}
+
+// #672 — THE OFFICE MARKS ONE ITEM'S PRICE OR QUANTITY VARIANCE AS TAKEN UP WITH THE VENDOR: a
+// `Raised with vendor` row, which a corrected invoice clearing the variance ends, or for a price
+// an Admin's acceptance. Admin-only, returned, refreshing on a stale refusal — `askSiteAction`'s
+// shape for the same reasons.
+export const raiseWithVendorAction = withAdminAction(
+    () => ({ error: "Only an Admin can raise a variance with the vendor." }),
+    raiseWithVendorHandler
+);
+
+async function raiseWithVendorHandler(prevState, formData) {
+    return withOpsLabel("raiseWithVendorAction", async () => {
+        const invoiceId = String(formData.get("invoiceId") || "");
+        const kind = String(formData.get("kind") || "");
+        const itemRecordId = String(formData.get("invoiceItemId") || "");
+        if (!VENDOR_KINDS.includes(kind)) return { error: VARIANCE_WAIT_COPY.refusals.raiseWithVendor };
+        const user = await requireUser();
+        let result;
+        try {
+            result = await raiseWithVendor({ invoiceId, kind, itemRecordId, recordedByUserId: user.id });
+        } catch (err) {
+            console.error("raiseWithVendorAction failed", err);
+            return { error: VARIANCE_WAIT_COPY.refusals.raiseWithVendor };
+        }
+        if (result.stale) {
+            refresh();
+            return { error: VARIANCE_WAIT_COPY.refusals.stale };
+        }
+        redirect(`/invoices/${invoiceId}`);
+    });
+}
+
+// #672 — THE SITE DECLINES THE OFFICE'S ASK, with a reason: a `Declined` row, and the item's
+// `Site Asked At` emptied with it, so it leaves the strip and the variance is the office's again.
+//
+// NOT ADMIN, `raiseRetroactiveRequestAction`'s axis: who may decline the ask is who may answer it
+// with a request — a reader who sees the invoice (`resolveInvoiceScope`, the page's own walk, so
+// one outside their scope reads as not found) and reaches its job's deliveries, asked in
+// `declineSiteAsk`. The office passes the same gate. Everything is read again there, so an ask
+// already answered in another tab refreshes as it refuses (#378).
+export async function declineSiteAskAction(prevState, formData) {
+    return withOpsLabel("declineSiteAskAction", async () => {
+        const user = await requireUser();
+        const invoiceId = String(formData.get("invoiceId") || "");
+        const itemRecordId = String(formData.get("invoiceItemId") || "");
+        const reason = String(formData.get("reason") || "").trim();
+        if (!reason) return { error: VARIANCE_WAIT_COPY.refusals.reason, refused: "reason" };
+        const invoice = invoiceId ? await getInvoiceById(invoiceId).catch(() => null) : null;
+        if (!invoice) return { error: "Invoice not found." };
+        const items = await getItemsByInvoice(invoice.id, { rowIds: invoice.invoiceItems || [] });
+        const { visible, poById, prById } = await resolveInvoiceScope(user, [invoice], items);
+        if (!visible.has(invoice.id)) return { error: "Invoice not found." };
+        const jobRecordId =
+            jobForInvoices({ invoices: [invoice], invoiceItems: items, poById, prById }).get(invoice.id) ?? null;
+
+        let result;
+        try {
+            result = await declineSiteAsk({ user, invoice, jobRecordId, itemRecordId, reason });
+        } catch (err) {
+            console.error("declineSiteAskAction failed", err);
+            return { error: VARIANCE_WAIT_COPY.refusals.decline };
+        }
+        if (result.refusal) return { error: result.refusal };
+        if (result.stale) {
+            refresh();
+            return { error: VARIANCE_WAIT_COPY.refusals.stale };
+        }
+        redirect(`/invoices/${invoiceId}`);
     });
 }

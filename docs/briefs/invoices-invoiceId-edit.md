@@ -100,13 +100,22 @@ that changes a split the reader changed, the save is refused before anything is 
 `INVOICE_SPREAD_COPY.stale`, naming the orders, and the page is drawn again with the
 figures the save read. What the reader changed stays.
 
-**When an Admin has accepted one:** `Price variance · Accepted` or
-`Quantity variance · Accepted` in green, and under it
+**When an Admin has accepted one:** `Price variance · Accepted` in green — a quantity
+variance is not accepted since #672 — and under it
 `Changing the figures it was accepted on reopens it.` — because this screen is where that
-happens: a save that moves the item's unit price (for a price variance) or its quantity
-(for a quantity variance), or the totals the totals difference was accepted on, opens the
-variance again on the invoice's page, and one that leaves no variance clears it. A save
-that moves neither leaves it accepted.
+happens: a save that moves the item's unit price, or the totals the totals difference was
+accepted on, opens the variance again on the invoice's page, and one that leaves no
+variance clears it. A save that moves neither leaves it accepted.
+
+**The `Invoice File` section (#672)**, under the header fields: the line
+`If the vendor sent a corrected invoice, attach it here and update the figures below. It
+replaces the current file when you save.`, then `Current file: {filename}` and a file
+control. A file picked uploads at once, in the entry form's words — `Uploading {name}...`,
+`Uploaded {name}` linking the upload, or `Upload failed: {error}. The current file is
+kept.` — and `Save changes` reads `Uploading file...` and waits until it lands. The save
+replaces the file and writes the figures in one press, so the file and what was typed from
+it never stand apart; a variance the corrected figures leave clears, and with it a wait on
+the vendor or the site. A save with no file picked keeps the one on file.
 
 **When the invoice charges no order (#674):** a `Job (optional)` select under the
 header fields, with the line

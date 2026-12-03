@@ -96,6 +96,15 @@ const CLEANUP_SITES = [
         outsideTry: true,
         attachmentId: true,
     },
+    // #672 — the corrected invoice replacing the file, on the edit's save.
+    {
+        file: "app/invoices/[invoiceId]/actions.js",
+        fn: "updateInvoiceAction",
+        cleansUp: true,
+        scheduled: true,
+        outsideTry: true,
+        attachmentId: true,
+    },
     {
         file: "lib/poPdf.js",
         fn: "generateAndAttachPOPdf",

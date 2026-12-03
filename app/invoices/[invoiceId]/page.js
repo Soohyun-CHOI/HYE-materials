@@ -36,6 +36,9 @@ import { jobForInvoices } from "@/lib/invoiceJob";
 import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { canViewPR } from "@/lib/prVisibility";
 import { WAIT_COPY } from "@/lib/prWait";
+import { PR_KIND_COPY, prKind } from "@/lib/prKind";
+// #672 — what a variance waits on, the site or the vendor, and what may be done about it here.
+import { VARIANCE_WAIT_COPY, varianceWaits } from "@/lib/varianceWait";
 import { getUserByRecordId, getUsersByRecordIds } from "@/lib/airtable/users";
 import { getInvoiceVarianceLogEntries } from "@/lib/airtable/invoiceVarianceLog";
 // #382 — the first name, which is what a screen REPORTING a person prints. The
@@ -238,19 +241,20 @@ async function renderInvoiceDetailPage({ params }) {
     const mayChargeBeyond =
         items.some((it) => !it.poItem?.[0]) ||
         reconciliation.orderedItems.some((p) => (p.invoicedQty || 0) > (p.qty || 0));
-    const waiting = mayChargeBeyond
-        ? waitingItems(
-              (
-                  await getCoverage({
-                      invoices: [invoice],
-                      invoiceItems: items,
-                      orderedItems: reconciliation.orderedItems,
-                      siblings: reconciliation.invoiceItemRows,
-                      requests: raised,
-                  })
-              ).coverage
-          )
-        : [];
+    // #672 — the coverage is kept whole, not only what waits: a quantity variance's chip and
+    // controls read its item's entry, whether the office has asked yet or not.
+    const coverage = mayChargeBeyond
+        ? (
+              await getCoverage({
+                  invoices: [invoice],
+                  invoiceItems: items,
+                  orderedItems: reconciliation.orderedItems,
+                  siblings: reconciliation.invoiceItemRows,
+                  requests: raised,
+              })
+          ).coverage
+        : new Map();
+    const waiting = waitingItems(coverage);
     const chargesNoOrder = items.every((it) => !it.poItem?.[0]);
     // Whether a delivery can answer anything here yet: not on an invoice charging no order,
     // which waits on a retroactive request's order instead. One with no items keeps its question.
@@ -339,6 +343,61 @@ async function renderInvoiceDetailPage({ params }) {
             ? { ...note, byName: userName(personById.get(note.by)) || null }
             : note;
     };
+    // #672 — what each price or quantity variance waits on, and what the reader may do about it:
+    // `lib/varianceWait.js` decides, from the log this page already read, each item's
+    // `Site Asked At` and its coverage above, so a wait costs no query. Resolved here, as the
+    // note is: each line's name off the people read with the log — whoever asked, declined or
+    // raised it wrote a row there — and a request's chip off `raisedShown`, which names and
+    // links only what the reader may open. The office asks and raises; who may decline is who
+    // may raise the request (`canRaise`'s job), asked only once something waits, which an
+    // ask that stands with nothing covering it always does.
+    const siteAskedAtOf = new Map(items.map((it) => [it.id, it.siteAskedAt ?? null]));
+    const shownById = new Map(raisedShown.map((pr) => [pr.id, pr]));
+    const mayAnswerAsk = waiting.length > 0 && canAccessJobDeliveries(user, jobRecordId);
+    const resolveChip = (chip) => {
+        if (chip.text) return { key: chip.key, text: chip.text };
+        const { cover } = chip;
+        const shown = shownById.get(cover.prRecordId);
+        if (chip.stage === "draft") {
+            const person =
+                cover.requesterId === user.id ? user : (personById.get(cover.requesterId) ?? holderPerson);
+            const href =
+                shown && cover.requesterId === user.id ? `/prs/new?draft=${encodeURIComponent(cover.prId)}` : null;
+            return { key: chip.key, text: WAIT_COPY.draftChip(userName(person) || null), href };
+        }
+        return {
+            key: chip.key,
+            text: VARIANCE_WAIT_COPY.stage[chip.stage](cover.prId),
+            href: shown ? `/prs/${cover.prId}` : null,
+        };
+    };
+    const waitsFor = (kind, share, state) => {
+        const waits = varianceWaits({
+            kind,
+            state,
+            entries: invoiceVarianceLog,
+            itemRecordId: share.id,
+            siteAskedAt: siteAskedAtOf.get(share.id) ?? null,
+            coverage: coverage.get(share.id),
+            today,
+            office: user.isAdmin,
+            site: mayAnswerAsk,
+        });
+        return {
+            controls: waits.controls,
+            chips: waits.chips.map(resolveChip),
+            // A line naming somebody carries `by`, null where its row names nobody; one that
+            // names nobody — a withdrawn request reopening it — carries none.
+            notes: waits.notes.map(({ by, ...line }) =>
+                by === undefined ? line : { ...line, byName: userName(personById.get(by)) || null }
+            ),
+        };
+    };
+    // #672 — a share on the order a retroactive request from this invoice generated, marked as
+    // `/pos` marks that order, so the item's two orders say which one recorded the purchase.
+    const retroactiveOrders = new Map(
+        raised.flatMap((pr) => (pr.purchaseOrders || []).map((id) => [id, PR_KIND_COPY.chip[prKind(pr)]]))
+    );
     const totalsState = varianceState(invoice, "totals");
     const totalsFigures = [
         formatUSD(invoice.invoiceTotal),
@@ -612,6 +671,7 @@ async function renderInvoiceDetailPage({ params }) {
                                             note={noteFor(kind, [share.id], state)}
                                             canAccept={user.isAdmin}
                                             figures={figuresFor(kind, share)}
+                                            waits={waitsFor(kind, share, state)}
                                         />
                                     ) : null;
                                 });
@@ -630,6 +690,11 @@ async function renderInvoiceDetailPage({ params }) {
                                             {!p.split && named && p.shares[0]?.poId && (
                                                 <span className="ml-1 text-xs text-zinc-500">{p.shares[0].poId}</span>
                                             )}
+                                            {!p.split && named && retroactiveOrders.get(p.shares[0]?.poRecordId) && (
+                                                <span className="ml-1 rounded bg-zinc-200 px-1.5 py-0.5 text-xs text-zinc-700">
+                                                    {retroactiveOrders.get(p.shares[0].poRecordId)}
+                                                </span>
+                                            )}
                                             {!p.split && marks(p.shares[0])}
                                         </td>
                                         <td className="py-1 pr-2">{p.size}</td>
@@ -645,6 +710,12 @@ async function renderInvoiceDetailPage({ params }) {
                                             <tr key={share.id} className="text-zinc-600">
                                                 <td className="py-0.5 pr-2 pl-4">
                                                     {named && share.poId}
+                                                    {/* #672 — the order a retroactive request from this invoice generated. */}
+                                                    {named && retroactiveOrders.get(share.poRecordId) && (
+                                                        <span className="ml-1 rounded bg-zinc-200 px-1.5 py-0.5 text-xs text-zinc-700">
+                                                            {retroactiveOrders.get(share.poRecordId)}
+                                                        </span>
+                                                    )}
                                                     {/* #674 — the part of the item no order covers yet. */}
                                                     {!share.onOrder && (
                                                         <span className="rounded bg-zinc-200 px-2 py-0.5 text-xs text-zinc-700">

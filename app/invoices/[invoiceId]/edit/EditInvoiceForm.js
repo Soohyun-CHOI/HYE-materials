@@ -2,6 +2,8 @@
 
 import { startTransition, useActionState, useState } from "react";
 import Link from "next/link";
+import { upload } from "@vercel/blob/client";
+import { refuseOversizeUpload } from "@/lib/uploadLimit";
 import { updateInvoiceAction } from "../actions";
 import { ACCEPTANCE_COPY, ITEM_VARIANCE_KINDS, VARIANCE_COPY } from "@/lib/variance";
 import {
@@ -45,6 +47,12 @@ const fieldClass =
 // #674 — AN ITEM NOT ON A PO (`notOnPO`) HAS NO SPLIT: its name, size, maker, unit and quantity
 // are typed, as on the entry form, and saved as typed (`mode: "typed"`). An invoice charging no
 // order also takes its Job here, from `jobs`, which the page hands down only for such an invoice.
+//
+// #672 — AND THE VENDOR'S CORRECTED INVOICE. A variance raised with the vendor ends when the
+// vendor sends the invoice again and the office enters it over this one: the new file here, the
+// new figures in the fields, saved together in one press (`updateInvoiceAction`), so the file
+// and what was typed from it never stand apart. The upload is the entry form's — its size guard,
+// its route, its words — and a save waits for it; a save with no new file keeps the one on file.
 const splitParts = (split) => Object.entries(split || {}).map(([orderedItemId, qty]) => ({ orderedItemId, qty }));
 
 // The saved shares the split shows and changes: those on an ordered item the item may be on.
@@ -60,6 +68,23 @@ const NOT_ON_PO_ENTRY = { key: NOT_ON_PO_KEY, qty: 0 };
 
 export default function EditInvoiceForm({ invoice, positions, orderedItems, vendors, jobs }) {
     const [state, formAction, pending] = useActionState(updateInvoiceAction, null);
+    // #672 — the corrected invoice, as the entry form holds its file: idle, uploading, done, error.
+    const [newFile, setNewFile] = useState({ status: "idle" });
+    async function acceptFile(file) {
+        if (!file) return;
+        setNewFile({ status: "uploading", filename: file.name });
+        try {
+            refuseOversizeUpload(file);
+            const blob = await upload(file.name, file, {
+                access: "public",
+                handleUploadUrl: "/api/invoices/upload",
+            });
+            setNewFile({ status: "done", url: blob.url, filename: file.name });
+        } catch (err) {
+            setNewFile({ status: "error", filename: file.name, error: err.message });
+        }
+    }
+    const currentFileName = invoice.file?.[0]?.filename ?? null;
     // #665 — THE ACTION IS HANDED THE FORM RATHER THAN TAKING IT, so React's reset of a form
     // after its action has no form to reset. Taking it, a refusal put every header field back
     // on its `defaultValue` — the saved one — while the items, which are state, kept what was
@@ -68,6 +93,7 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
     function handleSubmit(event) {
         event.preventDefault();
         if (pending) return; // a second press while the first is on its way
+        if (newFile.status === "uploading") return; // #672 — the corrected file is not on our store yet
         const form = new FormData(event.currentTarget);
         startTransition(() => formAction(form));
     }
@@ -284,6 +310,46 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
                         />
                     </div>
                 </div>
+            </div>
+
+            {/* #672 — the vendor's corrected invoice, replacing the file on save. */}
+            <div>
+                <h2 className="text-lg font-semibold">Invoice File</h2>
+                <p className="text-sm text-zinc-600">
+                    If the vendor sent a corrected invoice, attach it here and update the figures below.
+                    It replaces the current file when you save.
+                </p>
+                <div className="mt-2 space-y-2">
+                    {currentFileName && <p className="text-sm text-zinc-500">Current file: {currentFileName}</p>}
+                    <input
+                        type="file"
+                        accept="application/pdf,image/jpeg,image/png"
+                        onChange={(e) => acceptFile(e.target.files?.[0])}
+                        className="block text-sm"
+                    />
+                    {newFile.status === "uploading" && (
+                        <p className="text-sm text-zinc-500">Uploading {newFile.filename}...</p>
+                    )}
+                    {newFile.status === "done" && (
+                        <p className="text-sm text-green-700">
+                            Uploaded{" "}
+                            <a href={newFile.url} target="_blank" rel="noreferrer" className="underline">
+                                {newFile.filename}
+                            </a>
+                        </p>
+                    )}
+                    {newFile.status === "error" && (
+                        <p className="text-sm text-red-600">
+                            Upload failed: {newFile.error}. The current file is kept.
+                        </p>
+                    )}
+                </div>
+                {newFile.status === "done" && (
+                    <>
+                        <input type="hidden" name="invoiceFileUrl" value={newFile.url} />
+                        <input type="hidden" name="invoiceFileFilename" value={newFile.filename} />
+                    </>
+                )}
             </div>
 
             {/* #674 — the Job of an invoice charging no order: the one it holds, or none, and the
@@ -533,10 +599,10 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
             <div className="flex flex-row-reverse items-center gap-3">
                 <button
                     type="submit"
-                    disabled={pending}
+                    disabled={pending || newFile.status === "uploading"}
                     className="rounded bg-foreground px-3 py-2 text-sm text-background disabled:opacity-50"
                 >
-                    {pending ? "Saving..." : "Save changes"}
+                    {pending ? "Saving..." : newFile.status === "uploading" ? "Uploading file..." : "Save changes"}
                 </button>
                 <Link href={`/invoices/${invoice.invoiceId}`} className="text-sm underline">
                     Cancel

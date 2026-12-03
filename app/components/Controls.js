@@ -113,6 +113,10 @@ export function useFormBusy() {
  * hidden. The first control in it that is drawn and in the tab order takes focus; it is asked
  * once the refusal has rendered, which is why the press hands its form over rather than
  * focusing at once.
+ *
+ * A `textarea` is one of them (#672): the `Reason` box an invoice's `Accept` and `Decline` open
+ * is one, marked by its own form, which hands the form over once the action's refusal of a
+ * blank reason has rendered.
  */
 export function useRefusalFocus() {
     const formRef = useRef(null);
@@ -121,7 +125,7 @@ export function useRefusalFocus() {
         const form = formRef.current;
         if (asked === 0 || !form) return;
         for (const field of form.querySelectorAll("[data-refused]")) {
-            const target = [...field.querySelectorAll("input, button, [tabindex]")].find(
+            const target = [...field.querySelectorAll("input, textarea, button, [tabindex]")].find(
                 (element) => element.tabIndex >= 0 && element.type !== "hidden" && element.getClientRects().length > 0
             );
             if (target) {
