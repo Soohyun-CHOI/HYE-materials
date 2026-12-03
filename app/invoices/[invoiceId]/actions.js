@@ -7,7 +7,17 @@ import { base, TABLES, getLinkedRecords } from "@/lib/airtable/client";
 import { getInvoiceById, updateInvoice } from "@/lib/airtable/invoices";
 import { createInvoiceItem, getItemsByInvoice, updateInvoiceItem } from "@/lib/airtable/invoiceItems";
 import { getPOByRecordId } from "@/lib/airtable/purchaseOrders";
-import { editableShares, invoicePositions, planShareEdits } from "@/lib/invoiceSpread";
+import {
+    INVOICE_SPREAD_COPY,
+    apartFromInvoice,
+    invoicePositions,
+    planShareEdits,
+    positionCandidates,
+    splitSum,
+    spreadInvoiceItems,
+    spreadSignature,
+} from "@/lib/invoiceSpread";
+import { itemLabel } from "@/lib/materialIdentity";
 import { getSpreadOrderedItems } from "@/lib/invoiceSpread.server";
 import { destroyInvoiceVarianceLogEntries } from "@/lib/airtable/invoiceVarianceLog";
 import {
@@ -127,19 +137,42 @@ async function updateInvoiceHandler(prevState, formData) {
             invoiceTotal: parseFloat(invoiceTotal),
         });
         if (headerRefusal) return { error: headerRefusal };
-        // #660 — AN ITEM IS THE VENDOR'S, WITH A QUANTITY PER ORDER WHERE IT TAKES ONE. A share's
-        // quantity left blank is nothing, which removes it; what an item adds up to is checked
-        // below, once what it stands on is read.
+        // #660 — AN ITEM IS THE VENDOR'S. #665 — WITH ONE QUANTITY, AND ITS SPLIT BY PO IN ONE OF
+        // THREE STATES (`mode`): `saved`, as stored, which this save reads again rather than
+        // taking from the form; `poured`, a new quantity spread oldest order first; `hand`, a
+        // split set in the form's boxes, every part a whole number and all of them adding up to
+        // the quantity — the vendor's figure, which a split divides and never changes. Anything
+        // else a request names is `saved`.
         for (const item of items) {
+            item.mode = item.mode === "poured" || item.mode === "hand" ? item.mode : "saved";
             if (!item.itemName || !item.unitPrice) {
                 return { error: "Every item needs a name, quantity, and unit price." };
             }
             // Issue #254 — the same refusal as `createInvoiceAction`'s, and this
             // screen needs it more: both figures are freely editable here, where the
             // create form at least freezes the price to the ordered item.
-            for (const share of item.shares || []) {
-                const qty = share.qty === "" || share.qty == null ? 0 : parseFloat(share.qty);
+            if (item.mode !== "saved") {
+                const qty = parseFloat(item.qty);
+                if (!(qty > 0)) return { error: "Every item needs a name, quantity, and unit price." };
                 if (!isWholeQty(qty)) return { error: ITEM_PRECISION_COPY.qty };
+            }
+            if (item.mode === "hand") {
+                if (!Array.isArray(item.split)) return { error: INVOICE_SPREAD_COPY.choiceGone };
+                for (const part of item.split) {
+                    const n = part?.qty === "" || part?.qty == null ? 0 : parseFloat(part.qty);
+                    if (!isWholeQty(n)) return { error: ITEM_PRECISION_COPY.qty };
+                }
+                const sum = splitSum(item.split);
+                if (sum !== parseFloat(item.qty)) {
+                    return {
+                        error: INVOICE_SPREAD_COPY.splitMismatchRefusal({
+                            label: itemLabel(item),
+                            sum,
+                            total: parseFloat(item.qty),
+                            unit: item.unit,
+                        }),
+                    };
+                }
             }
             if (!isWholeCentPrice(parseFloat(item.unitPrice))) {
                 return { error: ITEM_PRECISION_COPY.unitPrice };
@@ -170,33 +203,85 @@ async function updateInvoiceHandler(prevState, formData) {
 
         // #660 — WHAT EACH ITEM STANDS ON, READ BEFORE ANY WRITE, and the writes planned from
         // it: the invoice's items off the ids it carries, its orders, and their ordered items,
-        // so a quantity per order can only land on an ordered item of the item's own material
-        // at its own ordered price on one of this invoice's orders (`editableShares`). An item
-        // the form sent that is not one of this invoice's is ignored, never written — the rule
-        // this action always had for a row. An item left adding up to nothing is refused here,
+        // so a share can only land on an ordered item of the item's own material at its own
+        // ordered price on one of this invoice's orders (`positionCandidates`). An item the form
+        // sent that is not one of this invoice's is ignored, never written — the rule this
+        // action always had for a row. An item left adding up to nothing is refused here,
         // before the header is touched.
         const existing = await getItemsByInvoice(invoice.id, { rowIds: invoice.invoiceItems || [] });
         const poRecordIds = [...new Set(existing.map((it) => it.po?.[0]).filter(Boolean))];
         const orders = await Promise.all(poRecordIds.map((id) => getPOByRecordId(id)));
         const orderedItems = await getSpreadOrderedItems(orders);
         const orderedItemById = new Map(orderedItems.map((o) => [o.id, o]));
-        const thisInvoiceOn = new Map();
-        for (const it of existing) {
-            const id = it.poItem?.[0];
-            if (id) thisInvoiceOn.set(id, (thisInvoiceOn.get(id) || 0) + (it.qty || 0));
+        const positionList = invoicePositions({ items: existing, orderedItemById });
+        const submittedByKey = new Map(items.map((item) => [item.key, item]));
+
+        // #665 — EVERY ITEM SPREAD AGAIN, AS THE PAGE SPREAD IT, OVER THIS READ: the ordered items
+        // as other invoices left them (`apartFromInvoice`), each item in the order written taking
+        // what the ones above left — a saved item its split as stored now, a poured one its new
+        // quantity oldest order first, a hand one its split as given. WHAT IS WRITTEN IS WHAT THE
+        // FORM SHOWED, OR NOTHING: for every item the reader changed, the form sent the spread it
+        // showed (`spreadSignature`), and where this read gives a different one, another invoice
+        // or another edit moved what is left on those orders in between. The save is refused
+        // before its first write and the page refreshed with it (#378), so the split under the
+        // item becomes the one the next press writes, and the reader's changes, which are the
+        // form's state, stay.
+        const within = positionList.map((position) => positionCandidates({ position, orderedItems }).map((o) => o.id));
+        const spread = spreadInvoiceItems({
+            entries: positionList.map((position, index) => {
+                const item = submittedByKey.get(position.key);
+                const mode = item?.mode ?? "saved";
+                const split =
+                    mode === "saved"
+                        ? position.shares
+                              .filter((s) => s.orderedItem && within[index].includes(s.orderedItem.id))
+                              .map((s) => ({ orderedItemId: s.orderedItem.id, qty: s.qty }))
+                        : mode === "hand"
+                          ? item.split
+                          : null;
+                return {
+                    key: position.key,
+                    within: within[index],
+                    qty: mode === "saved" ? splitSum(split) : parseFloat(item.qty),
+                    ...(split ? { split } : {}),
+                };
+            }),
+            orderedItems: apartFromInvoice({ orderedItems, items: existing }),
+        });
+        if (spread.some((s) => s.foreign)) return { error: INVOICE_SPREAD_COPY.choiceGone };
+        const moved = positionList
+            .map((position, index) => ({ item: submittedByKey.get(position.key), result: spread[index] }))
+            .filter(({ item, result }) => item && item.mode !== "saved" && spreadSignature(result) !== item.shown);
+        if (moved.length > 0) {
+            const poIds = [
+                ...new Set(moved.flatMap(({ result }) => result.candidates.map((c) => c.orderedItem.poId)).filter(Boolean)),
+            ];
+            refresh();
+            return { error: INVOICE_SPREAD_COPY.stale(poIds) };
         }
-        const positions = new Map(invoicePositions({ items: existing, orderedItemById }).map((p) => [p.key, p]));
+
         const nextPosition =
             Math.max(0, ...existing.map((it) => (typeof it.position === "number" ? it.position : 0))) + 1;
         const plans = [];
-        for (const item of items) {
-            const position = positions.get(item.key);
-            if (!position) continue;
-            const candidates = editableShares({ position, orderedItems, thisInvoiceOn }).map((e) => e.orderedItem.id);
+        for (const [index, position] of positionList.entries()) {
+            const item = submittedByKey.get(position.key);
+            if (!item) continue;
+            // The writes that make the item's shares the spread above: each candidate's quantity
+            // on the share already there, or on one made. A share no candidate holds — only a
+            // hand edit in Airtable makes one — is not named, and stays as it is.
+            const existingShares = position.shares.map((s) => ({
+                id: s.id,
+                orderedItemId: s.orderedItem?.id ?? null,
+                qty: s.qty,
+            }));
             const plan = planShareEdits({
-                existing: position.shares.map((s) => ({ id: s.id, orderedItemId: s.orderedItem?.id ?? null, qty: s.qty })),
-                candidates,
-                submitted: item.shares,
+                existing: existingShares,
+                candidates: within[index],
+                submitted: spread[index].candidates.map((c) => ({
+                    invoiceItemId: existingShares.find((s) => s.orderedItemId === c.orderedItem.id)?.id ?? null,
+                    orderedItemId: c.orderedItem.id,
+                    qty: c.qty,
+                })),
             });
             if (plan.total <= 0) return { error: "Every item needs a name, quantity, and unit price." };
             // A row made by hand holds no `Position`; a share added beside it takes a number,
@@ -284,8 +369,8 @@ async function updateInvoiceHandler(prevState, formData) {
             // updated and others not. Since #660 a save also makes and removes
             // invoice items, so a failure can leave an item with a share made and
             // another not yet moved; every row it leaves names an ordered item of
-            // the item's own choice, so the invoice reads as one quantity per order
-            // the office can see and correct, and a re-submit of the same form
+            // the item's own choice, so the invoice reads as a split by PO the
+            // office can see and correct, and a re-submit of the same form
             // plans against what landed. The final variance pass above keeps the
             // flags consistent with whatever landed on success.
             console.error("updateInvoiceAction failed", err);

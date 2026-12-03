@@ -1,10 +1,18 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import Link from "next/link";
 import { updateInvoiceAction } from "../actions";
 import { ACCEPTANCE_COPY, ITEM_VARIANCE_KINDS, VARIANCE_COPY } from "@/lib/variance";
-import { INVOICE_SPREAD_COPY } from "@/lib/invoiceSpread";
+import {
+    INVOICE_SPREAD_COPY,
+    shareLabel,
+    splitSum,
+    spreadInvoiceItems,
+    spreadSignature,
+    spreadWarnings,
+} from "@/lib/invoiceSpread";
+import InvoiceItemSplit from "../../InvoiceItemSplit";
 
 const inputClass =
     "rounded border border-zinc-300 px-2 py-1";
@@ -16,50 +24,111 @@ const fieldClass =
 // (reference-only, shown disabled), and adding/removing items is out of scope here
 // (delete + recreate for those).
 //
-// #660 — AN ITEM IS THE VENDOR'S AS IT WAS WRITTEN, AND ONE ON MORE THAN ONE ORDER TAKES A
-// QUANTITY PER ORDER. The page hands down each item (`Invoice Items."Position"`) with a share
-// per ordered item it may be spread over — its material at its ordered price, on the invoice's
-// orders (`lib/invoiceSpread.js:editableShares`) — so the office can move quantity between
-// orders, or onto one the save spread nothing to. A share set to nothing is removed on save
-// and a share given a quantity is made; the name, the unit price and the remark are the
-// item's, written on every share. `updateInvoiceAction` plans the writes with
-// `planShareEdits` against what it reads, so this form's figures are a request.
-export default function EditInvoiceForm({ invoice, positions, vendors }) {
+// #660 — AN ITEM IS THE VENDOR'S AS IT WAS WRITTEN. The page hands down each item
+// (`Invoice Items."Position"`) with the ordered items it may be on — its material at its
+// ordered price, on the invoice's orders (`lib/invoiceSpread.js:positionCandidates`) — and its
+// saved split over them. The name, the unit price and the remark are the item's, written on
+// every share.
+//
+// #665 — ONE QUANTITY, AND ITS SPLIT BY PO FOLDED UNDER IT, as the entry form draws an item
+// (`../../InvoiceItemSplit.js`). An item is in one of three states (`mode`): `saved`, its split
+// as stored; `poured`, its quantity changed and spread again oldest order first, as the entry
+// form spreads; `hand`, its split set in the open boxes, which has to add up to the quantity.
+// The figures are the page's — the ordered items as other invoices left them — and only the
+// reader's changes are state, so a save refused because the figures moved refreshes the page
+// and keeps them. `updateInvoiceAction` spreads every item again over a fresh read and writes
+// only what this form showed.
+const splitParts = (split) => Object.entries(split || {}).map(([orderedItemId, qty]) => ({ orderedItemId, qty }));
+
+// The saved shares the split shows and changes: those on an ordered item the item may be on.
+// Any other — only a hand edit in Airtable makes one — is drawn and kept as it is.
+const savedOn = (p) => p.saved.filter((s) => s.orderedItemId && p.within.includes(s.orderedItemId));
+const keptAsIs = (p) => p.saved.filter((s) => !s.orderedItemId || !p.within.includes(s.orderedItemId));
+// An item's quantity: the saved split's total until the reader changes it. Read off the page and
+// not kept, so a refusal that refreshes the page shows what is saved now.
+const quantityOf = (p, it) =>
+    it.mode === "saved" ? String(savedOn(p).reduce((sum, s) => sum + (s.qty || 0), 0)) : it.qty;
+
+export default function EditInvoiceForm({ invoice, positions, orderedItems, vendors }) {
     const [state, formAction, pending] = useActionState(updateInvoiceAction, null);
+    // #665 — THE ACTION IS HANDED THE FORM RATHER THAN TAKING IT, so React's reset of a form
+    // after its action has no form to reset. Taking it, a refusal put every header field back
+    // on its `defaultValue` — the saved one — while the items, which are state, kept what was
+    // typed: a save refused as out of date lost the reader's header changes. The entry form's
+    // shape.
+    function handleSubmit(event) {
+        event.preventDefault();
+        if (pending) return; // a second press while the first is on its way
+        const form = new FormData(event.currentTarget);
+        startTransition(() => formAction(form));
+    }
 
     const [items, setItems] = useState(
         positions.map((p) => ({
-            key: p.key,
             itemName: p.itemName ?? "",
-            size: p.size ?? "",
-            maker: p.maker ?? "",
-            unit: p.unit ?? "",
             unitPrice: p.unitPrice ?? "",
             remark: p.remark ?? "",
-            perOrder: p.perOrder,
-            shares: p.shares.map((s) => ({ ...s, qty: s.qty ?? 0 })),
+            qty: "",
+            mode: "saved",
+            split: null,
+            splitOpen: false,
         }))
     );
 
+    // Each item's spread: the saved split, the quantity poured, or the hand split — every item
+    // in the order written, each taking what the ones above it left, as on the entry form.
+    const spread = spreadInvoiceItems({
+        entries: positions.map((p, i) => {
+            const it = items[i];
+            const split =
+                it.mode === "saved"
+                    ? savedOn(p).map((s) => ({ orderedItemId: s.orderedItemId, qty: s.qty }))
+                    : it.mode === "hand"
+                      ? splitParts(it.split)
+                      : null;
+            return { key: p.key, within: p.within, qty: parseFloat(quantityOf(p, it)) || 0, ...(split ? { split } : {}) };
+        }),
+        orderedItems,
+    });
+
     function updateItem(index, field, value) {
-        setItems((prev) => prev.map((it, i) => (i === index ? { ...it, [field]: value } : it)));
+        setItems((prev) =>
+            prev.map((it, i) => {
+                if (i !== index) return it;
+                // A new quantity is poured again, oldest order first.
+                return field === "qty" ? { ...it, qty: value, mode: "poured", split: null } : { ...it, [field]: value };
+            })
+        );
     }
 
-    function updateShare(index, shareIndex, value) {
+    // One order's box in an open split. The first change takes the split as shown and sets the
+    // one box, so the other orders keep what the reader was looking at.
+    function updateShare(index, orderedItemId, value) {
+        const current =
+            items[index].mode === "hand"
+                ? items[index].split
+                : Object.fromEntries((spread[index]?.candidates || []).map((c) => [c.orderedItem.id, String(c.qty)]));
         setItems((prev) =>
             prev.map((it, i) =>
                 i === index
-                    ? { ...it, shares: it.shares.map((s, j) => (j === shareIndex ? { ...s, qty: value } : s)) }
+                    ? {
+                          ...it,
+                          qty: quantityOf(positions[i], it),
+                          mode: "hand",
+                          split: { ...current, [orderedItemId]: value },
+                      }
                     : it
             )
         );
     }
 
-    const totalOf = (it) => it.shares.reduce((sum, s) => sum + (parseFloat(s.qty) || 0), 0);
-    const itemsSubtotal = items.reduce((sum, it) => sum + totalOf(it) * (parseFloat(it.unitPrice) || 0), 0);
+    const itemsSubtotal = items.reduce(
+        (sum, it, i) => sum + (parseFloat(quantityOf(positions[i], it)) || 0) * (parseFloat(it.unitPrice) || 0),
+        0
+    );
 
     return (
-        <form action={formAction} className="mt-6 space-y-8">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-8">
             {state?.error && (
                 <p className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
                     {state.error}
@@ -206,11 +275,19 @@ export default function EditInvoiceForm({ invoice, positions, vendors }) {
                 <h2 className="text-lg font-semibold">Items</h2>
                 <p className="text-sm text-zinc-600">{INVOICE_SPREAD_COPY.editIntro}</p>
                 <div className="mt-2 space-y-3">
-                    {items.map((it, i) => {
-                        const total = totalOf(it);
+                    {positions.map((p, i) => {
+                        const it = items[i];
+                        const qty = quantityOf(p, it);
+                        const total = parseFloat(qty) || 0;
                         const amount = total * (parseFloat(it.unitPrice) || 0);
+                        const itemSpread = spread[i];
+                        const handSum = it.mode === "hand" ? splitSum(splitParts(it.split)) : null;
+                        // A part's id is its ordered item's, or for a share kept as it is, its own.
+                        const badgesFor = (id) => (
+                            <VarianceBadges share={p.saved.find((s) => s.orderedItemId === id || s.invoiceItemId === id)} />
+                        );
                         return (
-                            <div key={it.key} className="rounded border border-zinc-300 p-3">
+                            <div key={p.key} className="rounded border border-zinc-300 p-3">
                                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                                     <input
                                         placeholder="Item Name"
@@ -220,33 +297,31 @@ export default function EditInvoiceForm({ invoice, positions, vendors }) {
                                         className={inputClass}
                                     />
                                     <input
-                                        value={it.size}
+                                        value={p.size ?? ""}
                                         disabled
                                         placeholder="Size"
                                         className={`${inputClass} opacity-60`}
                                     />
                                     <input
-                                        value={it.maker}
+                                        value={p.maker ?? ""}
                                         disabled
                                         placeholder="Maker"
                                         className={`${inputClass} opacity-60`}
                                     />
                                     <input
-                                        value={it.unit}
+                                        value={p.unit ?? ""}
                                         disabled
                                         placeholder="Unit"
                                         className={`${inputClass} opacity-60`}
                                     />
-                                    {!it.perOrder && (
-                                        <input
-                                            type="number"
-                                            placeholder="Qty"
-                                            required
-                                            value={it.shares[0]?.qty ?? ""}
-                                            onChange={(e) => updateShare(i, 0, e.target.value)}
-                                            className={inputClass}
-                                        />
-                                    )}
+                                    <input
+                                        type="number"
+                                        placeholder="Qty"
+                                        required
+                                        value={qty}
+                                        onChange={(e) => updateItem(i, "qty", e.target.value)}
+                                        className={inputClass}
+                                    />
                                     <input
                                         type="number"
                                         step="0.01"
@@ -263,47 +338,48 @@ export default function EditInvoiceForm({ invoice, positions, vendors }) {
                                         className={inputClass}
                                     />
                                 </div>
-                                {/* #660 — A QUANTITY PER ORDER, each with what is uninvoiced on it
-                                    apart from this invoice, and the item's total under them. An
-                                    order at nothing is one this item will not charge once saved. */}
-                                {it.perOrder && (
-                                    <div className="mt-2 space-y-1">
-                                        {it.shares.map((s, j) => (
-                                            <div key={s.invoiceItemId || s.orderedItemId || j} className="flex flex-wrap items-center gap-2 text-sm">
-                                                <label
-                                                    htmlFor={`share-${i}-${j}`}
-                                                    className="w-44 shrink-0 text-zinc-600"
-                                                >
-                                                    {s.poId || "—"}
-                                                </label>
-                                                <input
-                                                    id={`share-${i}-${j}`}
-                                                    type="number"
-                                                    min="0"
-                                                    value={s.qty}
-                                                    onChange={(e) => updateShare(i, j, e.target.value)}
-                                                    className={`${inputClass} w-24`}
-                                                />
-                                                {s.uninvoiced != null && (
-                                                    <span className="text-xs text-zinc-500">
-                                                        {INVOICE_SPREAD_COPY.uninvoiced(s.uninvoiced, it.unit)}
-                                                    </span>
-                                                )}
-                                                <VarianceBadges share={s} />
-                                            </div>
-                                        ))}
-                                        <p className="text-sm text-zinc-600">{INVOICE_SPREAD_COPY.total(total, it.unit)}</p>
-                                    </div>
+                                {/* #665 — THE SPLIT BY PO, folded under the quantity as the entry
+                                    form draws it: each order's part with a saved share's badges,
+                                    and where the item can be on more than one ordered item, a box
+                                    per order once opened, with what is uninvoiced on it once the
+                                    items above took theirs. An order at nothing is one this item
+                                    will not charge once saved. What a change will make a quantity
+                                    variance is said under it; a saved split's variances are its
+                                    badges. */}
+                                <InvoiceItemSplit
+                                    id={`invoice-item-split-${i}`}
+                                    unit={p.unit}
+                                    parts={[
+                                        ...itemSpread.shares.map((s) => ({
+                                            id: s.orderedItem.id,
+                                            label: shareLabel(s.orderedItem, itemSpread.candidates),
+                                            qty: s.qty,
+                                        })),
+                                        ...keptAsIs(p).map((s) => ({ id: s.invoiceItemId, label: s.poId || "—", qty: s.qty })),
+                                    ]}
+                                    rows={itemSpread.candidates.map((c) => ({
+                                        id: c.orderedItem.id,
+                                        label: shareLabel(c.orderedItem, itemSpread.candidates),
+                                        qty: it.mode === "hand" ? (it.split?.[c.orderedItem.id] ?? String(c.qty)) : String(c.qty),
+                                        room: c.room,
+                                    }))}
+                                    open={it.splitOpen}
+                                    onToggle={() => updateItem(i, "splitOpen", !it.splitOpen)}
+                                    onChange={(orderedItemId, value) => updateShare(i, orderedItemId, value)}
+                                    badges={badgesFor}
+                                />
+                                {it.mode === "hand" && handSum !== total && (
+                                    <p className="mt-2 text-xs text-amber-700">
+                                        {INVOICE_SPREAD_COPY.splitMismatch({ sum: handSum, total, unit: p.unit })}
+                                    </p>
                                 )}
+                                {it.mode !== "saved" &&
+                                    spreadWarnings(itemSpread, p.unit).map((warning) => (
+                                        <p key={warning} className="mt-2 text-xs text-amber-700">
+                                            {warning}
+                                        </p>
+                                    ))}
                                 <div className="mt-2 flex items-center justify-between text-sm text-zinc-600">
-                                    <span>
-                                        {!it.perOrder && (
-                                            <>
-                                                PO: {it.shares[0]?.poId || "—"}
-                                                <VarianceBadges share={it.shares[0]} />
-                                            </>
-                                        )}
-                                    </span>
                                     <span>Amount (preview): {amount.toFixed(2)}</span>
                                 </div>
                             </div>
@@ -320,16 +396,21 @@ export default function EditInvoiceForm({ invoice, positions, vendors }) {
                 type="hidden"
                 name="itemsJson"
                 value={JSON.stringify(
-                    items.map((it) => ({
-                        key: it.key,
-                        itemName: it.itemName,
-                        unitPrice: it.unitPrice,
-                        remark: it.remark,
-                        shares: it.shares.map((s) => ({
-                            invoiceItemId: s.invoiceItemId || null,
-                            orderedItemId: s.orderedItemId || null,
-                            qty: s.qty,
-                        })),
+                    // #665 — each item's quantity, how its split stands (`mode`), the hand split
+                    // where it has one, and the spread this form showed (`spreadSignature`),
+                    // which the action compares with its own over a fresh read.
+                    positions.map((p, i) => ({
+                        key: p.key,
+                        itemName: items[i].itemName,
+                        unitPrice: items[i].unitPrice,
+                        remark: items[i].remark,
+                        size: p.size,
+                        maker: p.maker,
+                        unit: p.unit,
+                        qty: quantityOf(p, items[i]),
+                        mode: items[i].mode,
+                        split: items[i].mode === "hand" ? splitParts(items[i].split) : null,
+                        shown: spreadSignature(spread[i]),
                     }))
                 )}
             />
@@ -352,7 +433,7 @@ export default function EditInvoiceForm({ invoice, positions, vendors }) {
 
 // #648 — an accepted variance reads as accepted here too, and says what a save will do to it:
 // a changed quantity or unit price is a changed figure it was accepted on. #660 — one share's,
-// beside its order's quantity where the item takes one per order.
+// and since #665 beside its order's part in the split under the item.
 function VarianceBadges({ share }) {
     if (!share) return null;
     const kinds = ITEM_VARIANCE_KINDS.filter((kind) => share[`${kind}Variance`]);

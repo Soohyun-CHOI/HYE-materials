@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { upload } from "@vercel/blob/client";
 import { refuseOversizeUpload } from "@/lib/uploadLimit";
 import { createInvoiceAction, createDirectPurchaseAction } from "./actions";
@@ -32,7 +32,17 @@ import { PO_ORIGIN, claimDetected, poOptionsForSlot } from "@/lib/poPickerOption
 // and what `createInvoiceAction` writes are one spread. It took over #244's
 // `hasUninvoicedQty` sort, which ordered one order's items with the uninvoiced first;
 // `spreadChoices` orders the choices that way across every order.
-import { INVOICE_SPREAD_COPY, spreadChoices, spreadInvoiceItems } from "@/lib/invoiceSpread";
+import {
+    INVOICE_SPREAD_COPY,
+    shareLabel,
+    splitSum,
+    spreadChoices,
+    spreadInvoiceItems,
+    spreadSignature,
+    spreadWarnings,
+} from "@/lib/invoiceSpread";
+// #665 — an item's split by PO, drawn as the edit form draws it.
+import InvoiceItemSplit from "../InvoiceItemSplit";
 // Issue #272 — pure and import-free, same category again: the words for the way
 // out of an invoice with no order, and the one predicate the modal and
 // `createDirectPurchaseAction` both ask so they cannot disagree about it.
@@ -46,8 +56,14 @@ import { VARIANCE_COPY, checkTotalsDiffer } from "@/lib/variance";
 // #660 — AN ITEM IS ENTERED AS THE VENDOR WROTE IT: a choice of material at an ordered
 // price from the header's orders (`lib/invoiceSpread.js:spreadChoices`), a quantity and a
 // unit price, and no order. Saving spreads it over the ordered items of that choice, oldest
-// order first; this form shows no spread and says one thing about it — a quantity past what
-// the orders have uninvoiced. `key` is the choice's.
+// order first. `key` is the choice's.
+//
+// #665 — AND THE SPREAD IS SHOWN UNDER IT, folded, as the edit form shows a saved one
+// (`../InvoiceItemSplit.js`); opened, it can be set by hand. `split` is that hand split,
+// `{ [orderedItemId]: typed quantity }`, and `splitBasis` the ordered items it was set over:
+// a quantity, a choice or a set of orders that changes what the item can be on drops it, and
+// the item is poured again. `splitRecalculated` says a change of orders was what dropped it,
+// until the reader changes the item. `splitOpen` is whether the boxes are drawn.
 //
 // choiceTouched: false until the user picks a choice. An untouched item shows the default
 // `applyDefaultsAcrossItems` derives for it on every render — #187's derivation, so a choice
@@ -70,6 +86,10 @@ const EMPTY_ITEM = {
     choiceTouched: false,
     unitPriceEditing: false,
     remark: "",
+    split: null,
+    splitBasis: "",
+    splitOpen: false,
+    splitRecalculated: false,
 };
 
 // Issue #57 redesign — one PO header slot's full state: which PO (if any)
@@ -80,7 +100,8 @@ const EMPTY_ITEM = {
 const EMPTY_SLOT = { poRecordId: "", searchMode: false, query: "", results: [], status: "idle" };
 
 // The fields an item takes from its choice. Size, Maker and Unit are the ordered items'
-// frozen copies (#84); the unit price is the ordered one until the lock is opened (#57).
+// frozen copies (#84); the unit price is the ordered one until the lock is opened (#57). A
+// split set by hand was set over another choice's ordered items, so it goes (#665).
 function withChoice(item, choice) {
     return {
         ...item,
@@ -91,7 +112,33 @@ function withChoice(item, choice) {
         unit: choice.unit || "",
         unitPrice: choice.unitPrice != null ? String(choice.unitPrice) : item.unitPrice,
         unitPriceEditing: false,
+        split: null,
+        splitBasis: "",
+        splitOpen: false,
+        splitRecalculated: false,
     };
+}
+
+// #665 — the ordered items a choice can be on, as one string: what a hand split was set over,
+// and what tells it the orders it can be on have changed.
+const basisOf = (choice) => (choice?.orderedItems || []).map((o) => o.id).join(",");
+
+// #665 — a hand split as the spread and the action take it.
+const splitParts = (split) => Object.entries(split || {}).map(([orderedItemId, qty]) => ({ orderedItemId, qty }));
+
+// #665 — the current figures a refused save read, onto the orders' fetched items, so the
+// spread shown is the one a save would now make (`createInvoiceAction`'s `invoicedNow`).
+function withInvoicedNow(cache, invoicedNow) {
+    const next = {};
+    for (const [poRecordId, entry] of Object.entries(cache)) {
+        next[poRecordId] = {
+            ...entry,
+            items: (entry.items || []).map((p) =>
+                Object.hasOwn(invoicedNow, p.id) ? { ...p, invoicedQty: invoicedNow[p.id] } : p
+            ),
+        };
+    }
+    return next;
 }
 
 // Issue #57 — an untouched item shows the first choice no other item shows, those with
@@ -187,6 +234,17 @@ function fileListOf(file) {
 // deliberate extra step needed to reveal a second one.
 export default function InvoiceForm({ vendors, pos }) {
     const [state, formAction, pending] = useActionState(createInvoiceAction, null);
+    // #665 — THE ACTION IS HANDED THE FORM RATHER THAN TAKING IT, so React's reset of a form
+    // after its action has no form to reset. Taking it, a refusal put the Vendor and PO
+    // selects back on their empty option while the state behind them held the picks: the
+    // screen showed nothing chosen, the required Vendor stopped a second press, and picking
+    // the vendor again cleared every item. The shape the delivery forms take, for #675's reason.
+    function handleSubmit(event) {
+        event.preventDefault();
+        if (pending) return; // a second press while the first is on its way
+        const form = new FormData(event.currentTarget);
+        startTransition(() => formAction(form));
+    }
     // Issue #272 — its own form and its own state, because it cannot be nested
     // inside the invoice form and a `formAction` override on a button would have
     // nowhere to put a refusal. The modal renders after `</form>`, beside
@@ -240,12 +298,25 @@ export default function InvoiceForm({ vendors, pos }) {
     // Keyed indefinitely, never evicted on remove: unlike posList above, PO
     // Items are a frozen snapshot taken at PO-generation time (the PO Items
     // entry in docs/notes/data-model.md — no edit path exists anywhere in
-    // this codebase), so a PO that's removed and re-added mid-session can
-    // safely reuse what's already cached instead of re-fetching. The status
+    // this codebase), so a PO that's removed and re-added mid-session reuses
+    // what's already cached instead of re-fetching. #665 — EXCEPT `Invoiced
+    // Qty`, a rollup another invoice moves while this form is open, and the
+    // spread shown is read off it: `createInvoiceAction` refuses a save whose
+    // spread moved and hands back the current figures, which `withInvoicedNow`
+    // puts here. The status
     // field exists purely so a failed request doesn't get mistaken for "this
     // PO genuinely has zero items" — an "error" entry is retried the next
     // time that PO is assigned to a slot again.
     const [poItemsCache, setPoItemsCache] = useState({});
+    // #665 — the last action result whose figures were taken. A refused save that read the
+    // orders afresh carries `invoicedNow`, and taking it while rendering — the adjustment React
+    // gives for state that follows another — draws the next spread from it with no request and
+    // with everything typed kept.
+    const [takenState, setTakenState] = useState(null);
+    if (state !== takenState) {
+        setTakenState(state);
+        if (state?.invoicedNow) setPoItemsCache((prev) => withInvoicedNow(prev, state.invoicedNow));
+    }
     // Issue #57 — Shipping Fee/Invoice Total were plain uncontrolled inputs
     // (read only via FormData at submit) until now; they need to be
     // controlled state so the calculated-total preview can react to them
@@ -595,11 +666,17 @@ export default function InvoiceForm({ vendors, pos }) {
                     // rule has to tell this merge from the search's. A detected order
                     // stays offered while unselected: the non-pristine branch below
                     // names it and says to pick it manually.
+                    //
+                    // #665 — and `createdDate`, the first key of the order the items
+                    // are spread in. Without it `sortCandidates` puts this order last
+                    // where the save puts it by its date, and the spread shown would not
+                    // be the one written.
                     ...missing.map((c) => ({
                         id: c.recordId,
                         poId: c.poId,
                         vendorId: c.vendorId,
                         unsigned: c.unsigned,
+                        createdDate: c.createdDate ?? null,
                         origin: PO_ORIGIN.detected,
                     })),
                 ];
@@ -724,10 +801,32 @@ export default function InvoiceForm({ vendors, pos }) {
     );
     const choices = useMemo(() => spreadChoices(orderedItemsForSpread), [orderedItemsForSpread]);
     const shownItems = useMemo(() => applyDefaultsAcrossItems(items, choices), [items, choices]);
+    // #665 — A HAND SPLIT STANDS WHILE THE ORDERED ITEMS IT WAS SET OVER ARE STILL THE ONES ITS
+    // CHOICE CAN BE ON. A PO added to the header that changes them discards it: the item is
+    // poured again, oldest order first, and says so until the reader changes it. Removing or
+    // replacing a PO clears every item (`replacePoSlots`), so no split outlives one today; this
+    // judges the set rather than the cause, and holds if that ever stops being so.
+    // Judged only once every order's items are in, since while one loads there is nothing to
+    // compare against, and while rendering — the adjustment React gives for state that follows
+    // other state — so no frame shows a split over orders that no longer hold it.
+    const outgrown = (it) => !!it?.split && it.splitBasis !== basisOf(choices.find((c) => c.key === it.key));
+    if (itemsReady && shownItems.some(outgrown)) {
+        setItems((prev) =>
+            prev.map((item, i) =>
+                outgrown(shownItems[i])
+                    ? { ...shownItems[i], split: null, splitBasis: "", splitRecalculated: true }
+                    : item
+            )
+        );
+    }
     const spread = useMemo(
         () =>
             spreadInvoiceItems({
-                entries: shownItems.map((it) => ({ key: it.key, qty: parseFloat(it.qty) || 0 })),
+                entries: shownItems.map((it) => ({
+                    key: it.key,
+                    qty: parseFloat(it.qty) || 0,
+                    ...(it.split ? { split: splitParts(it.split) } : {}),
+                })),
                 orderedItems: orderedItemsForSpread,
             }),
         [shownItems, orderedItemsForSpread]
@@ -957,7 +1056,38 @@ export default function InvoiceForm({ vendors, pos }) {
     // render, so the row a reader typed into stores that choice with the typed value; a
     // later order joining the header cannot then move a quantity onto another material.
     function updateItem(index, field, value) {
-        setItems((prev) => prev.map((item, i) => (i === index ? { ...(shownItems[i] ?? item), [field]: value } : item)));
+        setItems((prev) =>
+            prev.map((item, i) => {
+                if (i !== index) return item;
+                const next = { ...(shownItems[i] ?? item), [field]: value };
+                // #665 — a new quantity is poured again, oldest order first: a hand split
+                // divided the old one.
+                return field === "qty" ? { ...next, split: null, splitBasis: "", splitRecalculated: false } : next;
+            })
+        );
+    }
+
+    // #665 — one order's box in an item's open split. The first change takes the split as
+    // shown — every order the item can be on, with what it showed there — and sets the one box,
+    // so the others keep what the reader was looking at; the split is then the reader's.
+    function updateShare(index, orderedItemId, value) {
+        const shown = shownItems[index];
+        const basis = basisOf(choices.find((c) => c.key === shown?.key));
+        const current =
+            shown?.split ??
+            Object.fromEntries((spread[index]?.candidates || []).map((c) => [c.orderedItem.id, String(c.qty)]));
+        setItems((prev) =>
+            prev.map((item, i) =>
+                i === index
+                    ? {
+                          ...(shown ?? item),
+                          split: { ...current, [orderedItemId]: value },
+                          splitBasis: basis,
+                          splitRecalculated: false,
+                      }
+                    : item
+            )
+        );
     }
 
     // Issue #51 — the single sync point for an item's choice. Choosing copies its name, its
@@ -1525,13 +1655,18 @@ export default function InvoiceForm({ vendors, pos }) {
                 )}
                 <div className={locked ? "mt-2 space-y-3 opacity-50" : "mt-2 space-y-3"}>
                     {shownItems.map((item, i) => {
-                        const amount = (parseFloat(item.qty) || 0) * (parseFloat(item.unitPrice) || 0);
-                        // #660 — the one thing this screen says about the spread: an item whose
-                        // quantity runs past what its orders have uninvoiced, under the item, in
-                        // place of #57's warning and the Remark box it asked for. The spread is
-                        // `createInvoiceAction`'s own function, so the item saved is the item
-                        // described.
-                        const over = !locked && item.key ? spread[i] : null;
+                        const total = parseFloat(item.qty) || 0;
+                        const amount = total * (parseFloat(item.unitPrice) || 0);
+                        // #665 — THE SPREAD A SAVE WILL MAKE, folded under the item: each order's
+                        // part, opened into a box per order to set it by hand. It is
+                        // `createInvoiceAction`'s own function over what was fetched, and the
+                        // action refuses a save whose spread has moved since, so the item saved is
+                        // the item shown. Under it, what #660 said alone — a quantity past what the
+                        // orders have uninvoiced, in place of #57's warning and the Remark box it
+                        // asked for — now for each order the split puts past it, and a hand split
+                        // that does not add up to the quantity, or that a change of POs dropped.
+                        const itemSpread = !locked && item.key ? spread[i] : null;
+                        const handSum = item.split ? splitSum(splitParts(item.split)) : null;
                         const unitPriceLocked = !!item.key && !item.unitPriceEditing;
                         return (
                             <div key={i} className="rounded border border-zinc-300 p-3">
@@ -1620,11 +1755,41 @@ export default function InvoiceForm({ vendors, pos }) {
                                         )}
                                     </div>
                                 </div>
-                                {over && over.over > 0 && (
+                                {itemSpread && !itemSpread.unknown && (total > 0 || item.split) && (
+                                    <InvoiceItemSplit
+                                        id={`invoice-item-split-${i}`}
+                                        unit={item.unit}
+                                        parts={itemSpread.shares.map((s) => ({
+                                            id: s.orderedItem.id,
+                                            label: shareLabel(s.orderedItem, itemSpread.candidates),
+                                            qty: s.qty,
+                                        }))}
+                                        rows={itemSpread.candidates.map((c) => ({
+                                            id: c.orderedItem.id,
+                                            label: shareLabel(c.orderedItem, itemSpread.candidates),
+                                            qty: item.split?.[c.orderedItem.id] ?? String(c.qty),
+                                            room: c.room,
+                                        }))}
+                                        open={item.splitOpen}
+                                        onToggle={() => updateItem(i, "splitOpen", !item.splitOpen)}
+                                        onChange={(orderedItemId, value) => updateShare(i, orderedItemId, value)}
+                                        disabled={locked}
+                                    />
+                                )}
+                                {item.splitRecalculated && (
+                                    <p className="mt-2 text-xs text-amber-700">{INVOICE_SPREAD_COPY.recalculated}</p>
+                                )}
+                                {item.split && handSum !== total && (
                                     <p className="mt-2 text-xs text-amber-700">
-                                        {INVOICE_SPREAD_COPY.over({ over: over.over, left: over.left, unit: item.unit })}
+                                        {INVOICE_SPREAD_COPY.splitMismatch({ sum: handSum, total, unit: item.unit })}
                                     </p>
                                 )}
+                                {itemSpread &&
+                                    spreadWarnings(itemSpread, item.unit).map((warning) => (
+                                        <p key={warning} className="mt-2 text-xs text-amber-700">
+                                            {warning}
+                                        </p>
+                                    ))}
                                 {item.unitPriceEditing && (
                                     <input
                                         placeholder="Remark — why this differs from the PO"
@@ -1876,7 +2041,7 @@ export default function InvoiceForm({ vendors, pos }) {
     return (
         <>
         <div className={FORM_COLUMNS}>
-        <form action={formAction} className={`mt-6 space-y-8 ${FORM_COLUMN}`}>
+        <form onSubmit={handleSubmit} className={`mt-6 space-y-8 ${FORM_COLUMN}`}>
             {state?.error && (
                 <p className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
                     {state.error}
@@ -1891,7 +2056,26 @@ export default function InvoiceForm({ vendors, pos }) {
             {renderItemsSection()}
             {renderTotalsSection()}
 
-            <input type="hidden" name="itemsJson" value={JSON.stringify(shownItems)} />
+            {/* #665 — each item with its hand split where it has one, and the spread it showed
+                (`spreadSignature`), which the action compares with its own over a fresh read. */}
+            <input
+                type="hidden"
+                name="itemsJson"
+                value={JSON.stringify(
+                    shownItems.map((it, i) => ({
+                        key: it.key,
+                        itemName: it.itemName,
+                        size: it.size,
+                        maker: it.maker,
+                        unit: it.unit,
+                        qty: it.qty,
+                        unitPrice: it.unitPrice,
+                        remark: it.remark,
+                        split: it.split ? splitParts(it.split) : null,
+                        shown: spreadSignature(spread[i]),
+                    }))
+                )}
+            />
             {/* #660 — the header's orders, which the save spreads every item over. */}
             <input type="hidden" name="poRecordIdsJson" value={JSON.stringify(selectedPoIds)} />
             {invoiceFile.status === "done" && (

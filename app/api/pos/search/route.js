@@ -25,6 +25,11 @@ export const GET = withAdminApi(async (request) => {
         // dropped `Status` entirely, which is why the escape hatch was the one offered
         // surface with no way to show this — #168 shared the two readers' filter and left
         // their two shapes alone.
+        //
+        // #665 — `createdDate` goes with them, for the same reason one step further on: the
+        // form spreads an item over its orders oldest first (`lib/invoiceSpread.js`) and shows
+        // the spread a save will make, and an order with no date sorts last in the form while
+        // `createInvoiceAction` sorts it by the date it reads. Already on the record.
         const pos = await searchPOs(q.trim());
         return NextResponse.json({
             pos: pos.map((po) => ({
@@ -33,6 +38,7 @@ export const GET = withAdminApi(async (request) => {
                 vendorId: po.vendor?.[0] || null,
                 shippingFee: po.shippingFee ?? null,
                 unsigned: isPOUnsigned(po),
+                createdDate: po.createdDate ?? null,
             })),
         });
     });

@@ -120,12 +120,16 @@ export const POST = withAdminApi(async (request) => {
                     // route pays nothing for it. Reading the same field the picker's
                     // query filters on is also what keeps the two from disagreeing about
                     // an order the banner names.
+                    // #665 — `createdDate`, which the form spreads an item's orders by
+                    // (`lib/invoiceSpread.js`), so a detected order sorts there as the save
+                    // sorts it. Already on the record `getPOById` returned.
                     confirmed.push({
                         recordId: po.id,
                         poId: po.poId,
                         vendorId: po.vendor?.[0] || null,
                         unsigned: isPOUnsigned(po),
                         isOpen: hasUninvoicedItems(po),
+                        createdDate: po.createdDate ?? null,
                     });
                 } else {
                     unconfirmed.push(poId);

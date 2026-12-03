@@ -200,11 +200,11 @@ export function run({ check, assert, log }) {
         "  including the refusal that states the rule's own case",
         all.some((s) => /Every invoice item needs an ordered item from its PO\./.test(s.sentence))
     );
-    // A string of several sentences, split into them: the edit screen's intro (#660), since
+    // A string of several sentences, split into them: the edit screen's intro (#660, #665), since
     // #303's restructured pair left the screen with the row it was about.
     assert(
         "  and a string of several sentences, as sentences rather than one",
-        all.some((s) => /^An item on more than one PO takes a quantity per PO.$/.test(s.sentence)) &&
+        all.some((s) => /^Where an item can be on more than one PO, its split by PO is under it.$/.test(s.sentence)) &&
             all.some((s) => /^Edit item values.$/.test(s.sentence))
     );
     check("the splitter splits", sentences("One item. Two ordered items.").length, 2);
