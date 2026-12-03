@@ -79,9 +79,10 @@ export const TABLE_ROW_LINK = "after:absolute after:inset-0";
 /**
  * The head a list opens with (0n's list header, 1a, 1d): one line — its title, then 8 on
  * along the title's baseline how many rows the list holds, the figure alone at 14, 400 and
- * Ink 3 — and its one control on the right, centered on the title's line. 32 above it, or the
- * title 8 under the breadcrumb bar where one stands over it (`underBreadcrumb`, Invoices 0b.5;
- * 14 until the files of 2026-11-30, #696), and 18 under it. **Under a bar the 8 is the title's,
+ * Ink 3 — and its one control on the right, centered on the title's line. 24 above it (Invoices
+ * 0b.5; 32 until the files of 2026-12-02, #715), or the title 8 under the breadcrumb bar where
+ * one stands over it (`underBreadcrumb`, 0b.5; 14 until the files of 2026-11-30, #696), and 18
+ * under it. **Under a bar the 8 is the title's,
  * not the head's**: a head whose 36 controls center on the title's line starts 2 higher, as 1l
  * draws the catalog's 6 under the bar.
  *

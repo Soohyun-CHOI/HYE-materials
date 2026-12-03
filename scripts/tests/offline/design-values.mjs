@@ -535,7 +535,7 @@ const VALUES = [
     ["--spacing-record-header-stack", "1.5rem", null],
     ["--spacing-breadcrumb-stack", "0.5rem", null],
     // 0n's list header, one line (#505).
-    ["--spacing-list-header-inset-top", "2rem", null],
+    ["--spacing-list-header-inset-top", "1.5rem", null],
     ["--spacing-list-header-inset-bottom", "1.125rem", null],
     // A kind's head: the column head 20 under the caption, whatever its column holds (0b.8, #670).
     ["--spacing-list-header-line-stack", "1.25rem", null],

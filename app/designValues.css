@@ -368,7 +368,7 @@
     /* 0n · Record page — the header a detail page opens with. */
     --spacing-record-header-stack: 1.5rem; /* Record header, 24: above and below its rule */
     --spacing-breadcrumb-stack: 0.5rem; /* Invoices 0b.5, 0m.12 and 0o.10, 8: from the breadcrumb bar to the title — a record's, and a list's; 14 until the files of 2026-11-30 (#696) */
-    --spacing-list-header-inset-top: 2rem; /* Header right, 32: above a list header with no breadcrumb over it */
+    --spacing-list-header-inset-top: 1.5rem; /* Invoices 0b.5, 24: above a list header with no breadcrumb bar over it — 1a, 1a2, 1a3 and 1b's list under it; 32 until the files of 2026-12-02 (#715) */
     --spacing-list-header-inset-bottom: 1.125rem; /* Header right, 18: under a list header, to its column head */
     --spacing-list-header-line-stack: 1.25rem; /* Invoices 0b.8, 20: from the line under a list header's title to its column head, with the sort 8 under the actions and the column head 8 under the sort, or with no sort — a kind's own head (1c, 1d, 1e) */
     --spacing-list-header-inline: 2.5rem; /* Header right, 40: the least room between a list header's title and its control */

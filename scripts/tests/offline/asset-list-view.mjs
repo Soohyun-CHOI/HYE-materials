@@ -2502,9 +2502,9 @@ export function run({ check, assert, log }) {
 
     // ONE LINE, AND THE FIGURE ALONE ON THE SCREEN (0n, #505). The head is the title and, 8 on
     // along its baseline, the figure at Ink 3, its noun said to assistive tech alone — and
-    // under that line a caption where a page hands one, which a category's page does (#507); 32 above
-    // it, or the breadcrumb bar's 14 where one stands over it, which the category's page alone
-    // says. The pager is 48, its rule counted in the 8 above its controls (#646), and the rows end
+    // under that line a caption where a page hands one, which a category's page does (#507); 24 above
+    // it (#715), or its title 8 under the breadcrumb bar where one stands over it (#696), which the
+    // category's page alone says. The pager is 48, its rule counted in the 8 above its controls (#646), and the rows end
     // on that. Under the pointer the bar's clear lifts its Ink 3 to Ink, and a breadcrumb
     // level keeps its Ink 2, a target set in text (0f). Read through one function, so a
     // planted list is judged the same way.
@@ -2547,7 +2547,7 @@ export function run({ check, assert, log }) {
     check("  its control centered on the title's line, or level with the title's top over a caption (#538)", head.centered, true);
     check("  the figure alone at Ink 3, its noun said to assistive tech alone", head.figure, true);
     check("  and drawn only where the page hands one, a head with nothing to count its title alone (#519)", head.countGiven, true);
-    check("  32 above it, or its title 8 under the breadcrumb bar, a centered head 2 higher (#696), and 18 under it — and with no bar over it at least a 36 control's line (#519)", head.top, true);
+    check("  24 above it (#715), or its title 8 under the breadcrumb bar, a centered head 2 higher (#696), and 18 under it — and with no bar over it at least a 36 control's line (#519)", head.top, true);
     check("  the breadcrumb's on the category's page and not on the list", head.under, "true|");
     check("the pager's rule is counted in the room above its controls (#505)", head.pager, true);
     check("  and the rows end on that", head.endRoom, true);

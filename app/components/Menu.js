@@ -343,9 +343,10 @@ export default function Menu({ id, anchorRef, shown, labelId, heading, options, 
  *
  * `look="record"` IS THE ASSET PAGE'S `More actions` (#463, 1f and 1j): set against its
  * opener's right end, since the opener stands at the content's edge, and drawn two ways. At
- * a desk it is this frame with the dots' ink meeting its right edge and items at 13, the
- * Beside size 1f draws them at, 152 wide (below); below the phone's edge it is Tools 0a's
- * Menu — 232 inside its Edge, 12
+ * a desk it is this frame with its right edge on the button's, so it grows out of the button
+ * (1f, 1f2, 1g and 1g2; #715, where it stood 8 inside, on the dots' ink, until then), and
+ * items at 13, the Beside size 1f draws them at, 152 wide (below); below the phone's edge it
+ * is Tools 0a's Menu — 232 inside its Edge, 12
  * from the screen's right edge and 4 under the top bar, the phone's Radius and no room of its
  * own, rows 48 with 16 inside at 17. An item of `tone: "danger"` is 0f's Destructive: red
  * on red's Face under the pointer at a desk, and red at rest on a phone, which 1j draws
@@ -358,8 +359,8 @@ export default function Menu({ id, anchorRef, shown, labelId, heading, options, 
  * it, and alone, with none, when nothing does.
  *
  * `look="end"` IS A MENU SET FLUSH AGAINST ITS OPENER'S RIGHT END (1l, #527), at least as wide as
- * the opener — a dialog's `More actions`, whose 28 has no ink to meet the content's edge as the
- * asset page's 32 does. Its items are as tall as the control that opens it, 0a's rule and 1l's
+ * the opener — a dialog's `More actions`, flush as the record's is at a desk, with no phone frame
+ * of its own. Its items are as tall as the control that opens it, 0a's rule and 1l's
  * drawing: the 28 of a dialog head's close. **Its widths are an action menu's**, 152 to 280 with
  * its room and its Edge counted (Invoices 0a.19, `--min-width-menu`), as the record's are and as
  * every list but a field's is — the same 152 written once, where it stood as 140 inside the room
@@ -382,9 +383,9 @@ export function ActionMenu({ id, anchorRef, shown, labelledBy, placement = "belo
             const opener = anchorRef.current;
             if (!opener) return;
             const box = opener.getBoundingClientRect();
-            // A record's menu is set against its opener's right end, the class's margin
-            // pulling it in from there; one beside its opener from the opener's right edge;
-            // every other from its left.
+            // A record's menu is set against its opener's right end, on a phone the class's
+            // margin pulling it in from there; one beside its opener from the opener's right
+            // edge; every other from its left.
             if (look === "record" || look === "end") {
                 list.style.left = "auto";
                 list.style.right = `${document.documentElement.clientWidth - box.right}px`;
@@ -619,9 +620,10 @@ const PLACEMENT = {
 };
 
 // The frame each look draws. A record's margins are written as the differences they are: at
-// a desk the 8 between its opener's box and the dots' ink, so the menu meets the content's
-// edge; on a phone the 12 from the screen's edge less the top bar's 4 on the right, and the 4
-// under the top bar plus the 4 between the 48 button and the bar's foot. The account's width
+// a desk none, its right edge on its opener's as a dialog's is (#715; the 8 between the box
+// and the dots' ink until then); on a phone the 12 from the screen's edge less the top bar's 4
+// on the right, and the 4 under the top bar plus the 4 between the 48 button and the bar's
+// foot. The account's width
 // is the expanded rail's inside — its 248 less the 12 either side.
 //
 // A RECORD'S MENU TAKES 0a's WIDTHS, AS 1f AND 1j DRAW IT (#522): at a desk an action menu's 152
@@ -633,7 +635,7 @@ const MENU_LOOK = {
     account:
         "w-[calc(var(--width-rail-expanded)-2*var(--spacing-rail-inset))] rounded-card p-menu-inset",
     record:
-        "ml-0 w-max min-w-menu max-w-menu rounded-card p-menu-inset mr-[calc((var(--height-control)-var(--size-icon))/2)] " +
+        "mx-0 w-max min-w-menu max-w-menu rounded-card p-menu-inset " +
         "max-sm:w-[calc(var(--width-mobile-menu)+2px)] max-sm:min-w-0 max-sm:max-w-none max-sm:overflow-hidden max-sm:rounded-mobile-control max-sm:p-0 " +
         "max-sm:mt-[calc(var(--spacing-mobile-menu-offset)+(var(--height-mobile-top-bar)-var(--spacing-mobile-touch-target))/2)] " +
         "max-sm:mr-[calc(var(--spacing-mobile-menu-gutter)-var(--spacing-mobile-top-bar-inset-right))]",
