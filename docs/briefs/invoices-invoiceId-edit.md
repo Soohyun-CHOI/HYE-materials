@@ -38,9 +38,9 @@ the document in front of the reader states. Neither convention should be moved
 onto the other screen.
 
 **action — `Items`,** with a standing sentence directly under the heading,
-`INVOICE_SPREAD_COPY.editIntro`: an item on more than one order takes a quantity per
-order, Size, Maker and Unit are fixed, and adding or removing an item means deleting
-and re-entering the invoice. This is the sentence that draws the boundary, and it is
+`INVOICE_SPREAD_COPY.editIntro`: where an item can be on more than one order, its
+split by PO is under it, Size, Maker and Unit are fixed, and adding or removing an
+item means deleting and re-entering the invoice. This is the sentence that draws the boundary, and it is
 always visible rather than appearing on a failed attempt.
 
 **Each item is a card — an item as the vendor wrote it, as the invoice detail shows
@@ -49,16 +49,21 @@ them, so a filled row shows no field names at all. Item name, quantity, unit pri
 remark are editable, and the name, price and remark are the item's on every order it
 is on. Size, Maker and Unit are rendered as **disabled inputs**, not as text — they are
 frozen reference copies from the ordered item, and the disabled control shows both what
-they are and that they are not yours to change. An item on one order shows that order
-as a read-only label.
+they are and that they are not yours to change.
 
-**action — a quantity per order, on an item that can be on more than one.** Where the
-item's material at its ordered price is on two or more of the invoice's orders, its
-one quantity box becomes a box per order — each labeled by the order's ID, with what
-is uninvoiced on it apart from this invoice (`INVOICE_SPREAD_COPY.uninvoiced`) — and
-the item's total under them (`INVOICE_SPREAD_COPY.total`). **Setting an order to
-nothing takes this invoice off it on save, and giving a quantity to an order the item
-had none on puts it there**; a save leaving an item at nothing is refused.
+**action — the split by PO, under the item, as the new-invoice form shows it (#665).**
+Folded, it is one line of text, each order's part (`INVOICE_SPREAD_COPY.splitPart`), so
+an item on one order states that order there. Where the item's material at its ordered
+price is on two or more of the invoice's orders, `editSplit` opens it into a box per
+order — each labeled by the order's ID, or by the ordered item's where two of the item's
+are on one order, with what is uninvoiced on it once other invoices and the items above
+took theirs (`INVOICE_SPREAD_COPY.uninvoiced`) — and `closeSplit` folds it. **The
+quantity stays one box, and it is the item's total**: a new one spreads the item again
+oldest order first, as the new-invoice form does, and a box changed sets the split by
+hand, which has to add up to it. **An order whose part is nothing is taken off on save,
+and an order given a part the item had none on is put there**; a save leaving an item at
+nothing is refused. A share on an ordered item none of the item's orders holds — only a
+hand edit in Airtable makes one — is stated in the folded line and kept as it is.
 
 **evidence — running previews.** Each card shows `Amount (preview):` computed from
 the quantity and price as typed, and the section foot shows
@@ -72,9 +77,22 @@ for it to discard.
 ## What it carries only sometimes
 
 **When an item carries a variance flag:** the `⚠ Price variance` or
-`⚠ Quantity variance` badge on that card — beside the order it is about where the item
-takes a quantity per order — or both, the same badges as on the invoice detail's items
-table.
+`⚠ Quantity variance` badge beside its order's part in the split, or both, the same
+badges as on the invoice detail's items table.
+
+**When a new quantity or a split set by hand puts an order past what it has
+uninvoiced:** the amber lines the new-invoice form shows, `INVOICE_SPREAD_COPY.over` and
+`orderOver`, judged over every item of the invoice. A saved split's variances are its
+badges, and it says nothing more.
+
+**When a split set by hand does not add up to the quantity:** an amber line,
+`INVOICE_SPREAD_COPY.splitMismatch`, and a save refused with `splitMismatchRefusal`,
+which names the item.
+
+**When what is uninvoiced on the invoice's orders moved since the page was drawn**, and
+that changes a split the reader changed, the save is refused before anything is written,
+`INVOICE_SPREAD_COPY.stale`, naming the orders, and the page is drawn again with the
+figures the save read. What the reader changed stays.
 
 **When an Admin has accepted one:** `Price variance · Accepted` or
 `Quantity variance · Accepted` in green, and under it
@@ -138,8 +156,8 @@ the invoice list then render. So this screen is where the red `⚠ Totals differ
 box on the detail gets resolved — a design that hides the relationship between the
 two makes the flag look unfixable.
 
-**The items here are the invoice detail's items, and an order's quantity is a share
-of one.** Both screens show the vendor's items in the order written; the stored rows
+**The items here are the invoice detail's items, and an order's part of a split is a
+share of one.** Both screens show the vendor's items in the order written; the stored rows
 are one per order an item is on, which neither screen counts. A share an edit removes
 keeps the record of its variances: what was accepted on it stays on the invoice's log,
 ended by a `Cleared` entry rather than deleted.

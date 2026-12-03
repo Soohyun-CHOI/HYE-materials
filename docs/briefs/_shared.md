@@ -657,8 +657,11 @@ saying it — the reason `Paid` is not pinned either.
 ### Items (tier 1, `lib/prItemMerge.js`, `lib/invoiceSpread.js`)
 
 `N items repeat an item above them — each will be saved into that item, with the
-quantities added.` (#170), and the sentence under an invoice's item whose quantity
-runs past what its orders have uninvoiced (`INVOICE_SPREAD_COPY.over`, #660).
+quantities added.` (#170), and the sentences under an invoice's item about its split by
+PO, the same on both invoice forms: a quantity past what its orders have uninvoiced
+(`INVOICE_SPREAD_COPY.over`, #660), an order a split puts past it (`orderOver`), a split
+set by hand not adding up to the quantity (`splitMismatch`) and one a change of POs
+discarded (`recalculated`) (#665).
 
 ### Withdrawal and deletion (tier 2)
 

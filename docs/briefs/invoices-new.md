@@ -100,11 +100,16 @@ entries also names its orders and its price** (`INVOICE_SPREAD_COPY.choice`), an
 that is the one case the office enters an item per order. No row's list is narrowed
 by another's: a vendor can write one material twice.
 
-**The save spreads each item and the screen does not show the spread.** Oldest order
-first, each ordered item up to what it has uninvoiced, what is left on the last one —
-where it reads as a `Quantity variance` on the invoice. One thing about it is said
-here, under the item: a quantity past what its entry has uninvoiced
-(`INVOICE_SPREAD_COPY.over`).
+**Each item shows the spread its save will make, folded under the row (#665)**, as
+the edit screen shows a saved item. Oldest order first, each ordered item up to what
+it has uninvoiced, what is left on the last one — where it reads as a `Quantity
+variance` on the invoice. Folded, it is one line of text, each order's part
+(`INVOICE_SPREAD_COPY.splitPart`); where the item can be on more than one ordered
+item, `editSplit` opens it into a quantity box per order, each with what is
+uninvoiced on it once the items above took theirs, and `closeSplit` folds it.
+**A split set by hand is saved as typed** and never spread again; it divides the
+item's quantity and never changes it. A new quantity spreads the item again, and so
+does a header PO added that changes which ordered items it can be on.
 
 **The rows are a growable list.** A `+ Add item` control appends one, and every
 row carries a `Remove` once there are two or more. Each row states its own
@@ -276,7 +281,27 @@ per-row affordance a design has to place.
 **When a row's quantity exceeds what its entry has left uninvoiced:** one amber line
 under the row, `INVOICE_SPREAD_COPY.over` — how much over and how much was left, or
 that nothing was, and that it will show as a `Quantity variance`. A caution rather
-than a refusal, and the only thing the screen says about the spread.
+than a refusal.
+
+**When a split puts an order past what it has uninvoiced** — one set by hand, or an
+ordered item two items of this invoice both fill — one amber line per order,
+`INVOICE_SPREAD_COPY.orderOver`, naming it. The same caution, and the same rule the
+save judges a `Quantity variance` by, over every item of the invoice.
+
+**When a split set by hand does not add up to the item's quantity:** an amber line,
+`INVOICE_SPREAD_COPY.splitMismatch`, and a save refused with `splitMismatchRefusal`,
+which names the item.
+
+**When a header PO added changes which ordered items an item can be on:** a split
+set by hand is discarded, the item is spread again, and an amber line under it says
+so, `INVOICE_SPREAD_COPY.recalculated`, until the item is changed. Removing or
+replacing a PO clears every item, as it did before.
+
+**When another invoice moved what is uninvoiced on these orders while the form was
+open**, and that changes a spread the form shows, the save is refused before
+anything is written, `INVOICE_SPREAD_COPY.stale`, naming the orders. The form takes
+the figures the save read, so the split under each item is the one the next press
+writes, and nothing typed is lost.
 
 **When an item's price differs from what its order agreed:** the remark field is
 where the reader says why, and its placeholder says so — `Remark — why this differs

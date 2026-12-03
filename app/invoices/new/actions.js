@@ -16,7 +16,8 @@ import { getJobByRecordId } from "@/lib/airtable/jobs";
 import { closedJobRefusal } from "@/lib/closedJob";
 import { isPOWithdrawn } from "@/lib/poWithdraw";
 import { withOpsLabel } from "@/lib/airtableOps";
-import { INVOICE_SPREAD_COPY, spreadInvoiceItems } from "@/lib/invoiceSpread";
+import { INVOICE_SPREAD_COPY, splitSum, spreadInvoiceItems, spreadSignature } from "@/lib/invoiceSpread";
+import { itemLabel } from "@/lib/materialIdentity";
 import { getSpreadOrderedItems } from "@/lib/invoiceSpread.server";
 import {
     ITEM_PRECISION_COPY,
@@ -148,6 +149,26 @@ async function createInvoiceHandler(prevState, formData) {
             if (!isWholeCentPrice(parseFloat(item.unitPrice))) {
                 return { error: ITEM_PRECISION_COPY.unitPrice };
             }
+            // #665 — A SPLIT SET BY HAND: every part a whole number, as the item's own quantity
+            // is, and all of them adding up to that quantity — the vendor's figure, which a split
+            // divides and never changes. Refused here, before anything is read.
+            if (Array.isArray(item.split)) {
+                for (const part of item.split) {
+                    const n = part?.qty === "" || part?.qty == null ? 0 : parseFloat(part.qty);
+                    if (!isWholeQty(n)) return { error: ITEM_PRECISION_COPY.qty };
+                }
+                const sum = splitSum(item.split);
+                if (sum !== parseFloat(item.qty)) {
+                    return {
+                        error: INVOICE_SPREAD_COPY.splitMismatchRefusal({
+                            label: itemLabel(item),
+                            sum,
+                            total: parseFloat(item.qty),
+                            unit: item.unit,
+                        }),
+                    };
+                }
+            }
         }
 
         // Issue #138 — the inverse of the withdraw predicate's no-linked-invoice
@@ -195,12 +216,35 @@ async function createInvoiceHandler(prevState, formData) {
         // under one inside `createInvoiceItem`, and two locks are never nested — two invoices
         // saved at once can only over-spread an ordered item, which reads as the quantity
         // variance this app already shows.
+        //
+        // #665 — AND A SPLIT SET BY HAND IS TAKEN AS GIVEN, so the form's split is written and
+        // never poured again. WHAT IS WRITTEN IS WHAT THE FORM SHOWED, OR NOTHING: the form
+        // showed each item's spread — and whether each order's part will be a quantity variance
+        // — from the figures it fetched when its orders were picked, and sends that
+        // (`spreadSignature`). Where this read gives a different answer, another invoice moved
+        // what is left on those orders in between, and writing would put on the base a spread
+        // nobody saw. So the save is refused before its first write, with the figures this read
+        // took, which the form puts in place of its own: the spread it then shows is the one the
+        // next press writes, and nothing typed is lost. Comparing the answer rather than the
+        // figures refuses only where the figures changed what the save would do.
         const orderedItems = await getSpreadOrderedItems(linkedPos);
         const spread = spreadInvoiceItems({
-            entries: items.map((item) => ({ key: item.key, qty: parseFloat(item.qty) })),
+            entries: items.map((item) => ({
+                key: item.key,
+                qty: parseFloat(item.qty),
+                ...(Array.isArray(item.split) ? { split: item.split } : {}),
+            })),
             orderedItems,
         });
-        if (spread.some((s) => s.unknown)) return { error: INVOICE_SPREAD_COPY.choiceGone };
+        if (spread.some((s) => s.unknown || s.foreign)) return { error: INVOICE_SPREAD_COPY.choiceGone };
+        const moved = spread.filter((s, index) => spreadSignature(s) !== items[index].shown);
+        if (moved.length > 0) {
+            const poIds = [...new Set(moved.flatMap((s) => s.candidates.map((c) => c.orderedItem.poId)).filter(Boolean))];
+            return {
+                error: INVOICE_SPREAD_COPY.stale(poIds),
+                invoicedNow: Object.fromEntries(orderedItems.map((o) => [o.id, o.invoicedQty || 0])),
+            };
+        }
 
         // #382 — THE SESSION, FOR THE `Recorded By` THIS CREATE WRITES. It was read
         // for the delivery pairing's Job scope too, until #640 removed the pairing.
