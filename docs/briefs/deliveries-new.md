@@ -26,11 +26,12 @@ at the address it was delivered to, and it waits on the deliveries list as
 are the design's (Materials 2a).
 
 **Material the GC furnishes under the contract is a GC-furnished delivery (#694)** — no
-vendor and no order. It names one of the job's GCs (#699), and every item carries that
-GC's number for its material, which names the material where the GC has the number and
-is named through the catalog where it has none. It counts as stock at the address it was
-delivered to and fills the job's requests to the same GC, oldest first; it waits on
-nobody, so none of #277's sentences is said of it.
+vendor and no order. It names one of the job's GCs (#699), and each item is picked from
+what the job requested from that GC and has not yet received in full, or, for material
+nobody requested, named through the catalog (#709); no GC number is typed. It counts as
+stock at the address it was delivered to and fills the job's requests to the same GC
+made by its received date, oldest first; it waits on nobody, so none of #277's sentences
+is said of it.
 
 Two facts shape everything about it. The reader is transcribing a **paper packing
 list at the point the material is delivered**, which is site work and not desk work —
@@ -55,24 +56,44 @@ from no form at all, is refused with `{Job Code} is closed.` above the button.
 **action — `GC-furnished` (#694), a checkbox in a bordered box under the job,**
 disabled until a job is chosen, with a gray line under it once one is: `Material a
 GC furnishes under the contract: no vendor and no order. It goes into stock where it was
-delivered and fills {job}'s requests to the same GC, oldest first.` Ticking it takes the PO
-number and the vendor off the form, starts the rows again as rows that begin at the
-GC's number, and keeps a picked address, which is one of the job's either way. The button
+delivered and fills {job}'s requests to the same GC made by its received date, oldest
+first.` Ticking it takes the PO number and the vendor off the form, starts the rows again
+as rows picked from the requests to the GC, and keeps a picked address, which is one of
+the job's either way. The button
 stays `Record delivery`. A truck bringing material the GC furnished and material a
 vendor sent is two deliveries, and so is a truck bringing two GCs' material.
 - **Which GC (#699).** Ticked on a job linked to one GC, the box names it (`GC: Test
   GC`); on a job linked to several it asks which, and the button waits for the answer.
   **On a job the office has linked no GC to, the checkbox is held** and the gray line
   says so instead: `{job} has no GC linked yet. Ask the office to link the job's GC.`
-- **Each row starts at `GC material #`** with its quantity beside it. The number is
-  looked up at the GC as it is typed: one the GC has names its material under the row
-  (`Test GC 2's number for` and the material's line) and the quantity's placeholder
-  takes the material's unit; one it has none for says so and draws the catalog's four
-  levels, size, maker and unit under it, and the delivery keeps the number for the GC.
-  The catalog is read only once a row needs it. Two rows of one number are one item; a
-  number naming two materials, or one material under two numbers, is refused with the
-  reason, as is a number or material that does not fit the GC's numbering (the request
-  to GC's page says the same sentences).
+- **Each row picks from the requests to the GC (#709)**: `Item`, a dropdown of the
+  materials the job requested from that GC and has not yet received in full, each
+  `{material} · GC material #{number} — {qty} not yet received`, with the quantity
+  beside it taking the material's unit. The placeholder is `Select a requested item…`,
+  and `Pick a GC first…` while a job with several GCs waits for the answer; the list is
+  read once a GC is named, and says `Loading the requests to GC…` or that it could not
+  be read. Only the named GC's requests are offered, and a GC picked again starts the
+  rows again. **No number is typed**: the item copies the number its requests carry,
+  and a material nobody requested keeps none.
+- **`Record without a request to GC`**, under each such row, turns it into one named
+  through the catalog's four levels, size, maker and unit, as `Record without an order`
+  does — for material nobody requested from the GC. Where nothing requested from the GC
+  is waiting, every row is that kind from the start and the line above the rows says
+  `Nothing requested from {GC} on {job} is waiting to be received. Each item is recorded
+  without a request to GC.` The catalog is read only once such a row appears. Rows of
+  one material are one item, however each was picked.
+- **Under a material's first row, the requests it fills**, by the fill the inventory
+  runs with this delivery added: each request it takes from, `Requested {date}` with
+  `· GC request #{code}` where it has one, and the quantity; then `Without a request to
+  GC` and what goes into stock beyond them, said in amber: `{qty} is more than was
+  requested from GC by the received date, so it goes into stock without a request to
+  GC.` Where a request still open was made after the received date, the gray line `A
+  request to GC made after the received date is not filled by this delivery.` follows.
+  Nothing is said under a material nobody requested.
+- **The caveat under the rows**, where the list offers anything, says how it was built
+  in place of the vendor's caveat below: `This list holds what was requested from {GC} on
+  {job} and is not yet received in full. Material nobody requested is recorded without
+  a request to GC.`
 
 **action — a checkbox in a bordered box:** `The packing list shows a PO number`,
 not drawn on a GC-furnished delivery.
@@ -304,8 +325,11 @@ address, so a correction moves the delivery's stock with it; material that reall
 moved after it was delivered is #677's sending and receiving, not a correction.
 
 **`GC material #` is the request to GC's page's word for the same number (#699)**, and
-the two share one lookup and one set of refusals, so a number the site requested by is
-the number a GC-furnished delivery of it is recorded by. The delivery's page shows it
-under each item it was recorded with. The page costs one operation more where an
-offered job is linked to a GC — the GCs' names — and a number's lookup 3, 2 for one the
-GC has none for; recording one item by a number the GC has costs 9, as #694's did.
+since #709 it is typed there alone: a GC-furnished delivery's item copies the number its
+requests carry, so the number the site requested by is the number the delivery is
+recorded under. The delivery's page shows it under each item that has one. The page
+costs one operation more where an offered job is linked to a GC — the GCs' names. The
+requests to a GC are read once a GC is named, 4 operations on a job with no delivery
+and 5 or 6 on one with GC-furnished deliveries, where #699's form read 3 for each number
+typed; recording one item picked from them costs 11, the same as one recorded by its
+number before #709 (`docs/notes/deliveries-and-invoices.md`).

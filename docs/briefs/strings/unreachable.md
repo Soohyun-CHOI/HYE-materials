@@ -145,10 +145,13 @@ received date.
 - **`Attach a photo of the packing list.`** — a clause of the gate until #700 made the
   photo optional; now the refusal of a url not on this app's Blob store, which the
   form's own upload never sends.
-- **`A GC-furnished delivery names no vendor and no PO. Nothing was recorded.`**,
-  **`Every item on a GC-furnished delivery is named from the catalog. Nothing was
-  recorded.`** (#694) — the form takes the vendor, the PO number and the rows on an
-  order off itself once `GC-furnished` is ticked.
+- **`A GC-furnished delivery names no vendor and no PO. Nothing was recorded.`**
+  (#694) — the form takes the vendor, the PO number and the rows on an order off
+  itself once `GC-furnished` is ticked.
+- **`An item picked from the requests to GC was not requested from this GC on this
+  job. Nothing was recorded.`** (#709) — the form lists only materials the job
+  requested from the GC, and the action judges a pick against every request the job
+  made to it, canceled or received in full alike; the log is never deleted from.
 - **`You can only record deliveries on a job you are assigned to.`** — the job
   dropdown offers only jobs the reader is assigned to.
 - **`That job no longer exists.`** — the job must be deleted mid-form.

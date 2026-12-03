@@ -23,6 +23,14 @@
 //      what one GC's request has left — its cancel limit — moves with that GC's deliveries alone, and
 //      a request naming no GC is filled by nothing; what the job counts as ordered is still both GCs'
 //      sum. Which of a job's GCs a recording names: its one, the one picked, never another.
+//   8. A DELIVERY FILLS ONLY WHAT WAS ASKED BY ITS DAY (#709, Soo's rule): a delivery fills the requests
+//      made on or before the day it was received, a request made that day among them, and what it has
+//      left fills no later request, ever; deliveries pour in the order they were received, so one
+//      entered late fills as if entered on time. The form's rows pick from the materials with
+//      something not yet received, each with the number its newest request carries, and its preview
+//      is the same fill run with the new delivery and without it. Mutant: the date test dropped or
+//      made strict, deliveries poured by their ID, a preview that does not subtract what was already
+//      received, or a delivery reading the requests or finding its items outside their gates.
 //
 // WHAT IT CANNOT SEE: whether two processes race as `lib/gcRequest.server.js` says — measured on the
 // test base and recorded in `docs/notes/materials.md` — and anything a page renders.
@@ -31,12 +39,14 @@
 
 import { readFileSync } from "node:fs";
 import {
+    GC_FURNISHED_COPY,
     GC_REQUEST_COPY,
     GC_REQUEST_EVENTS,
     chosenGc,
     countsAsRequested,
     gcCancelRefusal,
     gcCancelStands,
+    gcDeliveryPreview,
     gcFurnishedByMaterial,
     gcMaterialKey,
     gcRequestActivityWords,
@@ -44,7 +54,9 @@ import {
     gcRequestRefusal,
     gcRequestsOf,
     jobGcs,
+    openGcRequestMaterials,
     requestedByMaterial,
+    requestedGcMaterialCode,
 } from "../../../lib/gcRequest.js";
 import { foldJobInventory, inventoryRows, materialActivity } from "../../../lib/materialStock.js";
 import { callsTo, parseFile, repoPath, resolveFunction } from "./_ast.mjs";
@@ -79,8 +91,8 @@ const row = (id, event, qty, material, extra = {}) => ({
     request: [],
     ...extra,
 });
-/** What GC A's deliveries hold of one material, as `gcFurnishedByMaterial` keys it. */
-const heldOf = (material, qty, gc = GCA) => new Map([[gcMaterialKey(gc, material), qty]]);
+/** What GC A's deliveries hold of one material, as `gcFurnishedByMaterial` keys it: one delivery, received 11-30. */
+const heldOf = (material, qty, gc = GCA) => new Map([[gcMaterialKey(gc, material), [{ id: "recDLHELD", deliveryId: "HYE-DL-261130-01", receivedDate: "2026-11-30", qty }]]]);
 
 const R1 = row("rec261130-01", E.REQUESTED, 40, PIPE, { gcRequestCode: "GC-1001", notes: "South header." });
 const C1 = row("rec261130-02", E.CANCELED, -10, PIPE, { eventDate: "2026-11-30", request: [R1.id] });
@@ -89,6 +101,9 @@ const R3 = row("rec261130-04", E.REQUESTED, 5, CAP, { eventDate: "2026-11-27" })
 const C3 = row("rec261130-05", E.CANCELED, -5, CAP, { eventDate: "2026-11-30", request: [R3.id] });
 const ORPHAN = row("rec261130-06", E.CANCELED, -7, PIPE, { eventDate: "2026-11-28", request: ["recGONE"] });
 const ENTRIES = [R1, C1, R2, R3, C3, ORPHAN];
+
+/** One request out of `gcRequestsOf`'s. */
+const of709 = (requests, id) => requests.find((r) => r.id === id);
 
 const ordered = (id, materialRecordId, qty, poStatus = "Signed") => ({ id, materialRecordId, qty, orderedQty: poStatus === "Withdrawn" ? 0 : qty, poStatus });
 
@@ -295,19 +310,20 @@ export function run({ check, assert, log }) {
     // ── 6: what a GC-furnished delivery hands them (#694) ─────────────────────
     log("");
     log("what GC-furnished deliveries hand the requests (#694):");
-    const GC = { id: "recDLGC", gc: [GCA] };
-    const VENDOR = { id: "recDLV", gc: [] };
+    const GC = { id: "recDLGC", deliveryId: "HYE-DL-261130-01", receivedDate: "2026-11-30", gc: [GCA] };
+    const VENDOR = { id: "recDLV", deliveryId: "HYE-DL-261130-02", receivedDate: "2026-11-30", gc: [] };
     const item = (id, delivery, material, qty) => ({ id, delivery: [delivery], material: [material], qty });
     const held = gcFurnishedByMaterial({
         deliveries: [GC, VENDOR],
         deliveryItems: [item("recI1", GC.id, PIPE, 6), item("recI2", GC.id, PIPE, 4), item("recI3", VENDOR.id, PIPE, 50), item("recI4", GC.id, VALVE, 3), item("recI5", "recDLELSE", VALVE, 9)],
     });
+    const heldBy = (qty) => ({ id: GC.id, deliveryId: GC.deliveryId, receivedDate: GC.receivedDate, qty });
     check(
-        "what each material's GC-furnished deliveries hold from their GC, a vendor's and an unlisted delivery's left out",
+        "what each material's GC-furnished deliveries hold from their GC, delivery by delivery, a vendor's and an unlisted delivery's left out",
         JSON.stringify([...held]),
         JSON.stringify([
-            [gcMaterialKey(GCA, PIPE), 10],
-            [gcMaterialKey(GCA, VALVE), 3],
+            [gcMaterialKey(GCA, PIPE), [heldBy(10)]],
+            [gcMaterialKey(GCA, VALVE), [heldBy(3)]],
         ])
     );
     check("  and nothing where no delivery is GC-furnished", gcFurnishedByMaterial({ deliveries: [VENDOR], deliveryItems: [item("recI3", VENDOR.id, PIPE, 50)] }).size, 0);
@@ -345,8 +361,8 @@ export function run({ check, assert, log }) {
     // A asked 10 of the pipe on 11-20, B asked 8 on 11-21; B delivered 12, A delivered 3.
     const RA = row("rec261201-01", E.REQUESTED, 10, PIPE, { eventDate: "2026-11-20", gc: [GCA] });
     const RB = row("rec261201-02", E.REQUESTED, 8, PIPE, { eventDate: "2026-11-21", gc: [GCB] });
-    const fromB = { id: "recDLB", gc: [GCB] };
-    const fromA = { id: "recDLA", gc: [GCA] };
+    const fromB = { id: "recDLB", deliveryId: "HYE-DL-261130-03", receivedDate: "2026-11-30", gc: [GCB] };
+    const fromA = { id: "recDLA", deliveryId: "HYE-DL-261130-04", receivedDate: "2026-11-30", gc: [GCA] };
     const twoGcs = gcFurnishedByMaterial({ deliveries: [fromB, fromA], deliveryItems: [item("recIB", fromB.id, PIPE, 12), item("recIA", fromA.id, PIPE, 3)] });
     const split = gcRequestsOf([RA, RB], twoGcs);
     const by = (id) => split.find((r) => r.id === id);
@@ -385,9 +401,92 @@ export function run({ check, assert, log }) {
         ])
     );
 
+    // ── 8: a delivery fills only what was asked by its day (#709) ────────────
+    log("");
+    log("a delivery fills only what was asked by its day (#709):");
+    // GC A was asked for 10 of the pipe on 11-20 and 6 more on 11-25, the second carrying a corrected number.
+    const P1 = row("rec261120-01", E.REQUESTED, 10, PIPE, { eventDate: "2026-11-20", gcRequestCode: "GC-2001" });
+    const P2 = row("rec261125-01", E.REQUESTED, 6, PIPE, { eventDate: "2026-11-25", gcMaterialCode: "536691-R" });
+    const delivery = (deliveryId, receivedDate, qty) => ({ id: `rec${deliveryId.slice(7)}`, deliveryId, receivedDate, qty });
+    const pour = (...deliveries) => {
+        const out = gcRequestsOf([P1, P2], new Map([[gcMaterialKey(GCA, PIPE), deliveries]]));
+        return [P1.id, P2.id].map((id) => out.find((r) => r.id === id)).map((r) => `${r.received}/${r.remaining}`).join(" ");
+    };
+    check("12 received 11-22 fill the request of 11-20 and leave the request of 11-25 alone", pour(delivery("HYE-DL-261122-01", "2026-11-22", 12)), "10/0 0/6");
+    check("  and the 2 left over fill it no later either, when another delivery comes", pour(delivery("HYE-DL-261122-01", "2026-11-22", 12), delivery("HYE-DL-261130-01", "2026-11-30", 1)), "10/0 1/5");
+    check("16 received 11-25 fill both, a request made that day among them", pour(delivery("HYE-DL-261125-01", "2026-11-25", 16)), "10/0 6/0");
+    check(
+        "a delivery entered late fills by the day it was received, not by its ID",
+        pour(delivery("HYE-DL-261130-02", "2026-11-22", 10), delivery("HYE-DL-261126-01", "2026-11-26", 6)),
+        "10/0 6/0"
+    );
+
+    const V1 = row("rec261118-01", E.REQUESTED, 2, VALVE, { eventDate: "2026-11-18", gcMaterialCode: "V-77" });
+    const C9 = row("rec261121-01", E.REQUESTED, 3, CAP, { eventDate: "2026-11-21", gc: [GCB], gcMaterialCode: "B-9" });
+    const asked709 = gcRequestsOf([P1, P2, V1, C9], new Map([[gcMaterialKey(GCA, PIPE), [delivery("HYE-DL-261122-01", "2026-11-22", 4)]]]));
+    check(
+        "the rows pick from A's materials with something not yet received, oldest open first, each with its newest request's number",
+        JSON.stringify(openGcRequestMaterials(asked709, GCA)),
+        JSON.stringify([
+            { materialRecordId: VALVE, remaining: 2, gcMaterialCode: "V-77" },
+            { materialRecordId: PIPE, remaining: 12, gcMaterialCode: "536691-R" },
+        ])
+    );
+    check("  a material received in full is not among them", openGcRequestMaterials(gcRequestsOf([V1], new Map([[gcMaterialKey(GCA, VALVE), [delivery("HYE-DL-261118-01", "2026-11-18", 2)]]])), GCA).length, 0);
+    check(
+        "an item copies the newest request's number, and none for material nobody requested from the GC",
+        [requestedGcMaterialCode(asked709, GCA, PIPE), requestedGcMaterialCode(asked709, GCA, CAP) || "none", requestedGcMaterialCode(asked709, GCB, CAP)].join(" "),
+        "536691-R none B-9"
+    );
+    const preview = (receivedDate, qty, material = PIPE) => {
+        const { fills, beyond, later } = gcDeliveryPreview({
+            requests: asked709.filter((r) => r.gcRecordId === GCA),
+            delivered: material === PIPE ? [delivery("HYE-DL-261122-01", "2026-11-22", 4)] : [],
+            materialRecordId: material,
+            receivedDate,
+            qty,
+        });
+        return `${fills.map((f) => `${f.request.requestedDate}:${f.qty}`).join(",") || "-"} beyond ${beyond}${later ? " later" : ""}`;
+    };
+    check("the preview of 15 received 11-30: what each request still asked for, then the rest", preview("2026-11-30", 15), "2026-11-20:6,2026-11-25:6 beyond 3");
+    check("  of 9 received 11-23: the request of 11-25 not filled, and said why", preview("2026-11-23", 9), "2026-11-20:6 beyond 3 later");
+    check("  of material nobody requested: all of it beyond", preview("2026-11-30", 5, CAP), "- beyond 5");
+
+    const words = GC_FURNISHED_COPY.requests;
+    check(
+        "an option names the material, the GC's number and what is not yet received",
+        `${words.option({ label: 'Pipe 4"', gcMaterialCode: "536691-R", remaining: 12, unit: "EA" })} | ${words.option({ label: 'Pipe 4"', gcMaterialCode: "", remaining: 12, unit: "EA" })}`,
+        'Pipe 4" · GC material #536691-R — 12 EA not yet received | Pipe 4" — 12 EA not yet received'
+    );
+    check("  a request the preview fills, by its day and the GC's request #", `${words.fills(of709(asked709, P1.id))} | ${words.fills(of709(asked709, P2.id))}`, "Requested 2026-11-20 · GC request #GC-2001 | Requested 2026-11-25");
+    check("  and what goes beyond", words.beyond(3, "EA"), "3 EA is more than was requested from GC by the received date, so it goes into stock without a request to GC.");
+
+    const reader = text(fn("readGcRequestsForDelivery"));
+    check(
+        "the form's read asks the delivery's rule, then reads the job, then holds the GC to the job's before reading its requests",
+        order(reader, "canAccessJobDeliveries(user, jobRecordId)", "getJobByRecordId(jobRecordId)", "(job.gcs ?? []).includes(gcRecordId)", "readJobGcRequestEntries(job)"),
+        true
+    );
+    const route = readFileSync(repoPath("app/api/deliveries/gc-requests/route.js"), "utf8");
+    check(
+        "  behind a session, a refusal answered as not found",
+        order(route, "getActiveUser()", "readGcRequestsForDelivery(", 'if (result.refusal) return NextResponse.json({ error: "Not found." }, { status: 404 });'),
+        true
+    );
+    const furnished = text(fn("gcFurnishedItems"));
+    check(
+        "the action's items: a pick the job never requested from the GC refused before the catalog may make a material",
+        order(furnished, 'return { refusal: "not-requested" }', "materialsNamedInCatalog("),
+        true
+    );
+    const form = readFileSync(repoPath("app/deliveries/new/DeliveryForm.js"), "utf8");
+    check("the form previews by the same fill, never a second", /gcDeliveryPreview\(\{ requests: gcList\.requests, delivered: gcList\.delivered\[materialRecordId\] \?\? \[\], materialRecordId, receivedDate, qty \}\)/.test(form), true);
+
     // ── anti-vacuity ─────────────────────────────────────────────────────────
     log("");
     log("anti-vacuity — this check is seen to be able to fail:");
+    assert("a delivery is seen to fill a request made after its day once its day is later", pour(delivery("HYE-DL-261130-01", "2026-11-30", 16)) === "10/0 6/0");
+    assert("the #709 bodies were found", [reader, furnished].every((body) => body.length > 100) && route.length > 100);
     assert("the fixture's rows are read as requests and cancels, not passed over", requests.length === 3 && of(R1.id).canceled > 0);
     assert("a fold handed no requests is seen to differ", foldJobInventory({ orderedItems }).get(PIPE)?.ordered === 80 && !foldJobInventory({ orderedItems }).has(VALVE));
     assert("the ordering reader is seen to say no", order("b a", "a", "b") === false);

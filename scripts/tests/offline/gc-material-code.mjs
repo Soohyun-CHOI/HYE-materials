@@ -10,17 +10,20 @@
 //      (`ambiguous`), and another GC's rows never in the way; one recording's items disagreeing among
 //      themselves refused before anything is kept. Mutant: a comparison that keeps case, a conflict
 //      read across GCs, or the second clause dropped — which lets a mistyped number in.
-//   2. THE ONE SEQUENCE BOTH WRITERS GO THROUGH, by source: a request to GC and a GC-furnished
-//      delivery each call `materialsForGcCodes` once, after the job and its GC are read; it finds the
-//      numbers in one query and names a new number's material before it takes the GC's lock; under
-//      the lock it reads, writes, reads again and takes its rows back on a clash. Mutant: a writer
-//      naming a material by the catalog on its own, a pair written with no read after, or the lock
-//      taken around the catalog's own (two locks nested).
-//   3. WHAT IS COPIED AND WHO WRITES: the request row and the delivery item take the number as the
-//      GC's row keeps it, off the found material, never the typed text; `GC Material Codes` is written
-//      by its own module alone; the lookup route is a GET that writes nothing and is display only; and
-//      the form's hook imports nothing that reaches the base. Mutant: a copy of the typed text, a
-//      second writer of the table, or a lookup that keeps what it is asked.
+//   2. THE ONE SEQUENCE THE WRITER GOES THROUGH, by source: a request to GC calls
+//      `materialsForGcCodes` once, after the job and its GC are read; it finds the numbers in one
+//      query and names a new number's material before it takes the GC's lock; under the lock it
+//      reads, writes, reads again and takes its rows back on a clash. A GC-furnished delivery asks no
+//      number since #709, so neither its action nor its form reaches the sequence or the lookup.
+//      Mutant: a writer naming a material by the catalog on its own, a pair written with no read
+//      after, the lock taken around the catalog's own (two locks nested), or a delivery keeping a
+//      number for a GC again.
+//   3. WHAT IS COPIED AND WHO WRITES: the request row takes the number as the GC's row keeps it, off
+//      the found material, never the typed text, and a delivery item the number its requests carry
+//      (#709); `GC Material Codes` is written by its own module alone; the lookup route is a GET that
+//      writes nothing and is display only; and the form's hook imports nothing that reaches the base.
+//      Mutant: a copy of the typed text, a second writer of the table, or a lookup that keeps what it
+//      is asked.
 //
 // WHAT IT CANNOT SEE: what the base answers — that `LOWER()` over the text field matches as the
 // formula says, and that two processes race as `lib/gcMaterialCode.server.js` says. Both were walked
@@ -116,23 +119,21 @@ export function run({ check, assert, log }) {
 
     // ── 2: the one sequence both writers go through ──────────────────────────
     log("");
-    log("the one sequence both writers go through:");
+    log("the one sequence the writer goes through:");
     const record = body("lib/gcRequest.server.js", "recordGcRequest");
-    const deliveryAction = body("app/deliveries/new/actions.js", "createDeliveryAction");
+    const furnished = body("lib/gcRequest.server.js", "gcFurnishedItems");
     check("a request to GC finds its material by the GC's number once, after its GC is named", order(record, "chosenGc(", "materialsForGcCodes("), true);
     check("  and names no material through the catalog on its own", record.includes("materialsNamedInCatalog("), false);
+    check(`  lib/gcRequest.server.js:recordGcRequest calls it once`, callsTo(resolveFunction(parseFile("lib/gcRequest.server.js").ast, "recordGcRequest") ?? {}, "materialsForGcCodes").length, 1);
+    // #709 — a GC-furnished delivery takes no number: nothing on its path finds one, keeps one or looks one up.
+    const deliveryPath = ["app/deliveries/new/actions.js", "app/deliveries/new/DeliveryForm.js", "app/deliveries/new/page.js"];
+    const reachesNumbers = (rel) => /materialsForGcCodes|lookupGcMaterialCode|useGcMaterialCodeLookups|gcMaterialCodeLookup|gcMaterialCode\.server/.test(text(rel));
     check(
-        "a GC-furnished delivery finds its items' materials by the GC's numbers, after its GC is named, a vendor's through the catalog",
-        order(deliveryAction, "chosenGc(", "if (gcFurnished) {\n            // #699 — every row", "materialsForGcCodes(", "} else if (noOrderByKey.size > 0) {", "materialsNamedInCatalog("),
-        true
+        "a GC-furnished delivery reaches neither the sequence nor the lookup, by its action, its form or its page",
+        deliveryPath.filter(reachesNumbers).join(" "),
+        ""
     );
-    for (const [rel, fn] of [
-        ["lib/gcRequest.server.js", "recordGcRequest"],
-        ["app/deliveries/new/actions.js", "createDeliveryAction"],
-    ]) {
-        const { ast } = parseFile(rel);
-        check(`  ${rel}:${fn} calls it once`, callsTo(resolveFunction(ast, fn) ?? {}, "materialsForGcCodes").length, 1);
-    }
+    check("  nor by the function finding its items", /materialsForGcCodes\(|createGcMaterialCodes\(|keepPairs\(/.test(furnished), false);
     const helper = body("lib/gcMaterialCode.server.js", "materialsForGcCodes");
     check(
         "it reads the numbers in one query, names a new number's material, then takes the GC's lock",
@@ -158,8 +159,8 @@ export function run({ check, assert, log }) {
     log("what is copied and who writes:");
     check("a request row takes the number as the GC's row keeps it", /gcMaterialCode: material\.gcMaterialCode,/.test(record), true);
     check(
-        "a delivery's items take theirs off the found material, keyed by the number",
-        /noOrderEntries\.set\(key, \{ \.\.\.found\.materials\.get\(gcMaterialCodeKey\(row\.gcMaterialCode\)\), qty \}\);/.test(deliveryAction),
+        "a delivery's items take theirs off the job's requests to the GC (#709)",
+        /gcMaterialCode: requestedGcMaterialCode\(requests, gcRecordId, facts\.materialRecordId\)/.test(furnished),
         true
     );
     check("  which the item writer writes only where there is one", /\.\.\.\(gcMaterialCode \? \{ "GC Material Code": gcMaterialCode \} : \{\}\),/.test(body("lib/airtable/deliveryItems.js", "createDeliveryItem")), true);
@@ -180,7 +181,8 @@ export function run({ check, assert, log }) {
     // ── anti-vacuity ─────────────────────────────────────────────────────────
     log("");
     log("anti-vacuity — this check is seen to be able to fail:");
-    assert("the bodies it reads were found", [record, deliveryAction, helper, keep, lookup].every((b) => b.length > 100));
+    assert("the bodies it reads were found", [record, furnished, helper, keep, lookup].every((b) => b.length > 100));
+    assert("a reach for the numbers is seen where one is", reachesNumbers("app/materials/[jobCode]/request-to-gc/RequestToGcForm.js") && reachesNumbers("lib/gcRequest.server.js"));
     assert("the walk reads every app and lib file, the store among them", files.length > 300 && files.includes("lib/airtable/gcMaterialCodes.js"));
     assert("a conflict is seen where one is", conflict(GCA, "536691", VALVE) !== null);
     assert("the ordering reader is seen to say no", order("b a", "a", "b") === false);

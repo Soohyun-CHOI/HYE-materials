@@ -290,11 +290,23 @@ const EXEMPTIONS = [
         name: "GET",
         mustCall: "getActiveUser",
         reason:
-            "Any-active-user rather than Admin (#699), on the catalog route's terms: the request to GC's page and the " +
-            "delivery form it backs are open to readers no role names, and withAdminApi would refuse the site staff " +
-            "they exist for. Nothing it returns is a Job's — a GC's number is the GC's and the material it names is " +
-            "one /prices lists to every reader — and it is display only, both writers reading the number again — so " +
+            "Any-active-user rather than Admin (#699), on the catalog route's terms: the request to GC's page it " +
+            "backs is open to site managers no Admin role names, and withAdminApi would refuse the site staff it " +
+            "exists for. Nothing it returns is a Job's — a GC's number is the GC's and the material it names is " +
+            "one /prices lists to every reader — and it is display only, the writer reading the number again — so " +
             "the session is the whole gate.",
+    },
+    {
+        file: "app/api/deliveries/gc-requests/route.js",
+        name: "GET",
+        mustCall: "getActiveUser",
+        reason:
+            "Any-active-user rather than Admin (#709): the delivery form it backs is open to anyone assigned to a " +
+            "Job, and withAdminApi would refuse the site staff it exists for. What it returns IS a Job's — its " +
+            "requests to a GC and what that GC's deliveries hold — so the session is not the whole gate: " +
+            "lib/gcRequest.server.js:readGcRequestsForDelivery asks canAccessJobDeliveries, the rule recording " +
+            "the delivery answers to, before the Job is read, and a Job outside it or a GC not the Job's answers " +
+            "as not found.",
     },
     { file: "app/pos/[poId]/actions.js", name: "withdrawPOAction", mustCall: "requireUser", reason: REQUIRE_USER_AXIS },
     {

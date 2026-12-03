@@ -115,10 +115,12 @@ const SHOWS = [
  * delivery's and a request's first write is the material its catalog items name, made by
  * `lib/materialIdentity.server.js:materialsNamedInCatalog` before the delivery or the request row.
  * #699 — a request's goes through `lib/gcMaterialCode.server.js:materialsForGcCodes`, which names
- * the material and keeps the GC's number for it, both before the request row.
+ * the material and keeps the GC's number for it, both before the request row. #709 — a GC-furnished
+ * delivery's through `lib/gcRequest.server.js:gcFurnishedItems`, which names the material its
+ * catalog rows give, before the delivery row.
  */
 const WRITES = [
-    ["app/deliveries/new/actions.js", "createDeliveryAction", "materialsNamedInCatalog"],
+    ["app/deliveries/new/actions.js", "createDeliveryAction", ["materialsNamedInCatalog", "gcFurnishedItems"]],
     ["app/invoices/new/actions.js", "createDirectPurchaseHandler", "createDirectPurchase"],
     ["app/prs/new/actions.js", "judgeJob", null],
     ["lib/gcRequest.server.js", "recordGcRequest", "materialsForGcCodes"],
@@ -349,7 +351,7 @@ export function run({ check, assert, log }) {
         const where = `${file}${fnName ? `:${fnName}` : ""}`;
         assert(`${where} asks closedJobRefusal`, Boolean(call));
         check(`  ${where}: outside every try`, Boolean(call) && insideTry(fn, call), false);
-        if (writer) assert(`  ${where}: before ${writer}`, callsBefore(fn, "closedJobRefusal", writer));
+        for (const first of [writer ?? []].flat()) assert(`  ${where}: before ${first}`, callsBefore(fn, "closedJobRefusal", first));
         assert(`  ${where}: and its answer is returned`, answered(fn, call));
     }
     // THE REQUEST'S HELD JOB, ON BOTH SIDES: the page offers the jobs it may use less the closed but

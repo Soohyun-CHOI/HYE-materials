@@ -22,8 +22,7 @@ import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { closedJobRefusal } from "@/lib/closedJob";
 import { NO_ORDER_COPY, linkRefusalText, noOrderItemLack } from "@/lib/deliveryLink";
 import { GC_FURNISHED_COPY, chosenGc } from "@/lib/gcRequest";
-import { GC_MATERIAL_CODE_COPY, gcMaterialCodeKey } from "@/lib/gcMaterialCode";
-import { materialsForGcCodes } from "@/lib/gcMaterialCode.server";
+import { gcFurnishedItems } from "@/lib/gcRequest.server";
 import { CATEGORY_PICKER_COPY } from "@/lib/materialCategory";
 import { materialIdentityKey } from "@/lib/materialIdentity";
 import { materialsNamedInCatalog } from "@/lib/materialIdentity.server";
@@ -57,12 +56,12 @@ function itemLabelFor(orderedItems, materialRecordId) {
  * one per material recorded with no order, which names no ordered item at all.
  *
  * A GC-FURNISHED DELIVERY (#694) is the last kind alone: no vendor, no PO, nothing planned —
- * so the job's orders are not read. It names one of the job's GCs (#699), and every item the
- * GC's number for its material: a number the GC has stands for its material, and one it has
- * none for names the material through the catalog and is kept for the GC
- * (`lib/gcMaterialCode.server.js`). Its quantity is stock at the address as any delivery's
- * is, and it fills the job's requests to the same GC, which are read off the deliveries rather
- * than written here (`lib/gcRequest.js`).
+ * so the job's orders are not read. It names one of the job's GCs (#699), and since #709 each
+ * item is a material requested from that GC on the job or one named through the catalog as
+ * material nobody requested; the GC's number is copied off the requests, never typed
+ * (`lib/gcRequest.server.js:gcFurnishedItems`). Its quantity is stock at the address as any
+ * delivery's is, and it fills the job's requests to the same GC made by the day it was
+ * received, which are read off the deliveries rather than written here (`lib/gcRequest.js`).
  *
  * THE PHOTO IS OPTIONAL SINCE #700. A url, when one comes, is still held to our own Blob
  * store before anything is written.
@@ -132,14 +131,16 @@ export async function createDeliveryAction(prevState, formData) {
         if (submittedItems.length === 0) return { error: "Add at least one item." };
 
         for (const row of submittedItems) {
-            if (gcFurnished && !row.noOrder) return { error: GC_FURNISHED_COPY.refusals["not-from-catalog"] };
             if (gcFurnished) {
-                // #699 — the GC's number on every item; the category and unit are asked only of a
-                // number the GC has none for, once it is read.
-                if (!gcMaterialCodeKey(row.gcMaterialCode)) return { error: GC_MATERIAL_CODE_COPY.refusals["no-code"] };
-                const q = Number(row.qty);
-                if (!Number.isFinite(q) || q <= 0) return { error: QTY_MISSING };
-                continue;
+                // #709 — a row picks a material requested from the GC, or names one through the
+                // catalog below as material nobody requested; no row on an order, and no number.
+                if (row.requested) {
+                    if (!row.materialRecordId) return { error: "Every item needs to be picked from the list." };
+                    const q = Number(row.qty);
+                    if (!Number.isFinite(q) || q <= 0) return { error: QTY_MISSING };
+                    continue;
+                }
+                if (!row.noOrder) return { error: GC_FURNISHED_COPY.refusals["not-requested"] };
             }
             if (row.noOrder) {
                 const lack = noOrderItemLack(row);
@@ -168,14 +169,15 @@ export async function createDeliveryAction(prevState, formData) {
         // #679 — A ROW'S CHOICE OF ORDER TRAVELS WITH ITS MATERIAL: an order's record id where the
         // recorder chose one shipping elsewhere, `none` for `None of these`, "" otherwise. Two rows
         // of one material choosing differently are refused rather than summed one way.
+        //
+        // #709 — A GC-FURNISHED DELIVERY'S ROWS ARE SUMMED BY `gcFurnishedItems`, per material once
+        // each is found, so none of them is grouped here.
         const wantedByMaterial = new Map();
         const noOrderByKey = new Map();
         const entryOrder = [];
-        for (const row of submittedItems) {
+        for (const row of gcFurnished ? [] : submittedItems) {
             if (row.noOrder) {
-                // #699 — a GC-furnished delivery's items are one per GC number, which stands for one
-                // material at the GC; two rows naming one number two ways are refused when it is read.
-                const key = gcFurnished ? `gc::${gcMaterialCodeKey(row.gcMaterialCode)}` : materialIdentityKey(row);
+                const key = materialIdentityKey(row);
                 if (!noOrderByKey.has(key)) {
                     noOrderByKey.set(key, { row, qty: 0 });
                     entryOrder.push({ noOrderKey: key });
@@ -334,21 +336,27 @@ export async function createDeliveryAction(prevState, formData) {
         // then fails stays, as an identity row does (`lib/materialsCache.js`). The frozen
         // copies are the category's item name and the size, maker and unit as the material
         // stores them. #694 — the sequence is `lib/materialIdentity.server.js`'s, the one a
-        // request to GC names its material by too, and every item of a GC-furnished delivery
-        // takes it.
+        // request to GC names its material by too.
+        //
+        // #709 — A GC-FURNISHED DELIVERY'S ITEMS ARE FOUND BY `gcFurnishedItems`: a row picked from
+        // the requests to GC by the material it names, refused unless the job requested it from the
+        // GC; one named through the catalog by the same sequence as above; and each carrying the
+        // GC's number its requests carry, or none. In the order entered, one per material.
         const noOrderEntries = new Map();
+        let gcItems = [];
         if (gcFurnished) {
-            // #699 — every row, so two naming one number two ways are seen; summed by number above.
-            const found = await materialsForGcCodes({
+            const found = await gcFurnishedItems({
+                job,
                 gcRecordId,
-                items: submittedItems.map(({ gcMaterialCode, categoryCode, size, maker, unit }) => ({ gcMaterialCode, categoryCode, size, maker, unit })),
+                rows: submittedItems.map((row) =>
+                    row.requested
+                        ? { requested: true, materialRecordId: row.materialRecordId, qty: row.qty }
+                        : { categoryCode: row.categoryCode, size: row.size, maker: row.maker, unit: row.unit, qty: row.qty }
+                ),
             });
             if (found.refusal === "no-category") return { error: CATEGORY_PICKER_COPY.incomplete.text };
-            if (found.refusal === "no-unit") return { error: NO_ORDER_COPY.unitRequired };
-            if (found.refusal) return { error: found.error };
-            for (const [key, { row, qty }] of noOrderByKey) {
-                noOrderEntries.set(key, { ...found.materials.get(gcMaterialCodeKey(row.gcMaterialCode)), qty });
-            }
+            if (found.refusal) return { error: GC_FURNISHED_COPY.refusals[found.refusal] };
+            gcItems = found.items;
         } else if (noOrderByKey.size > 0) {
             const named = await materialsNamedInCatalog([...noOrderByKey.values()].map(({ row }) => row));
             if (named.missing !== undefined) return { error: CATEGORY_PICKER_COPY.incomplete.text };
@@ -376,6 +384,20 @@ export async function createDeliveryAction(prevState, formData) {
                 file: fileUrl ? [{ url: fileUrl, filename: fileName || undefined }] : [],
                 gcRecordId,
             });
+
+            // #709 — a GC-furnished delivery's items, one per material in the order entered: no
+            // ordered item, nothing allocated and nothing over-delivered — the requests they fill
+            // are read off the deliveries.
+            for (const gcItem of gcItems) {
+                const created = await createDeliveryItem({
+                    deliveryRecordId: delivery.id,
+                    deliveryId: delivery.deliveryId,
+                    poItemRecordId: null,
+                    ...gcItem,
+                    overDelivered: false,
+                });
+                createdItemIds.push(created.id);
+            }
 
             // Items in the order they were entered, and each item's slices in
             // allocation order, so `Delivery Item ID` order is the order a reader

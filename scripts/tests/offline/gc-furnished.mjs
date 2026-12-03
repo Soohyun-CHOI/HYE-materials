@@ -15,7 +15,9 @@
 //      the job's orders are read. Mutant: the list's mark asked of the items alone, or the link's
 //      refusal after the orders' read.
 //   3. WHAT IT WRITES AND READS. The action takes no vendor and no PO for one and plans nothing, so
-//      it reads no order; it names one of the job's GCs through `chosenGc`, after the job is read;
+//      it reads no order; each row is picked from the requests to GC or named through the catalog
+//      (#709), and one that is neither is refused; it names one of the job's GCs through `chosenGc`,
+//      after the job is read;
 //      `createDelivery` writes the GC and refuses a vendor or a PO beside it. Mutant: the action
 //      reading the job's orders for it, taking the GC the form sent unasked, or `createDelivery`
 //      writing a vendor beside it.
@@ -23,9 +25,10 @@
 //      `Vendor` cell and line carry the GC's name (#699) — the word where none is read — the list
 //      filters by the word, and a material's activity says it with the GC's name. Mutant: a screen
 //      deciding by an empty vendor.
-//   5. ONE SEQUENCE NAMES A MATERIAL THROUGH THE CATALOG (#694's consolidation): the delivery action
-//      and `lib/gcMaterialCode.server.js:materialsForGcCodes` — which a request to GC and a
-//      GC-furnished delivery both go through since #699 — each call `materialsNamedInCatalog`, and
+//   5. ONE SEQUENCE NAMES A MATERIAL THROUGH THE CATALOG (#694's consolidation): the delivery action,
+//      `lib/gcMaterialCode.server.js:materialsForGcCodes` — which a request to GC goes through since
+//      #699 — and `lib/gcRequest.server.js:gcFurnishedItems`, a GC-furnished delivery's since #709,
+//      each call `materialsNamedInCatalog`, and
 //      neither calls the four functions it is made of; it finds the categories once, then refuses or
 //      finds-or-makes item by item, in that order. Mutant: a caller composing it again, or the helper
 //      making a material before it knows the category.
@@ -143,7 +146,11 @@ export function run({ check, assert, log }) {
         /if \(gcFurnished\) \{\s*if \(vendorRecordId \|\| poIdTyped\) return \{ error: GC_FURNISHED_COPY\.refusals\["vendor-or-order"\] \};\s*\} else if \(!vendorRecordId\) \{/.test(action),
         true
     );
-    check("  takes every item from the catalog", /if \(gcFurnished && !row\.noOrder\) return \{ error: GC_FURNISHED_COPY\.refusals\["not-from-catalog"\] \};/.test(action), true);
+    check(
+        "  takes each item from the requests to GC or the catalog, and refuses one that is neither",
+        /if \(row\.requested\) \{[\s\S]*?continue;\s*\}\s*if \(!row\.noOrder\) return \{ error: GC_FURNISHED_COPY\.refusals\["not-requested"\] \};/.test(action),
+        true
+    );
     check("  reads no order for one", /const candidates = gcFurnished \? null : await getDeliveryCandidates\(\[job\]\);/.test(action), true);
     check(
         "  names one of the job's GCs, asked of the job it read and before the orders",
@@ -154,7 +161,7 @@ export function run({ check, assert, log }) {
     const create = body(MAPPER, "createDelivery");
     check("createDelivery writes the GC", /\.\.\.\(gcRecordId \? \{ GC: \[gcRecordId\] \} : \{\}\),/.test(create), true);
     check("  and refuses a vendor or a PO beside it, before the id is minted", order(create, "if (gcRecordId && (vendorRecordId || packingListPORecordId))", "generateNextDeliveryId("), true);
-    check("the words the action refuses with", Object.keys(GC_FURNISHED_COPY.refusals).join(" "), "vendor-or-order not-from-catalog no-gc pick-gc not-the-jobs-gc");
+    check("the words the action refuses with", Object.keys(GC_FURNISHED_COPY.refusals).join(" "), "vendor-or-order not-requested no-gc pick-gc not-the-jobs-gc");
 
     // ── 4: where it says so ──────────────────────────────────────────────────
     log("");
@@ -193,6 +200,7 @@ export function run({ check, assert, log }) {
     for (const [rel, fn] of [
         ["app/deliveries/new/actions.js", "createDeliveryAction"],
         ["lib/gcMaterialCode.server.js", "materialsForGcCodes"],
+        ["lib/gcRequest.server.js", "gcFurnishedItems"],
     ]) {
         const { ast } = parseFile(rel);
         const node = resolveFunction(ast, fn);
