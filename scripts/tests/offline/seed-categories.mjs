@@ -154,7 +154,7 @@ export function run({ check, assert, log }) {
     log("");
     log("anti-vacuity — the walk really found the seeds:");
     assert("some seed creates request items", creators.length > 0);
-    check("  seeds that create request items", creators.length, 7);
+    check("  seeds that create request items", creators.length, 6);
 
     log("");
     log("the lists are disjoint and every code is real:");
@@ -188,7 +188,7 @@ export function run({ check, assert, log }) {
         unknown.length === 0 ? "none" : unknown.join(", "),
         "none"
     );
-    check("  codes allocated in total", seen.size, 95);
+    check("  codes allocated in total", seen.size, 88);
     check("  of which the credentialed tier's", verifyCodes?.length ?? 0, 12);
 
     // Sharing a category is what makes two scenarios each other's delivery

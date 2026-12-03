@@ -177,8 +177,11 @@ export async function run({ check, log, assert }) {
     // delivery could be paired with, and this section held it to the walk — imported,
     // called on the read and again in the guard, never a comparison of its own. The
     // dropdown and the module went with the pairing (#640), so no surface shows an
-    // invoice outside the two invoice routes, the order's page and the overage strip,
-    // all of which section 1 and the authz inventory already hold.
+    // invoice outside the two invoice routes and the order's page, which section 1 and
+    // the authz inventory already hold, and the strip above `/prs` (#674). That strip
+    // names an invoice only on a job its reader is assigned to, and `canViewPR` admits
+    // such a reader to every submitted request on the job, so it shows no invoice the
+    // walk would refuse.
 
     // --- 2: the old route gate is gone from both invoice routes -----------
     log("");

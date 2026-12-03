@@ -129,13 +129,6 @@ const ACTIONS = {
         binding: "useActionState",
         why: "InvoiceForm.js binds it as `state` and renders the error at the foot",
     },
-    createDirectPurchaseAction: {
-        text: "Not authorized.",
-        file: "app/invoices/new/actions.js",
-        shape: "return",
-        binding: "useActionState",
-        why: "the same form binds it separately as `dpState` for the modal",
-    },
     generatePOAction: {
         text: "Only an Admin can generate a PO.",
         file: "app/prs/[prId]/actions.js",

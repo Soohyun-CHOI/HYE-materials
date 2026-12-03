@@ -118,6 +118,13 @@ check(
     getPOWithdrawEligibility({ status: "Not A Real Status", invoiceItems: ["recItem"] }).reason,
     "wrong-status"
 );
+// #674 — an order recording a retroactive request always has its invoice linked, and
+// unlinking it is no path, so its refusal says what it is instead.
+check(
+    "an order recording a retroactive request reports retroactive, not invoice-linked",
+    getPOWithdrawEligibility({ status: "Signed", invoiceItems: ["recItem"] }, { retroactive: true }).reason,
+    "retroactive"
+);
 check("isPOWithdrawn recognizes the status", isPOWithdrawn({ status: PO_WITHDRAWN_STATUS }), true);
 check("isPOWithdrawn ignores an unknown status", isPOWithdrawn({ status: "Not A Real Status" }), false);
 

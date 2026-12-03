@@ -4,16 +4,16 @@
 // gate against the gate its own opener calls, which is a comparison rather than an
 // execution — `verification.md`'s standing caveat applies in full: a gate inside
 // `if (false)` satisfies it, and nothing in that tier issues a request. This script
-// is the other half: three real sessions, five real axes, real HTTP.
+// is the other half: three real sessions, four real axes, real HTTP.
 //
 // AND THE HALF THAT MATTERS MOST IS NOT THE REFUSAL. Proving that
-// `authz-fixture@` is turned away needs one account and one gate; proving the five
+// `authz-fixture@` is turned away needs one account and one gate; proving the four
 // axes are gated SEPARATELY needs an account that ONE of them admits and another
 // refuses, and `scoped-fixture@` is exactly that. It is assigned to the demo job, so
 // the order document, the invoice file and the packing list photo open for it — and
 // the quotation does not, because the request behind that quotation is a Draft and
 // `canViewPR`'s first clause admits only its requester. One reader, one route,
-// admitted and refused through the same code. A handler with one gate for all five
+// admitted and refused through the same code. A handler with one gate for all four
 // cannot produce that pattern.
 //
 // IT CREATES NOTHING, so there is no fixture bucket and no teardown: every record it
@@ -138,10 +138,6 @@ if (!serverUp) {
             documentId: delivery.deliveryId,
             filename: delivery.packingListFile[0].filename,
         },
-        // A direct purchase with a file may not exist — the table is empty on a
-        // freshly seeded base — and its absence is reported rather than skipped
-        // silently, because "found nothing" and "the axis is broken" look alike.
-        [FILE_AXIS.directPurchase]: null,
     };
 
     for (const [axis, t] of Object.entries(targets)) {
@@ -179,14 +175,13 @@ if (!serverUp) {
         [FILE_AXIS.purchaseOrder, { documentId: "HYE-PO-99999999-99", filename: "x.pdf" }],
         [FILE_AXIS.invoice, { documentId: "HYE-INV-999999-99", filename: "x.pdf" }],
         [FILE_AXIS.delivery, { documentId: "HYE-DL-999999-99", filename: "x.png" }],
-        [FILE_AXIS.directPurchase, { documentId: "HYE-DP-999999-99", filename: "x.pdf" }],
     ];
     for (const [axis, t] of missing) {
         const r = await get(fileHref({ axis, ...t }), refusedCookie);
         check(`${axis} — an id that does not exist`, `${r.status} ${r.body}`, "404 Not found.");
     }
     const bogus = await get("/api/files/vendor/HYE-PO-260821-02/x.pdf", refusedCookie);
-    check("an axis token that is not one of the five", `${bogus.status} ${bogus.body}`, "404 Not found.");
+    check("an axis token that is not one of the four", `${bogus.status} ${bogus.body}`, "404 Not found.");
 
     // ---------------------------------------------------------------------------
     console.log("\nPart D — the office gets the file, with our headers rather than Airtable's:");
@@ -277,7 +272,7 @@ if (!serverUp) {
         check("  canViewPR's Draft clause refuses this reader", q.status, 404);
         check("  and canAccessJobDeliveries admits the same reader", d.status, 200);
         if (q.status === 404 && d.status === 200) {
-            console.log("  PASS  two verdicts for one reader — the five axes do not answer as one gate");
+            console.log("  PASS  two verdicts for one reader — the four axes do not answer as one gate");
         }
     }
 }

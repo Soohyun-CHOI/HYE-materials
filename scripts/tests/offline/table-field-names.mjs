@@ -232,6 +232,15 @@ const RETIRED = {
     // `record.get()` of the old name returns `undefined`, and `countsAsOrdered` then counts
     // nothing — the quiet symptom again. No screen says it, so it is held over `scripts/` too.
     "Committed Qty": "#685 — the field is `Ordered Qty` on `PO Items` and on `Materials`",
+    // #674 — A TABLE AND A LINK PAIR DELETED, #492's shape: what a request was raised from
+    // is its own `Invoice` link now, for both of the kinds that merged into one. The table's
+    // name was also the reverse link it gave `Jobs`, `Vendors`, `Users` and `Purchase
+    // Requests`, so one entry covers every position. Deleted by hand once the code reading
+    // them had shipped; under `app/` and `lib/` they address nothing either way.
+    "Direct Purchases": "#674 — a retroactive request's `Invoice` link names what it was raised from",
+    "Direct Purchase ID": "#674 — the table and its `HYE-DP` family are gone",
+    "Overage PR": "#674 — a delivery raises no request; read the request's `Invoice` link",
+    "Overage Delivery Items": "#674 — the reverse of `Overage PR`, gone with it",
 };
 
 /**

@@ -360,18 +360,16 @@ export function run({ check, log, assert }) {
 /**
  * The files that named an item by hand before #629 and name one through `itemLabel`
  * now — named rather than swept, since a sweep of every file asks about comments and
- * fixtures as much as about screens.
+ * fixtures as much as about screens. #674 took three with the overage request: its two
+ * modules and its strip.
  */
 const HAND_JOIN_SCOPE = [
     "lib/deliveryAllocation.js",
     "lib/invoiceSpread.js",
-    "lib/overage.js",
-    "lib/overage.server.js",
     "lib/poDocuments.js",
     "app/deliveries/[deliveryId]/page.js",
     "app/invoices/[invoiceId]/page.js",
     "app/invoices/new/InvoiceForm.js",
-    "app/prs/OverageStrip.js",
 ];
 
 if (isMain(import.meta.url)) standalone(title, run);

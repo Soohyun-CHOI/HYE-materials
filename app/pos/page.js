@@ -11,6 +11,7 @@ import { getInvoicesByRecordIds } from "@/lib/airtable/invoices";
 import { canViewPR } from "@/lib/prVisibility";
 import { isRequester } from "@/lib/prRequester";
 import { selectPOsAwaitingSend, selectPRsAwaitingPO, statusLabel } from "@/lib/poListView";
+import { prKind } from "@/lib/prKind";
 import { jobOptionLabel, parseFilters, pickerOptions } from "@/lib/listFilters";
 import { PO_SENT_STATUS } from "@/lib/poSend";
 import {
@@ -212,6 +213,8 @@ async function renderPOListPage({ searchParams }) {
             // `getAllJobs()` for the column and the picker label, so the name is
             // already on the record.
             jobName: jobById.get(jobId)?.jobName || null,
+            // #674 — the mark an order recording a retroactive request wears, off its request.
+            kind: prKind(pr),
             total: po.totalAmount ?? po.itemsSubtotal ?? 0,
             // The raw value drives the filter; the rendered text is the column.
             status: po.status || "",
@@ -302,7 +305,7 @@ async function renderPOListPage({ searchParams }) {
     // payment column needed the same day the strip counts against. Two `new Date()`
     // calls would let one row be judged on a different day from the row above it.
     const awaitingSendRows = sortLongestWaitingFirst(
-        selectPOsAwaitingSend(visible).map((po) => {
+        selectPOsAwaitingSend(visible, prById).map((po) => {
             const pr = prById.get(po.pr?.[0]);
             const jobId = pr?.job?.[0] ?? null;
             // BOTH NAMES, AND NEITHER IS REDUNDANT (#256's rule for this comparator).

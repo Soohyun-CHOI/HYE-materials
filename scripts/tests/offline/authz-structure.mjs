@@ -161,17 +161,17 @@ const DELIVERY_AUTHOR_AXIS =
 
 // #331's axis, and the one exemption in this list whose weakness is named in
 // another file rather than tolerated here. Every other entry is one gate that a
-// wrapper does not fit; this one is FIVE fields behind THREE gates in one export,
+// wrapper does not fit; this one is FOUR fields behind THREE gates in one export,
 // which is precisely the shape "the helper is called somewhere inside" cannot
 // speak to.
 const FILE_ROUTE_AXIS =
     "Session + one of three per-record gates, chosen by the axis segment, not a role. Route Handlers cannot use " +
     "requireUser() (redirect() is for the page-render pipeline), so the session comes from getActiveUser() and " +
     "the deciding comparison is canViewPR for a quotation and an order document, getVisibleInvoiceIds for an " +
-    "invoice file, and canAccessJobDeliveries for a packing list photo and a direct purchase's file. No wrapper " +
+    "invoice file, and canAccessJobDeliveries for a packing list photo. No wrapper " +
     "fits: withAdminApi would refuse the site staff every one of those gates admits. " +
     "WHAT THIS EXEMPTION CANNOT SAY, and the reason it is not the whole coverage: a pass here means getActiveUser " +
-    "is named somewhere inside GET, which one gate for all five satisfies exactly as well as five for five — no " +
+    "is named somewhere inside GET, which one gate for all four satisfies exactly as well as four for four — no " +
     "screen would change and nothing here would fail. offline/file-route.mjs holds that instead, by comparing " +
     "each axis's declared gate against the gate its own opener calls.";
 
@@ -180,7 +180,7 @@ const FILE_ROUTE_AXIS =
 // whose reasoning was a CONTRAST with FILE_ROUTE_AXIS above, and that contrast is
 // the reusable part. **One gate and no field to select is what makes an exemption
 // the whole coverage** — "the named helper is called somewhere inside the export"
-// says everything there is to say — where `/api/files` has five fields behind three
+// says everything there is to say — where `/api/files` has four fields behind three
 // gates in one export, so the same sentence says almost nothing and
 // `offline/file-route.mjs` had to hold the difference. Keep that test when the next
 // exemption is weighed; the route it was written about is gone because its symbol is
@@ -447,33 +447,16 @@ const EXEMPTIONS = [
     { file: "app/deliveries/[deliveryId]/actions.js", name: "deleteDeliveryAction", mustCall: "requireUser", reason: DELIVERY_AUTHOR_AXIS },
     { file: "app/deliveries/[deliveryId]/actions.js", name: "correctDeliveryAddressAction", mustCall: "requireUser", reason: DELIVERY_CORRECTION_AXIS },
     {
-        file: "app/deliveries/[deliveryId]/actions.js",
-        name: "createOverageDraftAction",
+        file: "app/invoices/[invoiceId]/actions.js",
+        name: "raiseRetroactiveRequestAction",
         mustCall: "requireUser",
         reason:
-            `${DELIVERY_JOB_AXIS} Issue #167 — deliberately Job-scoped rather than ` +
-            "Admin, because raising the overage request is site work. That NARROWED " +
-            "#166, which withheld invoice existence from site staff on the deliveries " +
-            "list, while this action and its preview reveal that the over-delivered " +
-            "ordered item is invoiced, by which invoice and at what unit price — none of " +
-            "which can be hidden from someone raising a request quoted from it. #211 " +
-            "then released that column to every viewer, so the contrast is gone while " +
-            "the reasoning the disclosure rests on is not. It also re-derives " +
-            "eligibility from a fresh read, so a request raised in another tab " +
-            "lands as a refusal rather than a second Draft.",
-    },
-    {
-        file: "app/prs/actions.js",
-        name: "claimDirectPurchaseAction",
-        mustCall: "requireUser",
-        reason:
-            `${DELIVERY_JOB_AXIS} Issue #272 — the SECOND axis to ask that function, ` +
-            "and deliberately not Admin: the office recorded the direct purchase " +
-            "precisely because it could not raise the request, so gating this to the " +
-            "office would hand it back to the people who cannot act on it. A row " +
-            "outside the viewer's jobs reads as gone rather than refused, and the " +
-            "claim re-reads the row so one raised in another tab lands as a refusal " +
-            "naming its holder rather than as a second Draft.",
+            `${DELIVERY_JOB_AXIS} Issue #674 — the job is the invoice's (lib/invoiceJob.js), and the ` +
+            "reader must see the invoice first: resolveInvoiceScope, the page's own walk, so an invoice " +
+            "outside their scope reads as not found. Deliberately not Admin: the office recorded the " +
+            "invoice because it could not raise the request, so the request is the site's — the axis of the " +
+            "overage request (#167) and the direct purchase (#272) it replaced. The draft is raised from a " +
+            "fresh read, so one raised in another tab lands as a refusal rather than a second draft.",
     },
 ];
 

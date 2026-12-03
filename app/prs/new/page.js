@@ -4,13 +4,13 @@ import { requireUser } from "@/lib/authz";
 import { getAllJobs } from "@/lib/airtable/jobs";
 import { accessibleJobs } from "@/lib/deliveryAccess";
 import { CLOSED_JOB_COPY, noOpenJob, offeredJobs } from "@/lib/closedJob";
-import { requestJobId } from "@/lib/prKind";
 import { getAllVendors } from "@/lib/airtable/vendors";
 import { getActiveUsers } from "@/lib/airtable/users";
 import { getCategoryTree } from "@/lib/airtable/materialCategories";
 import { getAllAddresses } from "@/lib/airtable/addresses";
 import { getDraftsByRequester } from "@/lib/airtable/purchaseRequests";
 import { loadPRDraft } from "@/lib/prDraft";
+import { getRetroactiveFormFacts } from "@/lib/retroactiveRequest.server";
 import PRForm from "./PRForm";
 import { withOpsLabel } from "@/lib/airtableOps";
 
@@ -97,8 +97,8 @@ async function renderNewPRPage({ searchParams }) {
     // #639 — THE JOBS A REQUEST MAY GO ON ARE `canAccessJobDeliveries`'S, through
     // `accessibleJobs`: a requester's own `Assigned Jobs`, and every job for the office
     // and the President. That function is the app's one "may this person act on this
-    // job" — the overage draft and the direct-purchase claim already raise a request on
-    // it — and `docs/notes/naming.md` records why its name still says deliveries. The
+    // job" — a retroactive request is raised from an invoice on it too (#674) — and
+    // `docs/notes/naming.md` records why its name still says deliveries. The
     // actions ask the same of the job a save or a submission names, so this list
     // is what the screen offers and not what the server trusts.
     //
@@ -124,16 +124,21 @@ async function renderNewPRPage({ searchParams }) {
     const unofferedJob = initialDraft?.jobId
         ? (jobs.find((j) => j.id === initialDraft.jobId && !reachableJobs.includes(j)) ?? null)
         : null;
-    // #488 — THE DRAFT OPENED HERE KEEPS THE JOB IT STANDS ON ONCE THAT JOB HAS CLOSED: its
-    // own, or before it has one the job its direct purchase was recorded on
-    // (`requestJobId`). The form offers it while it edits that draft and no other — a reader
-    // who declines the resume prompt is writing a new request, which a closed job is not
-    // offered to — and the actions ask the same of the draft a save re-targets.
-    const heldJobId = initialDraft ? requestJobId(initialDraft, jobs) : null;
+    // #488 — THE DRAFT OPENED HERE KEEPS THE JOB IT STANDS ON ONCE THAT JOB HAS CLOSED. The
+    // form offers it while it edits that draft and no other — a reader who declines the
+    // resume prompt is writing a new request, which a closed job is not offered to — and
+    // the actions ask the same of the draft a save re-targets.
+    const heldJobId = initialDraft?.jobId || null;
     const heldClosed = reachableJobs.find((j) => j.id === heldJobId && !offered.includes(j)) ?? null;
     const heldJob = heldClosed
         ? { ...heldClosed, mine: assignedJobIds.has(heldClosed.id), draftRecordId: initialDraft.recordId }
         : null;
+
+    // #674 — A RETROACTIVE DRAFT'S INVOICE, and what each invoice item its rows cover charges
+    // beyond an order, for the form's line under each row. Read only for such a draft: its
+    // invoice, the invoice's items and their coverage (`lib/retroactiveRequest.server.js`), so
+    // every other load of this page costs what it did.
+    const retroactive = initialDraft?.invoiceRecordId ? await getRetroactiveFormFacts(initialDraft) : null;
 
     return (
         <UndrawnPage measure="document">
@@ -163,6 +168,7 @@ async function renderNewPRPage({ searchParams }) {
                 draftLabel={draftLabel}
                 autoResume={autoResume}
                 draftList={draftList}
+                retroactive={retroactive}
             />
         </UndrawnPage>
     );

@@ -144,8 +144,8 @@ undelivered on it, its vendor and where it ships; `Cancel` and `Link order`. An 
 delivered in full is offered with `0 … undelivered`, as the entry form keeps such an
 item listed. **Linking is the delivery's own allocation narrowed to that order**:
 what fits fills what is undelivered, and what does not is an over-delivered row on the
-same order, so the screen draws it as any over-delivery — the tag, the banner, the
-`(N over)` mark and the overage block. The item's material and the delivery's address
+same order, so the screen draws it as any over-delivery — the tag, the banner and the
+`(N over)` mark. The item's material and the delivery's address
 do not change, so the stock does not move. The page then reads five operations more for
 an Admin on a delivery holding such an item — the job's orders — and nothing more for
 anyone else (`docs/notes/deliveries-and-invoices.md` has every figure).
@@ -157,52 +157,11 @@ its order left the choice, refreshes as it refuses (#378) — and since the redr
 holds no item to link, the dialog closes with it, so what the reader then sees is the
 item on its order and the `Activity` line saying who linked it.
 
-**When an over-delivery can have a request raised for it:** a
-bordered block per case, directly under the banner that reported the excess,
-headed `Overage —` and the material's label. Inside, one or more sentences
-about what the request would do, and a control to raise it.
-
-**The block answers one of three questions, and they are not degrees of the same
-thing.** What earns a request is the delivery and the invoice agreeing above
-the order — the vendor sent more than was ordered and charged for it, so the only
-thing out of step is the order. Where they do not agree the discrepancy is the
-vendor's rather than the order's, and the reader's next step is the vendor, not a
-request. Where nothing has been invoiced yet there is nothing to compare and the
-answer is to wait. A design that collapses these into "can" and "cannot" loses
-the distinction the screen exists to make.
-
-**Every one of the three names what was compared.** One further sentence giving
-the ordered quantity, the delivered total and the invoiced total, and the order they
-belong to. This is not decoration: the reader is looking at ONE delivery while the
-verdict comes from every delivery and every invoice that touched the ordered item,
-so without it the figures on the page do not add up to the sentence beside them —
-a delivery of 13 sitting next to a refusal derived from 19. It is absent on the
-one answer that never reaches the totals: nothing delivered beyond the order at
-all. A second such answer, no ordered item behind the row, went in #278.
-
-**When it cannot be corrected, the block still appears and says why.** This is
-the important half. `No invoice charges this ordered item yet`, `the excess spans
-more than one invoice`, `more is invoiced than was delivered` and four more are
-all *answers*, and a missing button is not. So the block is present in both
-states and only the control is conditional.
-
-**The one exception is silent, and it is deliberate (#278).** A row naming no order
-gets no overage block: there is no order for a request to correct. Since #277 that row
-is the app's own — an item recorded with no order — and the block above it says so and
-offers the office its link; a link emptied by hand in Airtable reads the same.
-
-**When more than one invoice could have supplied the quotation:** one further
-sentence saying which was quoted and what it was chosen over. **The `!` marker
-beside the button means this and no longer means a guess** — the app used to pick
-a document without being able to say the excess had been invoiced at all, and the
-agreement rule removed that guess. The candidates here all cover the excess at the
-same price, so the choice changes no figure; what differs is the file and the
-vendor's own invoice code, which is why it is said rather than left silent.
-
-**When a message names a purchase request:** that ID is a link inside the
-sentence. The copy arrives in parts so the link can be rendered, and the same
-sentence flattened is what the server returns as a refusal — so the two cannot
-diverge.
+**An over-delivery raises nothing here (#674).** The page reports the excess — the
+tag, the banner and the `(N over)` mark — and stops. A request for material beyond
+its order is raised from the invoice charging for it, on that invoice's page, because
+what the vendor charged is what the request covers; an excess no invoice charges for
+has nothing to cover yet.
 
 **When the delivery's address has been corrected, or an item linked to an order:**
 `Activity`, under the `Recorded against` table, newest first — one line per correction
@@ -261,10 +220,6 @@ disagree about which orders a delivery touched.
 
 **`PO on packing list` is a fact copied off the physical document**, and it sat
 beside the invoice row for that reason until #640 removed the row.
-
-**The block's sentences are shared with the strip on the purchase request
-list**, which lists the excesses still waiting for a request in short form. The long sentence here
-and the short reason there describe one situation and are authored together.
 
 **The `(N over)` mark is shared with the purchase order detail**, which prints it
 on the same fact — part of a quantity was excess — in the same color, from the

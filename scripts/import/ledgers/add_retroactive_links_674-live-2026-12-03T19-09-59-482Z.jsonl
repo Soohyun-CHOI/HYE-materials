@@ -1,0 +1,2 @@
+{"at":"2026-12-03T19:09:59.483Z","type":"run","script":"add_retroactive_links_674","base":"live","kind":"live"}
+{"at":"2026-12-03T19:10:00.197Z","act":"patch-field","table":"tblGwgHuhTX6rwF1M","field":"fldzYedAsXErSO4xo","before":{"name":"Invoices","description":"Reverse link of Invoices.\"Job\" (#674): the invoices that charge no order recorded on this job."},"after":{"description":"Reverse link of Invoices.\"Job\" (#674): the invoices recorded on this job while they charged no order."}}

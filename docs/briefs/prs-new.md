@@ -34,8 +34,8 @@ The server judges the request's own job, so a submission that did not come from 
 screen is refused in the same words.
 
 **A closed job is offered to nobody (#488)** — one whose `Closed Date` holds a day —
-**but for the job the draft opened here already stands on**: its own, or for a
-direct-purchase draft with no job yet, the job the office recorded the purchase on. That one stays among the choices, in its own group, **while the form
+**but for the job the draft opened here already stands on**. That one stays among
+the choices, in its own group, **while the form
 edits that draft** — not once the reader declines the resume prompt and writes a new
 request — and the draft saves and submits on it as on any job. A request naming any other closed job is refused on
 save and on submit with `{Job Code} is closed.` in the same red line, judged by the
@@ -211,6 +211,11 @@ one of the 41 `PR Items` rows carries a category. The state stays reachable, bot
 here and on the request detail, because a category deleted in Airtable empties the
 link on the rows that pointed at it.
 
+**When a retroactive request's row covers an invoice item on no PO (#674):** the
+same empty pickers and the name typed from the vendor's invoice, under a line saying
+the item is from the vendor's invoice rather than that it predates the catalog,
+which is false for a row the raise made minutes earlier.
+
 **When the reader clears a row's category:** the same empty pickers, and a
 different line — what the item WAS, rather than the claim that it predates the
 catalog, which is false for a row picked minutes earlier. The two states shared
@@ -316,14 +321,27 @@ visibility clause, including the office. Both Save and Submit re-target that sam
 record, Submit promoting it rather than creating a second one. A design implying
 drafts are unsaved local state would contradict where they actually live.
 
-**A draft can arrive already holding a quotation, from two places.** The
-over-delivery strip on the request list opens one carrying the excess as its
-single item, and the direct-purchase strip opens one carrying the vendor and the
-vendor's own invoice as its quotation — and nothing else: the items and the signers
-are what only the requester knows, and the job is picked here as on every request.
-Both land here through the ordinary draft-resume path, so this form is what
-finishes them. A reader who arrives that way did not fill in what is already
-there, and the form should not read as though they did.
+**A draft can arrive already holding a quotation, its items and its job: a
+retroactive request, opened by `Raise retroactive request` on an invoice's page.**
+It carries the invoice's vendor and job, the invoice's own file as its quotation,
+and one request item per invoice item still waiting, each asking for all that
+invoice item charges beyond a PO at the price the vendor charged — its category
+already picked when the material is on an order, picked here when it is not. The
+signers are what only the requester knows. It lands here through the ordinary
+draft-resume path, so this form is what finishes it. A reader who arrives that way
+did not fill in what is already there, and the form should not read as though they
+did.
+
+**While the form edits a retroactive request:** an amber line above the fields —
+`Retroactive request for HYE-INV-261203-01. Its vendor and job are the invoice's, and each item can ask for no more than the invoice charges for it beyond a PO.`
+— the Job and Vendor dropdowns showing the invoice's and locked, each item's unit
+locked, and under each item the line `Covers HYE-INV-261203-01-01, up to 3 EA`. No
+item can be added; one can be lowered, or removed while another remains. The server
+takes the vendor and the job from the stored request whatever a submission says,
+and refuses an item asking for more than its invoice item charges beyond a PO —
+`HYE-INV-261203-01-01 charges 3 EA beyond its PO, so its item can't ask for more.`
+— in the same red line as every other refusal. A form let go of the draft writes an
+ordinary request.
 
 **A quotation is required, and that is the workflow rather than a validation
 choice.** The vendor and the prices were settled before this form opened, and the

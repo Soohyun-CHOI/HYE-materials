@@ -5,11 +5,11 @@
 // "an uploaded file is served by this app, per record". It comes apart in two
 // directions and neither one changes a screen or fails anything else:
 //
-//   1  THE GATE THAT IS NOT THAT RECORD'S. Five fields reach one export and they sit
+//   1  THE GATE THAT IS NOT THAT RECORD'S. Four fields reach one export and they sit
 //      behind THREE gates. `offline/authz-structure.mjs` lists that export as an
 //      exemption, and an exemption proves only that the named helper is called
 //      somewhere inside — order is not checked and neither is what else the body
-//      does. So `getActiveUser()` plus ONE gate for all five satisfies that check
+//      does. So `getActiveUser()` plus ONE gate for all four satisfies that check
 //      completely: no screen changes, nothing goes red, and a reader opens a packing
 //      list for a job they are not on because the handler asked `canViewPR` about a
 //      request they happen to be a signer of. That check's own exemption reason says
@@ -28,7 +28,7 @@
 // compare it against is just a call — so this file reads both off the AST and
 // requires them to agree with each other and with the table below. A swapped `gate:`
 // disagrees with the opener; a swapped call disagrees with the declaration; one gate
-// for all five disagrees with four rows of the table.
+// for all four disagrees with at least two rows of the table.
 //
 // WHAT IT STILL CANNOT PROVE, in this tier's standing terms: source shape is not
 // execution. A gate call inside `if (false)` satisfies clause 2, and nothing here
@@ -77,14 +77,13 @@ const AXES = {
     [FILE_AXIS.purchaseOrder]: { gate: "canViewPR", attachmentKey: "poPdfFile" },
     [FILE_AXIS.invoice]: { gate: "getVisibleInvoiceIds", attachmentKey: "file" },
     [FILE_AXIS.delivery]: { gate: "canAccessJobDeliveries", attachmentKey: "packingListFile" },
-    [FILE_AXIS.directPurchase]: { gate: "canAccessJobDeliveries", attachmentKey: "file" },
 };
 
 /** Every gate any axis may name. An opener calling one not its own is the mutant. */
 const EVERY_GATE = [...new Set(Object.values(AXES).map((a) => a.gate))];
 
 /**
- * Every attachment-shaped mapper key in the tables these five axes touch, so an
+ * Every attachment-shaped mapper key in the tables these four axes touch, so an
  * opener reading somebody else's is visible rather than merely undeclared.
  */
 const EVERY_ATTACHMENT_KEY = ["file", "poPdfFile", "packingListFile", "quotationFile"];
@@ -224,7 +223,7 @@ export function run({ check, assert, log }) {
 
     // --- 1: the axis inventory is closed, and declared in one place --------
     log("");
-    log("1  the five axes, and nothing else, reach the route:");
+    log("1  the four axes, and nothing else, reach the route:");
 
     const declared = Object.keys(AXES).sort();
     const tokens = Object.values(FILE_AXIS).sort();
@@ -236,16 +235,16 @@ export function run({ check, assert, log }) {
 
     // ANTI-VACUITY: an empty read of the map is also what a parse failure, a renamed
     // constant and a changed key shape all report, and every comparison above passes
-    // vacuously on two empty lists. So the count is pinned to a literal five and each
+    // vacuously on two empty lists. So the count is pinned to a literal four and each
     // entry has to have both halves.
-    if (!check("the map reader found five entries rather than none", mapped.length, 5)) fail();
+    if (!check("the map reader found four entries rather than none", mapped.length, 4)) fail();
     const complete = mapped.filter((t) => map[t].gate && map[t].open);
-    if (!check("  each with both a declared gate and an opener", complete.length, 5)) fail();
+    if (!check("  each with both a declared gate and an opener", complete.length, 4)) fail();
 
     const labelled = Object.keys(FILE_AXIS_LABEL).sort();
     if (!check("every axis has a viewer label", labelled.join(","), declared.join(","))) fail();
 
-    // The module has to stay import-free, and that is not style. Five `"use client"`
+    // The module has to stay import-free, and that is not style. Six `"use client"`
     // files hold it, so anything it reaches would reach the browser bundle; and this
     // check imports it under plain `node` with no loader, which is also what lets
     // `offline/screen-briefs.mjs` pin the labels above. One import of
@@ -287,7 +286,7 @@ export function run({ check, assert, log }) {
     }
 
     // The handler must go THROUGH the map rather than around it: a gate name called
-    // directly in GET is a sixth path with no declaration to compare against.
+    // directly in GET is a fifth path with no declaration to compare against.
     const handler = functionNamed(routeAst, "GET");
     if (!assert("the route exports a GET handler", Boolean(handler))) fail();
     if (handler) {

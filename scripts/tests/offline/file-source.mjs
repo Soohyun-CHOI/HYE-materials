@@ -71,7 +71,6 @@ const ATTACHMENT_WRITERS = {
     "lib/airtable/quotations.js": { field: "File", writers: ["createQuotation"] },
     "lib/airtable/invoices.js": { field: "File", writers: ["createInvoice"] },
     "lib/airtable/deliveries.js": { field: "Packing List File", writers: ["createDelivery", "replaceDeliveryPhoto"] },
-    "lib/airtable/directPurchases.js": { field: "File", writers: ["createDirectPurchase"] },
     "lib/airtable/purchaseOrders.js": { field: "PO PDF File", writers: ["updatePO"] },
 };
 
@@ -110,13 +109,6 @@ const FILE_SOURCES = [
         what: "the invoice file on /invoices/new",
     },
     {
-        file: "app/invoices/new/actions.js",
-        fn: "createDirectPurchaseAction",
-        writer: "createDirectPurchase",
-        source: "caller",
-        what: "the vendor's invoice recorded as a direct purchase",
-    },
-    {
         file: "app/deliveries/new/actions.js",
         fn: "createDeliveryAction",
         writer: "createDelivery",
@@ -131,18 +123,11 @@ const FILE_SOURCES = [
         what: "a replacement packing list photo",
     },
     {
-        file: "lib/overage.server.js",
-        fn: "createOverageDraft",
+        file: "lib/retroactiveRequest.server.js",
+        fn: "raiseRetroactiveRequest",
         writer: "createQuotation",
         source: "server",
-        what: "the invoice's own file, re-uploaded as the overage request's quotation (#167)",
-    },
-    {
-        file: "lib/directPurchase.server.js",
-        fn: "claimDirectPurchase",
-        writer: "createQuotation",
-        source: "server",
-        what: "the direct purchase's file, re-uploaded as the claimed request's quotation (#272)",
+        what: "the invoice's own file, re-uploaded as the retroactive request's quotation (#674)",
     },
     {
         file: "lib/poPdf.js",

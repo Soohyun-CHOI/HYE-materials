@@ -230,8 +230,9 @@ export function run({ check, assert, log }) {
     check("  and writes a Position on every share", writes.length > 0 && writes.every((c) => /"name":"position"/.test(JSON.stringify(c.arguments))), true);
     const form = parseFile("app/invoices/new/InvoiceForm.js").ast;
     check("the entry form says what it says from the same spread", callsTo(form, "spreadInvoiceItems").length, 1);
-    const split = readFileSync(repoPath("lib/overage.server.js"), "utf8");
-    assert("an overage split copies the Position onto the share it makes", /position: invoice\.position/.test(split));
+    // #674 — the split a retroactive request's order makes, which replaced #167's overage split.
+    const split = readFileSync(repoPath("lib/retroactiveRequest.server.js"), "utf8");
+    assert("a retroactive request's split copies the Position onto the share it makes", /position: covered\.position/.test(split));
 
     log("");
     log("an edit that removes a share keeps its record:");

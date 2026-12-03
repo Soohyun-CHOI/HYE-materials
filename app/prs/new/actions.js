@@ -23,13 +23,13 @@ import { QUOTATION_ENTRY, QUOTATION_REUSE_COPY, planQuotationEntry } from "@/lib
 // form. `isEmptyItemRow` moved there rather than being restated: the merge needs the
 // same answer this write path needs.
 import { isEmptyItemRow, mergeIdenticalItems } from "@/lib/prItemMerge";
+import { retroactiveSaveRefusal } from "@/lib/retroactiveRequest.server";
 import { withOpsLabel } from "@/lib/airtableOps";
 import { getCategoriesByLeafCode } from "@/lib/airtable/materialCategories";
 import { CATEGORY_PICKER_COPY, categoryItemFields } from "@/lib/materialCategory";
 import { getAllAddresses } from "@/lib/airtable/addresses";
 import { getAllJobs } from "@/lib/airtable/jobs";
 import { closedJobRefusal } from "@/lib/closedJob";
-import { requestJobId } from "@/lib/prKind";
 import { ADDRESS_CHOICE_COPY } from "@/lib/addressChoice";
 import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { OWN_DRAFT_COPY, ownDraftRefusal, requesterOf } from "@/lib/prRequester";
@@ -165,6 +165,20 @@ function parseFormState(formData) {
 }
 
 /**
+ * #674 — A RETROACTIVE REQUEST'S VENDOR AND JOB ARE ITS INVOICE'S, and each of its items
+ * covers one of that invoice's items: the stored request's own vendor and job, whatever the
+ * submission says, so the form's locked controls are what the screen offers and not what the
+ * server trusts. Any other request's items cover nothing, whatever is sent. `existing` is the
+ * judged draft (`resumedDraft`), so this runs after the owner is known.
+ */
+function retroactiveState(state, existing) {
+    if (!existing?.invoice?.[0]) {
+        return { ...state, items: state.items.map((item) => ({ ...item, invoiceItemRecordId: "" })) };
+    }
+    return { ...state, jobId: existing.job?.[0] ?? "", vendorId: existing.vendor?.[0] ?? "" };
+}
+
+/**
  * The draft a save names, and whether the reader may save onto it — asked before
  * anything is computed about that record (#440).
  *
@@ -243,10 +257,10 @@ const JOB_NOT_OFFERED = "Select a Job you're assigned to.";
  *
  * #488 — AND A CLOSED JOB IS REFUSED, BUT FOR THE ONE THE DRAFT ALREADY STANDS ON, which is
  * the page's rule for the jobs it offers: `existing` is the draft this save re-targets, and
- * `requestJobId` reads its job — its own, or before it has one the job its direct purchase
- * was recorded on — so a draft on a job that has closed since keeps it, saved and
- * submitted, while a new request or a draft moved to another job may not take a closed one.
- * The jobs are read only when a job is named.
+ * the job it stands on is its own, so a draft on a job that has closed since keeps it, saved
+ * and submitted, while a new request or a draft moved to another job may not take a closed
+ * one. A retroactive request is written with its invoice's job (#674), so every request
+ * that stands on a job names it. The jobs are read only when a job is named.
  */
 async function judgeJob(user, jobId, existing = null) {
     if (!jobId) return { job: null };
@@ -254,9 +268,7 @@ async function judgeJob(user, jobId, existing = null) {
     const job = jobs.find((j) => j.id === jobId);
     if (!job) return { refusal: "Select a Job." };
     if (!canAccessJobDeliveries(user, job.id)) return { refusal: JOB_NOT_OFFERED };
-    const held = existing
-        ? requestJobId({ jobId: existing.job?.[0], directPurchaseIds: existing.directPurchaseRowIds }, jobs)
-        : null;
+    const held = existing?.job?.[0] ?? null;
     const closed = closedJobRefusal(job, held);
     if (closed) return { refusal: closed };
     return { job };
@@ -402,7 +414,7 @@ async function persistPRFromForm({ user, state, existing }) {
     );
     if (refused) {
         // The reader is told what they can act on; the real reason is logged —
-        // createDirectPurchaseAction's shape.
+        // #438's shape.
         console.error(`persistPRFromForm refused a quotation file url that is not on our Blob store (${refused.fate})`);
         return {
             refusal:
@@ -529,6 +541,8 @@ async function persistPRFromForm({ user, state, existing }) {
                 unitPrice: toNumberOrUndefined(item.unitPrice),
                 remark: item.remark,
                 quotationRecordId,
+                // #674 — the invoice item a retroactive request's row covers; none on any other.
+                invoiceItemRecordId: existing?.invoice?.[0] ? item.invoiceItemRecordId || null : null,
             });
             createdItemIds.push(created.id);
         }
@@ -600,15 +614,16 @@ export async function saveDraftAction(prevState, formData) {
             console.error("saveDraftAction could not read the draft it names", resumed.failed);
             return { error: "Couldn't save the draft. Please try again." };
         }
+        const forced = retroactiveState(parsed, resumed.existing);
         // #639 — the job the draft would be on, before anything is resolved or written.
-        const judged = await judgeJob(user, parsed.jobId, resumed.existing);
+        const judged = await judgeJob(user, forced.jobId, resumed.existing);
         if (judged.refusal) return { error: judged.refusal };
         // Resolved even on a Draft, so a saved row carries its link and its
         // composed name rather than being repaired at submit — and so a Draft
         // re-opened tomorrow shows the same item text a signer will see. Rows
         // still half-picked come back untouched; that is the state a Draft is
         // allowed to be in.
-        const state = { ...parsed, items: await resolveItemCategories(parsed.items) };
+        const state = { ...forced, items: await resolveItemCategories(forced.items) };
 
         if (state.shippingFeeRaw && Number.isNaN(state.shippingFee)) {
             return { error: "Shipping Fee must be a number." };
@@ -640,6 +655,13 @@ export async function saveDraftAction(prevState, formData) {
                 return { error: ITEM_PRECISION_COPY.unitPrice };
             }
         }
+        // #674 — no item of a retroactive request asks for more than its invoice item
+        // charges beyond an order, a draft too: a figure past it is wrong, not unfinished.
+        const retroactiveRefusal = await retroactiveSaveRefusal({
+            request: resumed.existing,
+            items: state.items.filter((item) => !isEmptyItemRow(item)),
+        });
+        if (retroactiveRefusal) return { error: retroactiveRefusal };
 
         try {
             const result = await persistPRFromForm({ user, state, existing: resumed.existing });
@@ -722,10 +744,11 @@ export async function createPRAction(prevState, formData) {
             console.error("createPRAction could not read the draft it names", resumed.failed);
             return { error: "Something went wrong creating the PR. Please try again." };
         }
+        const forced = retroactiveState(parsed, resumed.existing);
         // Before the duplicate check, deliberately: #61 keys a row on its name,
         // and a name is composed from the category now — so the incoming rows
         // have to carry theirs before they can be compared with a stored PR's.
-        const state = { ...parsed, items: await resolveItemCategories(parsed.items) };
+        const state = { ...forced, items: await resolveItemCategories(forced.items) };
         const {
             jobId,
             vendorId,
@@ -811,6 +834,10 @@ export async function createPRAction(prevState, formData) {
                 return { error: "Every quotation needs a file attached." };
             }
         }
+        // #674 — a retroactive request's items, against what its invoice charges beyond an
+        // order now; read afresh, since another request may have taken an item meanwhile.
+        const retroactiveRefusal = await retroactiveSaveRefusal({ request: resumed.existing, items });
+        if (retroactiveRefusal) return { error: retroactiveRefusal };
 
         // Submit-time check, skipped once the Requester has confirmed past a
         // previously-shown warning.

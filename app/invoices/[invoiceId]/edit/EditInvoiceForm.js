@@ -6,6 +6,7 @@ import { updateInvoiceAction } from "../actions";
 import { ACCEPTANCE_COPY, ITEM_VARIANCE_KINDS, VARIANCE_COPY } from "@/lib/variance";
 import {
     INVOICE_SPREAD_COPY,
+    NOT_ON_PO_KEY,
     shareLabel,
     splitSum,
     spreadInvoiceItems,
@@ -13,6 +14,8 @@ import {
     spreadWarnings,
 } from "@/lib/invoiceSpread";
 import InvoiceItemSplit from "../../InvoiceItemSplit";
+import { RETROACTIVE_COPY } from "@/lib/retroactiveRequest";
+import { CANONICAL_UNITS } from "@/lib/units";
 
 const inputClass =
     "rounded border border-zinc-300 px-2 py-1";
@@ -38,6 +41,10 @@ const fieldClass =
 // reader's changes are state, so a save refused because the figures moved refreshes the page
 // and keeps them. `updateInvoiceAction` spreads every item again over a fresh read and writes
 // only what this form showed.
+//
+// #674 — AN ITEM NOT ON A PO (`notOnPO`) HAS NO SPLIT: its name, size, maker, unit and quantity
+// are typed, as on the entry form, and saved as typed (`mode: "typed"`). An invoice charging no
+// order also takes its Job here, from `jobs`, which the page hands down only for such an invoice.
 const splitParts = (split) => Object.entries(split || {}).map(([orderedItemId, qty]) => ({ orderedItemId, qty }));
 
 // The saved shares the split shows and changes: those on an ordered item the item may be on.
@@ -48,8 +55,10 @@ const keptAsIs = (p) => p.saved.filter((s) => !s.orderedItemId || !p.within.incl
 // not kept, so a refusal that refreshes the page shows what is saved now.
 const quantityOf = (p, it) =>
     it.mode === "saved" ? String(savedOn(p).reduce((sum, s) => sum + (s.qty || 0), 0)) : it.qty;
+// #674 — the spread an item not on a PO takes: none, as on the entry form.
+const NOT_ON_PO_ENTRY = { key: NOT_ON_PO_KEY, qty: 0 };
 
-export default function EditInvoiceForm({ invoice, positions, orderedItems, vendors }) {
+export default function EditInvoiceForm({ invoice, positions, orderedItems, vendors, jobs }) {
     const [state, formAction, pending] = useActionState(updateInvoiceAction, null);
     // #665 — THE ACTION IS HANDED THE FORM RATHER THAN TAKING IT, so React's reset of a form
     // after its action has no form to reset. Taking it, a refusal put every header field back
@@ -68,8 +77,11 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
             itemName: p.itemName ?? "",
             unitPrice: p.unitPrice ?? "",
             remark: p.remark ?? "",
-            qty: "",
-            mode: "saved",
+            size: p.size ?? "",
+            maker: p.maker ?? "",
+            unit: p.unit ?? "",
+            qty: p.notOnPO ? String(p.saved[0]?.qty ?? "") : "",
+            mode: p.notOnPO ? "typed" : "saved",
             split: null,
             splitOpen: false,
         }))
@@ -79,6 +91,7 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
     // in the order written, each taking what the ones above it left, as on the entry form.
     const spread = spreadInvoiceItems({
         entries: positions.map((p, i) => {
+            if (p.notOnPO) return NOT_ON_PO_ENTRY;
             const it = items[i];
             const split =
                 it.mode === "saved"
@@ -96,7 +109,9 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
             prev.map((it, i) => {
                 if (i !== index) return it;
                 // A new quantity is poured again, oldest order first.
-                return field === "qty" ? { ...it, qty: value, mode: "poured", split: null } : { ...it, [field]: value };
+                return field === "qty" && it.mode !== "typed"
+                    ? { ...it, qty: value, mode: "poured", split: null }
+                    : { ...it, [field]: value };
             })
         );
     }
@@ -271,6 +286,25 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
                 </div>
             </div>
 
+            {/* #674 — the Job of an invoice charging no order: the one it holds, or none, and the
+                open jobs. */}
+            {jobs && (
+                <div>
+                    <label htmlFor="jobId" className="block text-sm font-medium">
+                        Job (optional)
+                    </label>
+                    <p className="text-xs text-zinc-500">{RETROACTIVE_COPY.entry.jobHint}</p>
+                    <select id="jobId" name="jobId" defaultValue={invoice.job?.[0] || ""} className={fieldClass}>
+                        <option value="">No job yet</option>
+                        {jobs.map((job) => (
+                            <option key={job.id} value={job.id}>
+                                {job.jobCode} — {job.jobName}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            )}
+
             <div>
                 <h2 className="text-lg font-semibold">Items</h2>
                 <p className="text-sm text-zinc-600">{INVOICE_SPREAD_COPY.editIntro}</p>
@@ -286,6 +320,81 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
                         const badgesFor = (id) => (
                             <VarianceBadges share={p.saved.find((s) => s.orderedItemId === id || s.invoiceItemId === id)} />
                         );
+                        if (p.notOnPO) {
+                            return (
+                                <div key={p.key} className="rounded border border-zinc-300 p-3">
+                                    <span className="rounded bg-zinc-200 px-2 py-0.5 text-xs text-zinc-700">
+                                        {RETROACTIVE_COPY.noPO}
+                                    </span>
+                                    <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                        <input
+                                            aria-label={`Item name, item ${i + 1}`}
+                                            placeholder="Item Name"
+                                            required
+                                            value={it.itemName}
+                                            onChange={(e) => updateItem(i, "itemName", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        <input
+                                            aria-label={`Size, item ${i + 1}`}
+                                            placeholder="Size"
+                                            value={it.size}
+                                            onChange={(e) => updateItem(i, "size", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        <input
+                                            aria-label={`Maker, item ${i + 1}`}
+                                            placeholder="Maker"
+                                            value={it.maker}
+                                            onChange={(e) => updateItem(i, "maker", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        <select
+                                            aria-label={`Unit, item ${i + 1}`}
+                                            required
+                                            value={it.unit}
+                                            onChange={(e) => updateItem(i, "unit", e.target.value)}
+                                            className={inputClass}
+                                        >
+                                            <option value="">Unit</option>
+                                            {CANONICAL_UNITS.map((u) => (
+                                                <option key={u} value={u}>
+                                                    {u}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <input
+                                            type="number"
+                                            aria-label={`Qty, item ${i + 1}`}
+                                            placeholder="Qty"
+                                            required
+                                            value={it.qty}
+                                            onChange={(e) => updateItem(i, "qty", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            aria-label={`Unit price, item ${i + 1}`}
+                                            placeholder="Unit Price"
+                                            required
+                                            value={it.unitPrice}
+                                            onChange={(e) => updateItem(i, "unitPrice", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        <input
+                                            placeholder="Remark"
+                                            value={it.remark}
+                                            onChange={(e) => updateItem(i, "remark", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                    <div className="mt-2 flex items-center justify-between text-sm text-zinc-600">
+                                        <span>Amount (preview): {amount.toFixed(2)}</span>
+                                    </div>
+                                </div>
+                            );
+                        }
                         return (
                             <div key={p.key} className="rounded border border-zinc-300 p-3">
                                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -355,7 +464,13 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
                                             label: shareLabel(s.orderedItem, itemSpread.candidates),
                                             qty: s.qty,
                                         })),
-                                        ...keptAsIs(p).map((s) => ({ id: s.invoiceItemId, label: s.poId || "—", qty: s.qty })),
+                                        // #674 — a share on no order is the part a retroactive request
+                                        // did not take, and says so.
+                                        ...keptAsIs(p).map((s) => ({
+                                            id: s.invoiceItemId,
+                                            label: s.poId || (s.onOrder ? "—" : RETROACTIVE_COPY.noPO),
+                                            qty: s.qty,
+                                        })),
                                     ]}
                                     rows={itemSpread.candidates.map((c) => ({
                                         id: c.orderedItem.id,
@@ -404,9 +519,9 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
                         itemName: items[i].itemName,
                         unitPrice: items[i].unitPrice,
                         remark: items[i].remark,
-                        size: p.size,
-                        maker: p.maker,
-                        unit: p.unit,
+                        size: p.notOnPO ? items[i].size : p.size,
+                        maker: p.notOnPO ? items[i].maker : p.maker,
+                        unit: p.notOnPO ? items[i].unit : p.unit,
                         qty: quantityOf(p, items[i]),
                         mode: items[i].mode,
                         split: items[i].mode === "hand" ? splitParts(items[i].split) : null,

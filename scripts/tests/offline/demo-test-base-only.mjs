@@ -124,7 +124,7 @@ export function run({ check, assert, log }) {
     // ── anti-vacuity: the walk reached them, and the reader sees each defect ──
     log("");
     log("anti-vacuity:");
-    assert("  twelve scripts or more ask", asking.length >= 12);
+    assert("  eleven scripts or more ask", asking.length >= 11);
     for (const name of ["wipe_base.mjs", "reset_demo.mjs", "seed_full_demo.mjs", "seed_demo_fixtures.mjs"]) assert(`  ${name} is among them`, asking.includes(name));
     assert("  the guard module is a helper here", helpers.includes("_testBaseOnly.mjs"));
     const head = 'import { base } from "../../lib/airtable/client.js";\nimport { refusesLiveBase } from "./_testBaseOnly.mjs";\n';

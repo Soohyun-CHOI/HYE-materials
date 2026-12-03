@@ -2,10 +2,10 @@
 //
 // WHY THE WHOLE BASE AND NOT JUST THE LIVE RECORDS. A rehearsal does not only ADD
 // records — it MUTATES the seeded ones, so deleting what the rehearsal made would not
-// put the base back. The overage correction in Act IV is the clearest case:
-// `applyOverageToPO` re-points the over-delivered `Delivery Items` row onto the
-// corrective order's ordered item, clears `Over Delivered`, and splits the invoice item
-// that invoiced it. The delivery that started the act is now a different row pointing at a
+// put the base back. The correction in Act IV is the clearest case: the order a
+// retroactive request raised from the OVER invoice generates (#674) re-points the
+// over-delivered `Delivery Items` row onto its own ordered item, clears `Over
+// Delivered`, and splits the invoice item that invoiced it. The delivery that started the act is now a different row pointing at a
 // different order, and no amount of deleting the correction restores it — the original
 // order keeps only `Former Delivery Items`, and the delivery drops off its `Delivered`
 // column. Act I's signing chain is the same shape: approving advances
@@ -232,11 +232,18 @@ if (!overDeliveryId) {
         over.length === 1,
         `${over.length} flagged row(s), expected 1`
     );
-    const raised = await base(TABLES.DELIVERY_ITEMS).find(over[0]?.id ?? overDeliveryId);
+}
+// #674 — the correction is a retroactive request raised from the OVER invoice, so it is
+// that invoice that must have none.
+const overInvoiceId = pickRecordId(after.byScenario, "OVER", "invoices");
+if (!overInvoiceId) {
+    check("the OVER invoice exists", false, "no invoice carries the OVER code");
+} else {
+    const raised = await base(TABLES.INVOICES).find(overInvoiceId);
     check(
-        "no correction is raised against it",
-        (raised.get("Overage PR") || []).length === 0,
-        "`Overage PR` should be empty"
+        "no correction is raised from its invoice",
+        (raised.get("Purchase Requests") || []).length === 0,
+        "`Purchase Requests` should be empty"
     );
 }
 

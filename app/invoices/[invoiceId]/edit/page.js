@@ -5,6 +5,8 @@ import { getInvoiceById } from "@/lib/airtable/invoices";
 import { getItemsByInvoice } from "@/lib/airtable/invoiceItems";
 import { getPOByRecordId } from "@/lib/airtable/purchaseOrders";
 import { getAllVendors } from "@/lib/airtable/vendors";
+import { getAllJobs } from "@/lib/airtable/jobs";
+import { offeredJobs } from "@/lib/closedJob";
 import { apartFromInvoice, invoicePositions, positionCandidates } from "@/lib/invoiceSpread";
 import { getSpreadOrderedItems } from "@/lib/invoiceSpread.server";
 import EditInvoiceForm from "./EditInvoiceForm";
@@ -62,6 +64,9 @@ async function renderEditInvoicePage({ params }) {
     const orderedItemById = new Map(orderedItems.map((o) => [o.id, o]));
     const positions = invoicePositions({ items, orderedItemById }).map((position) => ({
         key: position.key,
+        // #674 — an item on no order, whose name, size, maker, unit and quantity are edited as
+        // typed. One of its own has one invoice item; a row a hand edit added beside it is kept.
+        notOnPO: position.notOnPO && position.shares.length === 1,
         itemName: position.itemName,
         size: position.size,
         maker: position.maker,
@@ -74,12 +79,25 @@ async function renderEditInvoicePage({ params }) {
         saved: position.shares.map((s) => ({
             invoiceItemId: s.id,
             orderedItemId: s.orderedItem?.id ?? null,
+            onOrder: s.onOrder,
             poId: s.poId,
             qty: s.qty,
             priceVariance: s.priceVariance,
             quantityVariance: s.quantityVariance,
         })),
     }));
+
+    // #674 — THE JOB OF AN INVOICE CHARGING NO ORDER, which this screen can add or change. The
+    // jobs are read only for such an invoice, so every other one costs this page what it did;
+    // the open ones are offered, and the one it holds even once closed (#488).
+    const chargesNoOrder = items.every((it) => !it.poItem?.[0]);
+    const jobs = chargesNoOrder
+        ? offeredJobs(await getAllJobs(), invoice.job || []).map((job) => ({
+              id: job.id,
+              jobCode: job.jobCode,
+              jobName: job.jobName,
+          }))
+        : null;
 
     return (
         <UndrawnPage measure="document">
@@ -95,6 +113,7 @@ async function renderEditInvoicePage({ params }) {
                 positions={positions}
                 orderedItems={apartFromInvoice({ orderedItems, items })}
                 vendors={vendors}
+                jobs={jobs}
             />
         </UndrawnPage>
     );

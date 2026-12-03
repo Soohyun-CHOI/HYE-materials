@@ -11,11 +11,11 @@
 //   B — two sessions, and a probe that the server is running THIS tree: detect-po
 //       answers 400 for another customer's store only once the predicate is ours.
 //       Everything after it would write with the old predicate, so it goes first.
-//   C — the writers' backstop, by direct call: each of the six throws on a url that
+//   C — the writers' backstop, by direct call: each of the five throws on a url that
 //       is not ours before it reads or writes anything. Every id handed to them is
 //       one that cannot exist, so a missing assertion fails at Airtable instead of
 //       writing a row.
-//   D — the refusal matrix on the fresh paths: five actions, four urls that are not
+//   D — the refusal matrix on the fresh paths: four actions, four urls that are not
 //       ours each. Every case must come back in the action's own words and leave no
 //       row carrying its tag.
 //   E — a Draft saved with a file of ours (F1), then four refusals against it that
@@ -52,14 +52,12 @@ import { prefixMatch } from "../../lib/airtableFormula.js";
 import { createQuotation } from "../../lib/airtable/quotations.js";
 import { createInvoice } from "../../lib/airtable/invoices.js";
 import { createDelivery, replaceDeliveryPhoto } from "../../lib/airtable/deliveries.js";
-import { createDirectPurchase } from "../../lib/airtable/directPurchases.js";
 import { getPOByRecordId, updatePO } from "../../lib/airtable/purchaseOrders.js";
 import { getPOItemByRecordId } from "../../lib/airtable/poItems.js";
 import { getPRByRecordId } from "../../lib/airtable/purchaseRequests.js";
 import { getUserByEmail } from "../../lib/airtable/users.js";
 import { isOurBlobUrl } from "../../lib/fileSource.js";
 import { QUOTATION_REUSE_COPY } from "../../lib/quotationReuse.js";
-import { DIRECT_PURCHASE_COPY } from "../../lib/directPurchase.js";
 import { VERIFY_CATEGORY_CODES } from "./_categories.mjs";
 import { createFixtures } from "./_fixtures.mjs";
 import { DEFAULT_BASE_URL, callServerAction, serverActionId, sessionCookieFor } from "./_liveApp.mjs";
@@ -83,7 +81,6 @@ const REFUSED = {
     missingQuotation: "Every quotation needs a file attached.",
     changedElsewhere: QUOTATION_REUSE_COPY.changedElsewhere,
     invoiceFile: "Attach the invoice file.",
-    directPurchaseFile: DIRECT_PURCHASE_COPY.blocked["no-file"],
     packingList: "Attach a photo of the packing list.",
     replacementPhoto: "Upload a photo first.",
 };
@@ -130,15 +127,6 @@ const fixtures = createFixtures({
                 { link: "PR Signers", table: TABLES.PR_SIGNERS, label: "PR Signer" },
                 { link: "Quotations", table: TABLES.QUOTATIONS, label: "Quotation" },
             ],
-        },
-        {
-            // THE NET FOR A REFUSAL THAT FAILS, and nothing else: part D's direct
-            // purchase cases must create no row, so a run that works finds 0 here.
-            name: "directPurchases",
-            table: TABLES.DIRECT_PURCHASES,
-            label: "Direct Purchase",
-            tagField: "Vendor Invoice Code",
-            discoverByTag: true,
         },
     ],
 });
@@ -360,8 +348,6 @@ try {
         createDelivery: () =>
             createDelivery({ jobRecordId: NO_RECORD, vendorRecordId: NO_RECORD, receivedDate: "2026-09-24", notes: `${TAG}-C`, file: foreignFile }),
         replaceDeliveryPhoto: () => replaceDeliveryPhoto(NO_RECORD, foreignFile[0]),
-        createDirectPurchase: () =>
-            createDirectPurchase({ vendorRecordId: NO_RECORD, jobRecordId: NO_RECORD, vendorInvoiceCode: `${TAG}-C`, file: foreignFile }),
         updatePO: () => updatePO(NO_RECORD, { poPdfFile: foreignFile }),
     };
     for (const [writer, call] of Object.entries(backstops)) {
@@ -376,7 +362,6 @@ try {
     const requestPage = `${BASE}/prs/new`;
     const ids = {
         createInvoiceAction: await actionIdFor({ pageUrl: invoicePage, exportName: "createInvoiceAction", filename: "app/invoices/new/actions.js", cookie: adminCookie }),
-        createDirectPurchaseAction: await actionIdFor({ pageUrl: invoicePage, exportName: "createDirectPurchaseAction", filename: "app/invoices/new/actions.js", cookie: adminCookie }),
         createDeliveryAction: await actionIdFor({ pageUrl: deliveryPage, exportName: "createDeliveryAction", filename: "app/deliveries/new/actions.js", cookie: siteCookie }),
         saveDraftAction: await actionIdFor({ pageUrl: requestPage, exportName: "saveDraftAction", filename: "app/prs/new/actions.js", cookie: siteCookie }),
         createPRAction: await actionIdFor({ pageUrl: requestPage, exportName: "createPRAction", filename: "app/prs/new/actions.js", cookie: siteCookie }),
@@ -425,23 +410,6 @@ try {
         });
         ok("    createInvoiceAction refuses it in the file's own words", invoice.refusal === REFUSED.invoiceFile, invoice.refusal ?? "no refusal");
         await assertNothingCreated(TABLES.INVOICES, "Vendor Invoice Code", code, "invoices", "      and writes no invoice");
-
-        const direct = await post({
-            pageUrl: invoicePage,
-            actionId: ids.createDirectPurchaseAction,
-            cookie: adminCookie,
-            fields: {
-                vendorId: vendorRecordId,
-                jobId: jobRecordId,
-                jobCode: job.get("Job Code") || "",
-                invoiceFileUrl: url,
-                invoiceFileFilename: "invoice.pdf",
-                vendorInvoiceCode: code,
-                notes: code,
-            },
-        });
-        ok("    createDirectPurchaseAction refuses it", direct.refusal === REFUSED.directPurchaseFile, direct.refusal ?? "no refusal");
-        await assertNothingCreated(TABLES.DIRECT_PURCHASES, "Vendor Invoice Code", code, "directPurchases", "      and writes no direct purchase");
 
         const delivery = await post({
             pageUrl: deliveryPage,

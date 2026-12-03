@@ -28,8 +28,7 @@ import { PO_ADDRESS_COPY } from "@/lib/poDeliveryAddress";
 import { formatUSD } from "@/lib/format";
 // #179 — the two variance kinds, named where the predicates that set them live.
 import { ACCEPTANCE_COPY, ITEM_VARIANCE_KINDS, VARIANCE_COPY } from "@/lib/variance";
-import { describeOverageBanner } from "@/lib/overage";
-import { getOverageBannerFactsForPO } from "@/lib/overage.server";
+import { PR_KIND, PR_KIND_COPY, prKind } from "@/lib/prKind";
 // #266 — `overPortion` is the `(N over)` the delivery detail's folded row already
 // prints; this page appends that same word to its own folded row rather than
 // coining a second one.
@@ -167,7 +166,9 @@ async function renderPODetailPage({ params }) {
     const readerIsRequester = isRequester(user, pr);
     const withdrawn = isPOWithdrawn(po);
     const withdrawCopy = getWithdrawCopy(po.presidentSigned);
-    const withdrawEligibility = readerIsRequester ? getPOWithdrawEligibility(po) : null;
+    const withdrawEligibility = readerIsRequester
+        ? getPOWithdrawEligibility(po, { retroactive: prKind(pr) === PR_KIND.retroactive })
+        : null;
 
     // Issue #281 — `sentBy` joins the three users this page already resolves in one
     // batch, so naming who sent the order costs one more id in a fetch that was
@@ -197,7 +198,7 @@ async function renderPODetailPage({ params }) {
     // Issue #281 — resolved once here, for the same reason the withdrawal pair is:
     // the control and its refusal read one answer. The address comes from the vendor
     // this page already loaded, so the `no-address` branch costs nothing.
-    const sendEligibility = getPOSendEligibility({ po, vendorEmail: vendor?.picEmail });
+    const sendEligibility = getPOSendEligibility({ po, vendorEmail: vendor?.picEmail, pr });
     // WHO, as against WHETHER — the same split the withdrawal has (`readerIsRequester` gates
     // the section, then eligibility picks control-or-refusal). One predicate for both
     // document controls: sending an order is placing it, so it is the requester's act
@@ -301,52 +302,22 @@ async function renderPODetailPage({ params }) {
     // disagree about which documents they are about.
     const paymentColumn = describePOPaymentColumn(summarizePOPaymentStatus(invoices, today));
 
-    // Issue #167 — the overage banner, from whichever side this order is on: its own
-    // PR is the correction, or one of its ordered items is where an excess came from.
-    // The second case reads the PO Items' own provenance reverse-link rather than
-    // walking the shared Delivery, so a delivery that filled two orders cannot put
-    // the banner on the one that was not exceeded. Delivery data either way, so it is
-    // not withheld from a non-privileged viewer — but the invoice it names IS invoice
-    // data, and that is the same narrowing the delivery page makes deliberately
-    // (see createOverageDraftAction).
-    const overageBanners = await getOverageBannerFactsForPO(po, orderedItems);
+    // #674 — the mark of an order recording a retroactive request, off the request this page
+    // read for its gate. #167's overage banner stood here, read from `Delivery Items`; it
+    // went with the overage request, and what such an order records is said by this mark,
+    // by the send control's refusal and on the order document.
+    const kindChip = PR_KIND_COPY.chip[prKind(pr)];
 
     const pdfFile = po.poPdfFile?.[0];
 
     return (
         <UndrawnPage measure="document">
-            <h1 className="text-2xl font-semibold">{po.poId}</h1>
-
-
-            {/* Issue #167 — the overage banner. EVERY WORD OF IT IS DERIVED from
-                Delivery Items."Overage PR" and its provenance link, so nothing about
-                a correction is stored as state: withdrawing the request reopens the
-                row on its own, and a settled one is told apart from "the order
-                exists but the excess never moved" by the flag alone.
-
-                IT STAYS AFTER SIGNATURE, which is the point rather than an
-                oversight. An overage order read on its own looks like a duplicate
-                with no quotation of its own, and the invoice attached to it also
-                charges the original order — so a payment against that invoice matches
-                neither order's total alone, and whoever reconciles it needs telling
-                exactly once, here. */}
-            {overageBanners.map((banner) =>
-                describeOverageBanner({
-                    site: banner.site,
-                    state: banner.state,
-                    facts: banner.facts,
-                    noLongerOverDelivered: banner.noLongerOverDelivered,
-                }).map(
-                    (m) => (
-                        <p
-                            key={`${banner.rowId}-${m.key}`}
-                            className="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800"
-                        >
-                            {m.text}
-                        </p>
-                    )
-                )
-            )}
+            <div className="flex items-center gap-2">
+                <h1 className="text-2xl font-semibold">{po.poId}</h1>
+                {kindChip && (
+                    <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-xs text-zinc-700">{kindChip}</span>
+                )}
+            </div>
 
             {/* Issue #138 — the terminal state, stated to whoever opens the
                 page rather than to whoever acted: third person, past tense,
@@ -782,8 +753,9 @@ async function renderPODetailPage({ params }) {
                                     NOTHING IN THE APP PRODUCES TWO INVOICE ITEMS ON ONE
                                     ORDERED ITEM, which is worth saying because the
                                     issue reached for #167's split and that is not the
-                                    producer: the split re-points the excess onto the
-                                    OVERAGE order's ordered item, and this list admits
+                                    producer, nor #674's that replaced it: the split
+                                    re-points the part beyond the order onto the
+                                    retroactive order's ordered item, and this list admits
                                     only this order's, so each page sees one half. #91
                                     stops the form. A record edited by hand is what
                                     reaches it, the same ground #241 gives for treating

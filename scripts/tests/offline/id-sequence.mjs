@@ -110,7 +110,6 @@ export function run({ check, log, assert }) {
     check("PO, on the settled form since #313", dailyIdPrefix(ID_KINDS.PO, AUG_3), "HYE-PO-260803");
     check("Invoice", dailyIdPrefix(ID_KINDS.INVOICE, AUG_3), "HYE-INV-260803");
     check("Delivery", dailyIdPrefix(ID_KINDS.DELIVERY, AUG_3), "HYE-DL-260803");
-    check("Direct purchase", dailyIdPrefix(ID_KINDS.DIRECT_PURCHASE, AUG_3), "HYE-DP-260803");
     check("Material log", dailyIdPrefix(ID_KINDS.MATERIAL_LOG, AUG_3), "HYE-ML-260803");
     check("GC request log", dailyIdPrefix(ID_KINDS.GC_REQUEST_LOG, AUG_3), "HYE-GCR-260803");
 
@@ -125,7 +124,6 @@ export function run({ check, log, assert }) {
     check("PR is 13", dailyIdPrefix(ID_KINDS.PR, AUG_3).length, 13);
     check("PO is 13 since #313, and was 15", dailyIdPrefix(ID_KINDS.PO, AUG_3).length, 13);
     check("Delivery is 13", dailyIdPrefix(ID_KINDS.DELIVERY, AUG_3).length, 13);
-    check("Direct purchase is 13", dailyIdPrefix(ID_KINDS.DIRECT_PURCHASE, AUG_3).length, 13);
     check("Asset is 14", dailyIdPrefix(ID_KINDS.ASSET, AUG_3).length, 14);
     check("Material log is 13", dailyIdPrefix(ID_KINDS.MATERIAL_LOG, AUG_3).length, 13);
     check("GC request log is 14", dailyIdPrefix(ID_KINDS.GC_REQUEST_LOG, AUG_3).length, 14);
@@ -136,10 +134,6 @@ export function run({ check, log, assert }) {
     check("PO", ID_KINDS.PO.idField, "PO ID");
     check("Invoice", ID_KINDS.INVOICE.idField, "Invoice ID");
     check("Delivery", ID_KINDS.DELIVERY.idField, "Delivery ID");
-    // #272 — the fifth family, and the one with the most tempting date field on its
-    // own record: `Issue Date` is copied off the vendor's document and is routinely
-    // months old, so counting it would be #164 with a worse input.
-    check("Direct purchase", ID_KINDS.DIRECT_PURCHASE.idField, "Direct Purchase ID");
     // #335 — the sixth family, and the only one whose ID is PRINTED and stuck to a
     // physical object. Two rows sharing it is two labels on two assets.
     check("Asset", ID_KINDS.ASSET.idField, "Asset ID");
@@ -156,7 +150,8 @@ export function run({ check, log, assert }) {
         "no kind names a date field (the #164 defect, as a property)",
         kinds.every(([, kind]) => !DATE_FIELD_NAMES.includes(kind.idField))
     );
-    assert("every family is registered", kinds.length === 8);
+    // Seven since #674, which took #272's `HYE-DP` family away with its table.
+    assert("every family is registered", kinds.length === 7);
     // Every prefix distinct, as a property rather than six equalities: two families
     // sharing a token would share a daily namespace and mint colliding sequences.
     const tokens = kinds.map(([, kind]) => kind.token);

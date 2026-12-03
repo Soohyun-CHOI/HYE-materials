@@ -35,6 +35,7 @@ import { MODAL_BACKDROP, MODAL_CARD } from "@/app/components/modalStyles";
 // modules are pure, so this Client Component may import them.
 import { OWN_DRAFT_COPY, OWN_DRAFT_REFUSAL } from "@/lib/prRequester";
 import { detachQuotations } from "@/lib/quotationReuse";
+import { RETROACTIVE_COPY } from "@/lib/retroactiveRequest";
 
 // quotationIndex: null until the Requester picks one (issue #67) — only
 // meaningful once 2+ Quotations exist; ignored (and auto-resolved server-
@@ -56,6 +57,8 @@ const EMPTY_ITEM = {
     unitPrice: "",
     remark: "",
     quotationIndex: null,
+    // #674 — the invoice item a retroactive request's row covers, "" on any other row.
+    invoiceItemRecordId: "",
 };
 // recordId is "" for an entry added in this session and the stored Quotation's
 // record id for one hydrated from a Draft (#142).
@@ -96,6 +99,7 @@ function formStateFromDraft(d, categories) {
                   unitPrice: it.unitPrice === "" || it.unitPrice == null ? "" : String(it.unitPrice),
                   remark: it.remark || "",
                   quotationIndex: it.quotationIndex ?? null,
+                  invoiceItemRecordId: it.invoiceItemRecordId || "",
               }))
             : [{ ...EMPTY_ITEM }],
         signers: d.signers.map((s) => ({
@@ -158,6 +162,11 @@ export default function PRForm({
     draftLabel = null,
     autoResume = false,
     draftList = [],
+    // #674 — when the draft handed in is a retroactive request: its record id, its invoice's
+    // ID, and for each invoice item one of its rows covers, what it charges beyond an order —
+    // `{ draftRecordId, invoiceId, covers: { [invoice item record id]: { invoiceItemId, beyond,
+    // unit } } }`, or null.
+    retroactive = null,
 }) {
     // #440 — A SAVE REFUSED BECAUSE ITS DRAFT IS GONE LETS GO OF THAT DRAFT, HERE,
     // where the answer arrives, so it is handled once per answer rather than by an
@@ -191,6 +200,10 @@ export default function PRForm({
     // a new PR. Seeded when a Draft is opened directly, else set by
     // resumeDraft() or after the first successful Save.
     const [draftRecordId, setDraftRecordId] = useState(seed?.draftRecordId ?? "");
+    // #674 — WHILE THE FORM EDITS A RETROACTIVE REQUEST, its vendor, its job and each row's
+    // unit are its invoice's and are not chosen here, a row is not added, and each says what it
+    // may ask for. Only while it holds that draft: a form let go of it writes a new request.
+    const isRetroactive = Boolean(retroactive?.draftRecordId) && draftRecordId === retroactive.draftRecordId;
 
     const router = useRouter();
 
@@ -747,13 +760,25 @@ export default function PRForm({
                     {detachNotice}
                 </p>
             )}
+            {isRetroactive && (
+                <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                    {RETROACTIVE_COPY.form({ invoiceId: retroactive.invoiceId })}
+                </p>
+            )}
 
             <div className="space-y-4">
                 <div>
                     <label htmlFor="jobId" className="block text-sm font-medium">
                         Job
                     </label>
-                    <select id="jobId" value={jobId} onChange={handleJobChange} required className={fieldClass}>
+                    <select
+                        id="jobId"
+                        value={jobId}
+                        onChange={handleJobChange}
+                        required
+                        disabled={isRetroactive}
+                        className={fieldClass}
+                    >
                         <option value="" disabled>
                             Select a Job
                         </option>
@@ -809,6 +834,7 @@ export default function PRForm({
                         value={vendorId}
                         onChange={(e) => setVendorId(e.target.value)}
                         required
+                        disabled={isRetroactive}
                         className={fieldClass}
                     >
                         <option value="" disabled>
@@ -1023,6 +1049,7 @@ export default function PRForm({
                 <div className="mt-2 space-y-3">
                     {items.map((item, i) => {
                         const amount = (parseFloat(item.qty) || 0) * (parseFloat(item.unitPrice) || 0);
+                        const covers = isRetroactive ? retroactive.covers?.[item.invoiceItemRecordId] : null;
                         return (
                             <div key={i} className="rounded border border-zinc-300 p-3">
                                 {/* #355's four levels, shared with the signer's
@@ -1034,6 +1061,7 @@ export default function PRForm({
                                     codes={item.categoryCodes}
                                     itemName={item.itemName}
                                     hadCategory={item.hadCategory}
+                                    fromInvoice={Boolean(covers)}
                                     onChange={(codes) => updateItem(i, "categoryCodes", codes)}
                                 />
                                 <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -1052,7 +1080,8 @@ export default function PRForm({
                                     <select
                                         value={item.unit}
                                         onChange={(e) => updateItem(i, "unit", e.target.value)}
-                                        className={inputClass}
+                                        disabled={Boolean(covers)}
+                                        className={`${inputClass} disabled:opacity-50`}
                                     >
                                         <option value="">Unit</option>
                                         {CANONICAL_UNITS.map((u) => (
@@ -1101,6 +1130,9 @@ export default function PRForm({
                                         </select>
                                     </div>
                                 )}
+                                {covers && (
+                                    <p className="mt-2 text-xs text-zinc-500">{RETROACTIVE_COPY.covers(covers)}</p>
+                                )}
                                 <div className="mt-2 flex items-center justify-between text-sm text-zinc-600">
                                     <span>Amount (preview): {amount.toFixed(2)}</span>
                                     {items.length > 1 && (
@@ -1117,13 +1149,15 @@ export default function PRForm({
                         );
                     })}
                 </div>
-                <button
-                    type="button"
-                    onClick={addItem}
-                    className="mt-3 rounded border border-zinc-300 px-3 py-1 text-sm"
-                >
-                    + Add item
-                </button>
+                {!isRetroactive && (
+                    <button
+                        type="button"
+                        onClick={addItem}
+                        className="mt-3 rounded border border-zinc-300 px-3 py-1 text-sm"
+                    >
+                        + Add item
+                    </button>
+                )}
                 <p className="mt-2 text-sm font-medium">Items Subtotal (preview): {itemsSubtotal.toFixed(2)}</p>
             </div>
 

@@ -86,8 +86,7 @@ import { CLOSED_JOB_COPY } from "../../../lib/closedJob.js";
 import { ASSET_EVENT_VALUES } from "../../../lib/assetStatus.js";
 import { PO_DOCUMENTS_COPY } from "../../../lib/poDocuments.js";
 import { ALLOCATION_COPY } from "../../../lib/deliveryAllocation.js";
-import { OVERAGE_COPY } from "../../../lib/overage.js";
-import { DIRECT_PURCHASE_COPY } from "../../../lib/directPurchase.js";
+import { RETROACTIVE_COPY } from "../../../lib/retroactiveRequest.js";
 import { WAIT_COPY } from "../../../lib/prWait.js";
 import { PR_KIND_COPY } from "../../../lib/prKind.js";
 import { RESTORE, ROLLBACK_COPY } from "../../../lib/rollbackReport.js";
@@ -428,37 +427,18 @@ const PINNED = [
     "This file cannot be shown here",
     "This file could not be loaded.",
     "protected by a password and cannot be shown here",
-    "over-deliveries are waiting for a request",
-    "row with everything it needs raises the request here",
-    // The five chips the same paragraph names. `prs.md` used to say how many there
-    // were and was wrong twice; it names them now, which is only worth doing if the
-    // names are held to the constant.
-    "no invoice yet",
-    "invoice and delivery disagree",
-    "spans two invoices",
-    "invoices differ on price",
-    "invoice has no file",
-    // #272 — the second strip's own words, pinned as the first strip's now are, and
-    // the chip they share. `draft with` is pinned without a name for the reason the
-    // heading above is pinned without its figure: the brief writes an example where
-    // the constant interpolates.
-    "direct purchases are waiting for a request",
-    "recorded these from a vendor's invoice",
-    // The way out of an invoice with no order, and the modal it opens. The label was
-    // reworded once already — `Bought without an order?` spent `order` on the act of
-    // ordering, which `Purchase Orders` owns and the site had in fact done — so it is
-    // exactly the kind of string a brief goes on quoting after the screen has moved.
-    "No PO for this invoice?",
-    "Record a direct purchase",
-    "no invoice number",
-    "View invoice",
+    // #674 — THE ONE STRIP THE TWO BECAME, the control on the invoice's page that raises
+    // its request, and the signer's clause saying what approving one means. The heading
+    // is pinned without its figure, and `draft with` without a name, for the reason the
+    // headings above are: the brief writes an example where the constant interpolates.
+    // The `Retroactive` mark itself is not pinned: it is a substring of the section
+    // heading beside it, the `Paid` objection below, and `offline/pr-kind.mjs` holds
+    // it by value.
+    "invoices are waiting for a retroactive request",
+    "Open the invoice to raise the request",
+    "Raise retroactive request",
+    "records a purchase already made",
     "draft with",
-    // #272 — the kind marks. Two words rather than one repeated is what the offline
-    // check pins; that the BRIEFS still quote them is what this pins, and the two
-    // together are what stops a designer being handed a word the app no longer says.
-    "Overage",
-    "Direct purchase",
-    "rather than authorizing a new one",
     // #188 — the three refusals a rollback that did not finish returns, pinned by
     // the clause that carries the whole decision: a reader who follows the ordinary
     // failure's advice here commits the edit and destroys the record of it. The
@@ -935,11 +915,10 @@ export function run({ check, assert, log }) {
         ...stringsFrom(AWAITING_PO_COPY),
         ...stringsFrom(AWAITING_SEND_COPY),
         ...stringsFrom(ALLOCATION_COPY),
-        ...stringsFrom(OVERAGE_COPY),
-        ...stringsFrom(DIRECT_PURCHASE_COPY),
+        ...stringsFrom(RETROACTIVE_COPY),
         ...stringsFrom(WAIT_COPY),
         ...stringsFrom(PR_KIND_COPY),
-        // #331 — the viewer's five labels and its three stand-in sentences. Plain
+        // #331 — the viewer's four labels and its three stand-in sentences. Plain
         // values, so `stringsFrom` needs no help with them.
         ...stringsFrom(FILE_AXIS_LABEL),
         ...stringsFrom(FILE_VIEWER_COPY),

@@ -146,6 +146,11 @@ export function run({ check, assert, log }) {
     }
     // The predicate's own refusals, behavioral because the module is pure.
     check("a sendable order is sendable", getPOSendEligibility({ po: SENDABLE, vendorEmail: "a@b.co" }).eligible, true);
+    check(
+        "  and so is one whose request links no invoice (#674)",
+        getPOSendEligibility({ po: SENDABLE, vendorEmail: "a@b.co", pr: { invoice: [] } }).eligible,
+        true
+    );
     const withSize = (size) => ({ ...SENDABLE, poPdfFile: [{ ...SENDABLE.poPdfFile[0], size }] });
     const cases = [
         ["withdrawn", { ...SENDABLE, status: "Withdrawn" }, "a@b.co"],
@@ -154,9 +159,11 @@ export function run({ check, assert, log }) {
         ["too-large", withSize(MAX_SEND_DOCUMENT_BYTES + 1), "a@b.co"],
         ["no-address", SENDABLE, ""],
         ["already-sent", { ...SENDABLE, sentAt: "2026-08-25T10:00:00.000Z" }, "a@b.co"],
+        // #674 — an order generated from a retroactive request, whose request links an invoice.
+        ["retroactive", SENDABLE, "a@b.co", { invoice: ["recInvoice"] }],
     ];
-    for (const [reason, po, vendorEmail] of cases) {
-        const verdict = getPOSendEligibility({ po, vendorEmail });
+    for (const [reason, po, vendorEmail, pr] of cases) {
+        const verdict = getPOSendEligibility({ po, vendorEmail, pr });
         check(`  refused: ${reason}`, verdict.reason, reason);
         assert(`    and not eligible`, verdict.eligible === false);
     }
@@ -240,7 +247,7 @@ export function run({ check, assert, log }) {
     log("every refusal the predicate can return has words:");
     // `already-sent` IS DELIBERATELY NOT IN THE REFUSAL MAP (#281). It is not a
     // failure — the vendor has the order, which is what the presser wanted — so it has
-    // its own voice and its own rendering. Five refusals, six reasons.
+    // its own voice and its own rendering. Six refusals, seven reasons.
     const reasons = new Set(cases.map(([r]) => r));
     for (const r of reasons) {
         const isRefusal = r !== "already-sent";

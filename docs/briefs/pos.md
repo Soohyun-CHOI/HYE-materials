@@ -161,6 +161,11 @@ anything.
 **When an order has been withdrawn:** the whole row dims to gray and stays in the
 list. Same language as a withdrawn request on its own list.
 
+**When an order records a retroactive request:** a small `Retroactive` mark beside
+its PO ID — the request's own mark, as the request list draws it (#674). Nothing on
+any other order. Such an order records material the vendor has already invoiced, so
+it is never sent and never listed on the unsent strip below.
+
 **When an approved request has no order:** a strip above the table, with a
 counted heading — `N approved requests have no purchase order` — and one of two
 explanations. The office reads `Generation failed when the request was approved.
@@ -246,7 +251,7 @@ same rule as well — longest wait first, shared with both strips on the other t
 lists.
 
 **This strip is on this screen because the office works here.** The
-over-delivery strip is on the request list because site staff work there.
+retroactive request strip is on the request list because site staff work there.
 If a redesign introduces a real dashboard, that split is the thing to carry over —
 a strip belongs where the people who can act on it already are.
 

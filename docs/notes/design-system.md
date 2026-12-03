@@ -16,7 +16,7 @@ Each module this area owns, with what it owns — moved here from CLAUDE.md's Se
 - `app/components/useKeyboardCover.js` — that cover read from the browser, for the foot bar and a sheet alike (#568).
 - `app/components/sheetDrag.js` — what closes a phone sheet by its handle (#580): a tap on it and a drag down, judged from the touch. **A sheet that draws a handle is dragged, and its handle is the close a screen reader reaches.**
 - `app/components/CategoryPicker.js` — the four-level category control, on both screens that reach an item (#367). No state and no sentence of its own.
-- `app/components/DeliveryStatusMarks.js` — `StatusChip` / `QualifierMarker`. Presentational only; the semantic tone comes from `lib/deliveryStatus.js`.
+- `app/components/DeliveryStatusMarks.js` — `StatusChip`, and `QualifierMarker` until #674 retired its last caller. Presentational only; the semantic tone comes from `lib/deliveryStatus.js`.
 
 ## The design's values, declared once (#462)
 

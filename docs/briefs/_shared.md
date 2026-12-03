@@ -108,12 +108,12 @@ list's design takes them away. They are not a layout to preserve.
    outlived the sentence: a reload repeated it and a copied link showed a
    stranger a confirmation for something they had not done.
 
-   **The four exceptions are the places the arrival answers nothing**, and they
-   are exceptions to the placement rather than to the rule. `/invoices/new`
-   records a direct purchase and comes back to an empty form, because the
-   request it raises belongs to the site; the three admin create forms have no
-   detail screen to land on at all. Each still says what it wrote, and each
-   brief describes its own line.
+   **The three exceptions are the places the arrival answers nothing**, and they
+   are exceptions to the placement rather than to the rule: the three admin
+   create forms have no detail screen to land on at all. Each still says what it
+   wrote, and each brief describes its own line. `/invoices/new` was a fourth
+   until #674, when an invoice for material no order covered stopped raising
+   anything on its own and came to land on the invoice like every other.
 
    **A registration was a fifth, and it joined the rule rather than finding a
    better exception (#449).** The registration — the page `/tools/new` until
@@ -275,10 +275,9 @@ exists, draw it once**: every refusal that screen can produce arrives in the sam
 one. **Where none exists, do not invent one** — nothing can fill it, and the fix
 would be the binding rather than the design.
 
-**A file opens over the screen that named it (#331).** Six surfaces link an
-uploaded file — a request's quotations, an order's PDF, an invoice's file, a
-delivery's packing list photo on both of its screens, and the direct-purchase strip
-above the request list. All six open the same viewer over the page they were on,
+**A file opens over the screen that named it (#331).** Five surfaces link an
+uploaded file — a request's quotations, an order's PDF, an invoice's file, and a
+delivery's packing list photo on both of its screens. All five open the same viewer over the page they were on,
 titled `{what it is} · {filename}`, with the document shown in it and a control
 that saves it. **Since #433 the app draws the document itself** rather than
 handing a PDF to the reader's browser, so what the viewer looks like is this app's
@@ -359,18 +358,17 @@ means a comparison was made and came to zero. They are different facts and the
 app already spells them differently.
 
 **What a request IS, against how far it has got.** A request carries a mark
-saying which of three kinds it is — nothing at all for an ordinary one,
-`Overage` for one covering material that arrived beyond an order, and
-`Direct purchase` for one covering material a site bought with no order behind
-it (#272). It appears beside the id on the request list and on the request's own
-page. **It is not a status and must not be rendered as one:** the tones above are
+saying which of two kinds it is — nothing at all for an ordinary one, and
+`Retroactive` for one covering material a vendor has already invoiced and no PO
+covered (#674), the one mark that replaced #272's two. It appears beside the id on
+the request list and on the request's own page, and beside the id of the order
+generated from it on the order list and on the order's own page. **It is not a status and must not be rendered as one:** the tones above are
 one closed vocabulary for how far something has got on an axis, and reusing one
 here would make a single word mean a stage on one screen and a classification on
 another — the reason `exception` is not a chip tone either. The silence on an
 ordinary request is the answer rather than a gap: the derivation runs on every
-row, and a word on all of them would make the exceptional ones invisible. The
-two words are one set and share a grammar for #235's reason; a redesign may give
-them any treatment except the status palette.
+row, and a word on all of them would make the exceptional ones invisible. A
+redesign may give the mark any treatment except the status palette.
 
 **The signing chain's four step states.** A fourth vocabulary, on the purchase
 request detail only, and not one of the tones above: `done`, `current`, `paused`
@@ -598,14 +596,11 @@ from this vendor, so there is no order to record it against.`
 
 `lib/deliveryInvoicePairing.js` carried the pairing's words — the edit page's rule
 and refusals and the seven pairing sentences — until #640 removed the pairing.
-`lib/overage.js` carries the overage request's preview, its eight
-refusals, its five short strip reasons (`no invoice yet`, `invoice and delivery
-disagree`, `spans two invoices`, `invoices differ on price`, `invoice has no
-file`) and seven banners. **A sixth read `no ordered item` and went in #278**,
-with the state it named: a delivery row whose order link was emptied by hand.
-Such a row is refused silently now and the strip does not list it. **Three of those reasons are
-#265's and this list named the three it replaced** — corrected in #274, which
-was sweeping the word one of them carried.
+`lib/overage.js` carried the overage request's preview, its refusals, its short
+strip reasons and its banners until #674, which moved a request for material no
+order covers from the delivery to the invoice. A delivery raises nothing now; the
+retroactive request's words are `lib/retroactiveRequest.js`'s `RETROACTIVE_COPY`,
+and the invoice, request and order briefs quote the ones each screen shows.
 
 ### Sign-in (tier 1, `lib/authTokenState.js`, `lib/productName.js`)
 
@@ -624,10 +619,9 @@ them.
 
 ### Uploaded files (tier 1, `lib/fileLinks.js`)
 
-What the viewer calls each of the five files it can show, over the filename:
-`Quotation` / `Purchase order PDF` / `Invoice file` / `Packing list photo`, and
-`Invoice file` again for the document on a direct-purchase row — the same words
-the screens carrying those files already used. Its controls are `Download` and
+What the viewer calls each of the four files it can show, over the filename:
+`Quotation` / `Purchase order PDF` / `Invoice file` / `Packing list photo` — the
+same words the screens carrying those files already used. Its controls are `Download` and
 `Close`, and since #433 the paging and the zoom: `Previous page` and `Next page`
 either side of `Page 1 of 3`, and `Zoom out` and `Zoom in` either side of a
 percentage of the file's fitted width. The pane on `/invoices/new` adds

@@ -27,16 +27,17 @@
 // reason is the fold key. `lib/invoiceItemFold.js` keys on `Material` PLUS unit
 // price, so two halves at different prices do NOT fold — each would then touch one
 // order, the sets would differ, and the seed would produce the exact opposite of the
-// case it exists to show. `splitInvoiceItemForOverage` carries `invoice.unitPrice` onto
-// the half it creates and takes the ordered item's name, size and unit from the
-// corrective order, whose `Material` #18's cache wrote during the same PO
-// generation. Letting the app do it is what guarantees the shape; writing the end
-// state by hand would be asserting it.
+// case it exists to show. The split carries the invoice item's own price onto the half
+// it creates and takes the ordered item's name, size and unit from the corrective
+// order, whose `Material` #18's cache wrote during the same PO generation. Letting the
+// app do it is what guarantees the shape; writing the end state by hand would be
+// asserting it.
 //
-// So the chain is `createOverageDraft` → Approved → `generatePOForApprovedPR`, which
-// calls `applyOverageToPO` itself. The signing UI is shortcut with a direct status
-// write, exactly as `seed_overage_167.mjs:makeOrder` does, and for the same reason:
-// what is being seeded is the settled state, not the approval path.
+// So the chain is `raiseRetroactiveRequest` (#674, which replaced #167's overage
+// request) → Approved → `generatePOForApprovedPR`, which attaches the invoice item
+// itself. The signing UI is shortcut with a direct status write, as `makeOrder` below
+// does, and for the same reason: what is being seeded is the settled state, not the
+// approval path.
 //
 // WHAT THIS FILE DELIBERATELY DOES NOT SEED, AND WHY THAT IS NOT A GAP: an order
 // reached only through an item with no ordered item behind it, which would keep its
@@ -61,15 +62,14 @@
 // are printed at the end.
 //
 // ONE CORRECTION IS ONE ORDERED ITEM, so A has ONE folded item touching both orders
-// rather than two. `createOverageDraft` takes a single delivery row and raises a
-// single-item request, so two split items would mean two corrections and two
-// corrective orders — `{A1,A2}` beside `{A1,A3}`, which DIFFER and would turn the
-// list on. The all-items-split-across-the-same-two variant is asserted in
+// rather than two. The invoice has one item, so its retroactive request has one item,
+// and two split items would mean two corrective ordered items — `{A1,A2}` beside
+// `{A1,A3}`, which DIFFER and would turn the list on. The all-items-split-across-the-same-two variant is asserted in
 // `scripts/tests/offline/invoice-order-breakdown.mjs`, which can hold a shape the
 // app cannot reach; nothing here fakes it.
 //
 // Creates only: nothing existing is updated or deleted, and no schema changes.
-// Re-runnable — skips on its own item axis, like seed_overage_167.mjs.
+// Re-runnable — skips on its own item axis.
 //
 // Run from the repo root:
 //   node --env-file=.env.local --experimental-loader ./scripts/esm-ext-loader.mjs scripts/demo/seed_order_breakdown_237.mjs
@@ -83,14 +83,11 @@ import { getPOByRecordId } from "../../lib/airtable/purchaseOrders.js";
 import { getItemsByPO } from "../../lib/airtable/poItems.js";
 import { createDelivery, getDeliveriesByRecordIds } from "../../lib/airtable/deliveries.js";
 import { deliveryAddressFor } from "./_delivery_address.mjs";
-import {
-    createDeliveryItem,
-    getItemsByDelivery,
-    getDeliveryItemsByRecordIds,
-} from "../../lib/airtable/deliveryItems.js";
+import { createDeliveryItem } from "../../lib/airtable/deliveryItems.js";
 import { createInvoice, getAllInvoices, getInvoiceByRecordId } from "../../lib/airtable/invoices.js";
 import { createInvoiceItem, getItemsByInvoice } from "../../lib/airtable/invoiceItems.js";
-import { createOverageDraft, getOverageContext } from "../../lib/overage.server.js";
+import { raiseRetroactiveRequest } from "../../lib/retroactiveRequest.server.js";
+import { confirmIngestThenDelete } from "../../lib/blobIngest.js";
 import { getMaterialByKey } from "../../lib/airtable/materials.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
@@ -196,7 +193,7 @@ function invoicePdfBytes(label) {
 /**
  * One order through the approve-and-generate path, not hand-created PO Items — PO
  * generation is what writes each ordered item's `Material` link (#18), and both the
- * fold and the overage apply step match on that link and never on `Item Name` text.
+ * fold and the retroactive attach step match on that link and never on `Item Name` text.
  */
 async function makeOrder({ leafCode, qty }) {
     const category = CATEGORIES.get(leafCode);
@@ -268,7 +265,7 @@ async function overDeliver({ orderedItem, within, over, receivedDate }) {
 
 /**
  * An invoice with a real file, because the correction reads AIRTABLE's copy of it
- * and an unattached invoice is exactly the state that blocks the button (#140/#142).
+ * and an unattached invoice is exactly the state that refuses the raise (#140/#142).
  */
 async function makeInvoice({ code, issueDate, invoiceTotal }) {
     const blob = await put(`237-DEMO-${code}.pdf`, invoicePdfBytes(`237-DEMO ${code}`), {
@@ -335,30 +332,23 @@ await charge({ invoice: aInvoice, po: a.po, orderedItem: a.orderedItem, qty: 13 
 console.log(`  ordered 10, delivered 13, invoiced 13 on ${aInvoice.invoiceId}`);
 
 
-// The correction, through the same context the delivery page's button reads.
-const overRow = (await getItemsByDelivery(aDelivery.id)).find((r) => r.overDelivered);
-const [row] = await getDeliveryItemsByRecordIds([overRow.id]);
-const context = (
-    await getOverageContext([row], { deliveryIds: new Map([[aDelivery.id, aDelivery.deliveryId]]) })
-).get(row.id);
-if (!context?.eligibility?.eligible) {
-    throw new Error(`the over-delivery is not correctable: ${context?.eligibility?.key ?? "no context"}`);
-}
-const draft = await createOverageDraft({
+// The correction, raised from the invoice as the Raise button on its page does: the 3 it
+// charges beyond its order.
+const raised = await raiseRetroactiveRequest({
     user: requester,
-    delivery: aDelivery,
-    row,
-    orderedItem: context.orderedItem,
-    invoice: context.invoice,
-    originalPR: context.originalPR,
+    invoice: aInvoice,
+    invoiceItems: await getItemsByInvoice(aInvoice.id),
+    jobRecordId: job.id,
 });
-made("Purchase Request", draft.pr.prId, "overage correction");
+if (raised.refusal) throw new Error(`the invoice raises no request: ${raised.refusal}`);
+await confirmIngestThenDelete(raised.blobCleanups);
+const draft = raised;
+seededPRRecordIds.push(draft.pr.id);
+made("Purchase Request", draft.pr.prId, "retroactive request");
 console.log(`  correction raised as ${draft.pr.prId} (Draft)`);
 
-// Approved and generated. NOTHING HERE SPLITS THE INVOICE ITEM: `applyOverageToPO`
-// runs inside `generatePOForApprovedPR`, so the split is the app's, and calling it
-// again from here would only report `already applied` on a settled row — measured on
-// the first run of this file, which did exactly that before this comment replaced it.
+// Approved and generated. NOTHING HERE SPLITS THE INVOICE ITEM: `attachRetroactiveItems`
+// runs inside `generatePOForApprovedPR`, so the split is the app's.
 await updatePR(draft.pr.id, { status: "Approved" });
 const correctionPR = await getPRByRecordId(draft.pr.id);
 const gen = await generatePOForApprovedPR(correctionPR);
@@ -366,7 +356,7 @@ const correctionPO = await getPOByRecordId(gen.poRecordId);
 made("Purchase Order", correctionPO.poId, "corrective order");
 const correctionItem = (await getItemsByPO(gen.poRecordId))[0];
 made("PO Item", correctionItem.poItemId, "the excess");
-console.log(`  ${correctionPO.poId} generated, and the apply step ran inside it`);
+console.log(`  ${correctionPO.poId} generated, and the attach step ran inside it`);
 
 const aItems = await getItemsByInvoice(aInvoice.id);
 for (const it of aItems) {
@@ -406,14 +396,8 @@ ids.bPo2 = b2.po.poId;
 console.log(`  ${bInvoice.invoiceId}: 5 on ${ids.bPo1}, 7 on ${ids.bPo2}`);
 
 // Every order this seed RAISES means to carry a category, so the number is 0
-// (#358).
-//
-// THE CORRECTIVE REQUEST IS NOT IN THIS SET, and that is the honest scope rather
-// than an oversight. Scenario A's correction is created by `createOverageDraft`,
-// which raises a request of its own and copies the ordered item's name without a
-// category — `lib/overage.server.js` gains one in #356, which owns that path. Only
-// the requests `makeOrder` raises are collected here, so this assertion says
-// what it can prove and no more.
+// (#358). The corrective request is in the set: `raiseRetroactiveRequest` takes the
+// category off the material its invoice item's ordered item links.
 await assertItemsHaveCategories({ prRecordIds: seededPRRecordIds, allowMissing: 0 });
 
 printGuide();
@@ -446,7 +430,7 @@ so every item names its order (#660).
     }
     console.log(`
 Also created as side effects, by the app rather than by this file: one
-Quotation on the correction request (the invoice's own file, re-uploaded),
+Quotation on the retroactive request (the invoice's own file, re-uploaded),
 the corrective order's PO PDF, and three Materials rows and their Material
 Prices (#18's cache, on PO generation).
 `);

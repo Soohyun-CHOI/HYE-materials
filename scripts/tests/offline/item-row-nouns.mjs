@@ -15,9 +15,9 @@
 // it. What it cannot ask is which TABLE a bare `item` points at — the one field of
 // four that `docs/briefs/strings/README.md` measured as computable by no script —
 // so a sentence with no modified noun in it passes whatever it means. `lib/overage.js`
-// said `this item` for an ordered item in two banners while a third in the same
-// constant said `this ordered item`; #303 fixed all three by hand and this file would
-// not have found the two.
+// (gone in #674) said `this item` for an ordered item in two banners while a third in
+// the same constant said `this ordered item`; #303 fixed all three by hand and this
+// file would not have found the two.
 //
 // THREE FORMS WERE TRIED AND THIS IS THE ONE THAT IS TRUE. Flagging a bare `item`
 // beside an order word gave three true positives against five false ones on the
@@ -148,22 +148,16 @@ function sentencesPerScreen() {
  * touched, because the extractor already produces them per screen and asking whether
  * one is still there is one line.
  *
- * THE TWO OVERAGE SENTENCES ARE TIER 1 AND STILL BELONG HERE, for the other half of
- * the same gap: `OVERAGE_COPY` holds them, but no brief quotes either verbatim —
- * `deliveries-deliveryId.md` paraphrases one — so `PINNED` would fail on the brief
- * side rather than hold the wording. One mechanism for the whole change set is worth
- * more than two thirds of it under two.
+ * #674 took the overage sentences off `/prs` with the overage request, and reworded the
+ * invoice form's refusal for the item that charges no order.
  */
 const REWORDED = [
-    ["/invoices/new", "Every invoice item needs an ordered item from its PO."],
+    ["/invoices/new", "Every invoice item needs an ordered item, or Not on a PO."],
     // #660 took three off their screen with the state they named: a row whose order had
     // nothing left to claim, and a row whose own order was not picked yet. An item chooses
     // from every order's choices now and picks no order, so neither row exists.
     ["/invoices/new", "Every item's quantity has to be a whole number."],
     ["/invoices/[invoiceId]", "⚠ An item on this invoice differs from what its order agreed"],
-    ["/prs", "No single invoice charges as much of this ordered item as was delivered beyond the"],
-    ["/prs", "More than one invoice could supply the quotation and they charge this ordered item at"],
-    ["/prs", "least this much of the ordered item at the same price"],
     ["/prices/[materialId]", "No purchase orders recorded for this material yet."],
 ];
 
@@ -198,7 +192,7 @@ export function run({ check, assert, log }) {
     assert("sentences were collected from every screen", all.length > 400);
     assert(
         "  including the refusal that states the rule's own case",
-        all.some((s) => /Every invoice item needs an ordered item from its PO\./.test(s.sentence))
+        all.some((s) => /Every invoice item needs an ordered item, or Not on a PO\./.test(s.sentence))
     );
     // A string of several sentences, split into them: the edit screen's intro (#660, #665), since
     // #303's restructured pair left the screen with the row it was about.

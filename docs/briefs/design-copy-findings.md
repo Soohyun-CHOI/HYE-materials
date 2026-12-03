@@ -133,8 +133,9 @@ person RAISES; everywhere else it means fixing a record that already exists
 confirmations), which `naming.md` records as a use the word keeps.
 
 **And one reason the answer is not free:** #272 barred `correction` for the
-overage request because a table owned the word. No table owns it now, so what
-bars it there is this screen. If this screen stops saying `correction`, that bar
+overage request because a table owned the word, and the retroactive request that
+replaced it in #674 keeps the bar. No table owns it now, so what bars it there is
+this screen. If this screen stops saying `correction`, that bar
 is worth re-deriving rather than assuming — `naming.md`'s bullet on it says so in
 its own words.
 

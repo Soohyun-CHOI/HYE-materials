@@ -28,6 +28,14 @@ import { invoicePositions, namesOrder, orderNaming } from "@/lib/invoiceSpread";
 import { getVisibleInvoiceIds } from "@/lib/invoiceVisibility";
 import { getVendorByRecordId } from "@/lib/airtable/vendors";
 import { getPOByRecordId } from "@/lib/airtable/purchaseOrders";
+import { getPRsByRecordIds } from "@/lib/airtable/purchaseRequests";
+// #674 — what this invoice charges beyond its orders, and the request raised for it.
+import { RETROACTIVE_COPY, waitingItems } from "@/lib/retroactiveRequest";
+import { getCoverage } from "@/lib/retroactiveRequest.server";
+import { jobForInvoices } from "@/lib/invoiceJob";
+import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
+import { canViewPR } from "@/lib/prVisibility";
+import { WAIT_COPY } from "@/lib/prWait";
 import { getUserByRecordId, getUsersByRecordIds } from "@/lib/airtable/users";
 import { getInvoiceVarianceLogEntries } from "@/lib/airtable/invoiceVarianceLog";
 // #382 — the first name, which is what a screen REPORTING a person prints. The
@@ -50,6 +58,7 @@ import { withOpsLabel } from "@/lib/airtableOps";
 import PaymentSection from "./PaymentSection";
 import { TotalsVariance, VarianceMark } from "./VarianceAcceptance";
 import DeleteInvoiceButton from "./DeleteInvoiceButton";
+import RaiseRetroactiveButton from "./RaiseRetroactiveButton";
 
 // The route param IS the human-readable ID, so the tab names the record for
 // ZERO Airtable operations (#201) — this reads the URL and nothing else.
@@ -215,6 +224,58 @@ async function renderInvoiceDetailPage({ params }) {
     );
     const positions = invoicePositions({ items, orderedItemById });
     const naming = orderNaming({ positions, orders: poRecords });
+
+    // #674 — WHAT THIS INVOICE CHARGES BEYOND ITS ORDERS, AND THE REQUESTS RAISED FOR IT. The
+    // coverage is asked only where something can be beyond — an item on no order, or an ordered
+    // item invoiced past its quantity, which the `PO Items` above already say — and its fill
+    // takes the invoice items the reconciliation held, so an invoice with neither costs this page
+    // nothing more. A request raised from it is one read, for the section naming it and for what
+    // it covers; the requests behind its orders are one more, and only while something waits,
+    // for the job the request would be raised on (`lib/invoiceJob.js`). The draft holding a
+    // waiting item names its requester, read only where the page holds nobody by that id.
+    const raisedIds = invoice.purchaseRequests || [];
+    const raised = raisedIds.length > 0 ? await getPRsByRecordIds(raisedIds) : [];
+    const mayChargeBeyond =
+        items.some((it) => !it.poItem?.[0]) ||
+        reconciliation.orderedItems.some((p) => (p.invoicedQty || 0) > (p.qty || 0));
+    const waiting = mayChargeBeyond
+        ? waitingItems(
+              (
+                  await getCoverage({
+                      invoices: [invoice],
+                      invoiceItems: items,
+                      orderedItems: reconciliation.orderedItems,
+                      siblings: reconciliation.invoiceItemRows,
+                      requests: raised,
+                  })
+              ).coverage
+          )
+        : [];
+    const chargesNoOrder = items.every((it) => !it.poItem?.[0]);
+    // Whether a delivery can answer anything here yet: not on an invoice charging no order,
+    // which waits on a retroactive request's order instead. One with no items keeps its question.
+    const asksDelivery = items.length === 0 || !chargesNoOrder;
+    let jobRecordId = null;
+    if (waiting.length > 0) {
+        const orderRequestIds = [...new Set(poRecords.map((po) => po.pr?.[0]).filter(Boolean))];
+        const orderRequests = orderRequestIds.length > 0 ? await getPRsByRecordIds(orderRequestIds) : [];
+        jobRecordId =
+            jobForInvoices({
+                invoices: [invoice],
+                invoiceItems: items,
+                poById,
+                prById: new Map(orderRequests.map((pr) => [pr.id, pr])),
+            }).get(invoice.id) ?? null;
+    }
+    const canRaise = waiting.some((w) => w.offered) && canAccessJobDeliveries(user, jobRecordId);
+    const holder = waiting.find((w) => w.heldBy)?.heldBy ?? null;
+    const holderPerson = !holder?.requesterId
+        ? null
+        : holder.requesterId === user.id
+          ? user
+          : (personById.get(holder.requesterId) ?? (await getUserByRecordId(holder.requesterId).catch(() => null)));
+    // Each request as the reader may see it: a draft is its requester's alone (`canViewPR`).
+    const raisedShown = raised.filter((pr) => canViewPR(user, pr));
     // What this invoice charges each ordered item, over all its items — the bracketed part of
     // a quantity variance's `Invoiced`, which is the ordered item's `Invoiced Qty`, every
     // invoice on it.
@@ -452,6 +513,36 @@ async function renderInvoiceDetailPage({ params }) {
             </div>
             )}
 
+            {/* #674 — THE REQUESTS RAISED FROM THIS INVOICE, each as its own page names it, a
+                draft opening where its requester finishes it. Withdrawn ones included: the
+                section is the invoice's record of what was raised from it. */}
+            {raisedShown.length > 0 && (
+                <div className="mt-6">
+                    <h2 className="text-lg font-semibold">{RETROACTIVE_COPY.requests}</h2>
+                    <ul className="mt-2 space-y-1 text-sm">
+                        {raisedShown.map((pr) => (
+                            <li key={pr.id}>
+                                <p className="flex flex-wrap items-center gap-x-2">
+                                    <Link
+                                        href={
+                                            pr.status === "Draft"
+                                                ? `/prs/new?draft=${encodeURIComponent(pr.prId)}`
+                                                : `/prs/${pr.prId}`
+                                        }
+                                        className="underline"
+                                    >
+                                        {pr.prId}
+                                    </Link>
+                                    <span>
+                                        — <strong>{pr.status}</strong>
+                                    </span>
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
             <div className="mt-6">
                 <h2 className="text-lg font-semibold">Items</h2>
                 {/* Issue #167 — NO PO COLUMN, and dropping it is not a preference.
@@ -530,6 +621,12 @@ async function renderInvoiceDetailPage({ params }) {
                                     <tr className="border-t border-zinc-200">
                                         <td className="py-1 pr-2">
                                             {p.itemName}
+                                            {/* #674 — an item no order stands behind. */}
+                                            {p.notOnPO && (
+                                                <span className="ml-1 rounded bg-zinc-200 px-2 py-0.5 text-xs text-zinc-700">
+                                                    {RETROACTIVE_COPY.noPO}
+                                                </span>
+                                            )}
                                             {!p.split && named && p.shares[0]?.poId && (
                                                 <span className="ml-1 text-xs text-zinc-500">{p.shares[0].poId}</span>
                                             )}
@@ -548,6 +645,12 @@ async function renderInvoiceDetailPage({ params }) {
                                             <tr key={share.id} className="text-zinc-600">
                                                 <td className="py-0.5 pr-2 pl-4">
                                                     {named && share.poId}
+                                                    {/* #674 — the part of the item no order covers yet. */}
+                                                    {!share.onOrder && (
+                                                        <span className="rounded bg-zinc-200 px-2 py-0.5 text-xs text-zinc-700">
+                                                            {RETROACTIVE_COPY.noPO}
+                                                        </span>
+                                                    )}
                                                     {marks(share)}
                                                 </td>
                                                 <td className="py-0.5 pr-2" />
@@ -622,6 +725,37 @@ async function renderInvoiceDetailPage({ params }) {
                 )}
             </div>
 
+            {/* #674 — WHAT THIS INVOICE CHARGES THAT NO PO COVERS, AND WHO RAISES THE REQUEST.
+                The control is the reader's when they may raise one on the invoice's job, which
+                `raiseRetroactiveRequestAction` asks again; a draft already holding an item names
+                its requester, and opens for them. An invoice charging no order whose job the
+                office has not added has nobody to raise it, and the office is told so. */}
+            {waiting.length > 0 && (
+                <div className="mt-4 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                    <p>{RETROACTIVE_COPY.waiting(waiting.length)}</p>
+                    {holder && (
+                        <p className="mt-1">
+                            <span className="rounded bg-zinc-200 px-2 py-0.5 text-xs text-zinc-700">
+                                {holder.requesterId === user.id ? (
+                                    <Link
+                                        href={`/prs/new?draft=${encodeURIComponent(holder.prId)}`}
+                                        className="underline"
+                                    >
+                                        {WAIT_COPY.draftChip(userName(holderPerson) || null)}
+                                    </Link>
+                                ) : (
+                                    WAIT_COPY.draftChip(userName(holderPerson) || null)
+                                )}
+                            </span>
+                        </p>
+                    )}
+                    {canRaise && <RaiseRetroactiveButton invoiceId={invoice.invoiceId} />}
+                    {!jobRecordId && chargesNoOrder && user.isAdmin && (
+                        <p className="mt-1">{RETROACTIVE_COPY.noJob}</p>
+                    )}
+                </div>
+            )}
+
             {/* Issue #166 — has what this invoice charges for been delivered, as the
                 three-way match answers it since #640: through the ordered items this
                 invoice and the deliveries both name, never through a delivery named on
@@ -653,6 +787,11 @@ async function renderInvoiceDetailPage({ params }) {
                 `Against the ordered item:` aside. Each compared this invoice with the one
                 delivery `Invoices."Delivery"` named, or stated a figure these columns now
                 show; docs/notes/deliveries-and-invoices.md has the record. */}
+            {/* #674 — NOT DRAWN FOR AN INVOICE CHARGING NO ORDER: no delivery can answer an item
+                until a retroactive request's order takes it, and `/invoices` draws its cell as the
+                dash (`getInvoiceDeliveryStatus`). An invoice with no items keeps the section,
+                as before. */}
+            {asksDelivery && (
             <div className="mt-8">
                 <div className="flex items-center gap-2">
                     <h2 className="text-lg font-semibold">Delivery</h2>
@@ -717,6 +856,7 @@ async function renderInvoiceDetailPage({ params }) {
                     </table>
                 )}
             </div>
+            )}
 
             {/* HOISTED OUT OF THE PAYMENT SECTION BY #211, and it stays out (#309).
                 The gate it had to outlive is gone, so the hoist is no longer load
@@ -801,7 +941,7 @@ async function renderInvoiceDetailPage({ params }) {
                     outstanding={{
                         variances: openVariances({ folded: varianceRows, invoice }),
                         delivery:
-                            reconciliation.summary?.key === "awaiting-delivery"
+                            asksDelivery && reconciliation.summary?.key === "awaiting-delivery"
                                 ? PAYMENT_CHECK_COPY.delivery(
                                       describeInvoiceColumn(reconciliation.summary).text,
                                       wait?.text

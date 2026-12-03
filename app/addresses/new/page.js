@@ -19,7 +19,7 @@ export const metadata = { title: COPY.heading };
  * site staffer who talked to the vendor is the one who knows it. A job code is an
  * accounting artifact and a vendor is a commercial relationship, which is why
  * those two are the office's to author; a place is neither. `/deliveries/new`, the
- * asset registration and `createOverageDraftAction` are the precedent: site work takes
+ * asset registration and `raiseRetroactiveRequestAction` are the precedent: site work takes
  * `requireUser()` plus whatever per-record rule applies, and there is none here.
  * An Admin gate would also make this a dead end for the exact reader it is built
  * for, since #385 sends a requester here from the request form.

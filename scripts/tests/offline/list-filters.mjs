@@ -170,17 +170,17 @@ const SEARCH_LABELS = {
 /**
  * The names no list searches, and why — the far side of #325's line.
  *
- * ALL THREE ARE ANOTHER DOCUMENT'S NAME REACHED THROUGH A LINK, which is what the rule
+ * BOTH ARE ANOTHER DOCUMENT'S NAME REACHED THROUGH A LINK, which is what the rule
  * bars on three lists: allow one and the whole chain follows, a delivery by its order and
  * an order by its request and a request by its quotation. `/invoices` crosses it for two
  * names alone since #649 — the orders and deliveries an invoice is reconciled against —
- * and none of these three is one of them. Held as row keys because that is the shape the
- * mutant takes — somebody adds the key to a page and the name to an axis.
+ * and neither is one of them. Held as row keys because that is the shape the mutant
+ * takes — somebody adds the key to a page and the name to an axis. A third, a direct
+ * purchase's own name, went with its table in #674.
  */
 const NOT_SEARCHED = [
     ["packingListPO", "a delivery holds a LINK to an order, not a name of its own"],
     ["vendorQuotationCode", "the code is on the `Quotations` row, not the request's"],
-    ["directPurchaseId", "a direct purchase's own name, not the request it raised"],
 ];
 
 /** The label each reader's-own toggle wears: two words for two fields, over four lists. */
@@ -381,14 +381,14 @@ export function run({ check, assert, log }) {
     };
     const parsed = parseFilters(
         "/prs",
-        { job: ["recJobA", "recJobB", "recForged"], vendor: "recVenA", status: "Approved", mine: "1", kind: PR_KIND.overage },
+        { job: ["recJobA", "recJobB", "recForged"], vendor: "recVenA", status: "Approved", mine: "1", kind: PR_KIND.retroactive },
         prsOptions
     );
     check("a repeated picker parameter keeps every allowed value", parsed.job.join(","), "recJobA,recJobB");
     check("  and drops one the options do not hold", parsed.job.includes("recForged"), false);
     check("a single picker value still arrives as a list", parsed.vendor.join(","), "recVenA");
     check("a select takes its value", parsed.status, "Approved");
-    check("  and a kind select takes a key rather than a label", parsed.kind, PR_KIND.overage);
+    check("  and a kind select takes a key rather than a label", parsed.kind, PR_KIND.retroactive);
     check("a toggle reads the literal 1", parsed.mine, true);
 
     const refused = parseFilters(
@@ -449,7 +449,7 @@ export function run({ check, assert, log }) {
     // requester is them: the page derives both keys from the one requester.
     const rows = [
         { id: "a", prId: "HYE-PR-260803-01", vendorName: "Acme Supply", jobCode: "26-A", jobName: "Alpha", jobId: "recJobA", vendorId: "recVenA", requesterId: "recSoo", isMine: true, status: "Approved", kind: PR_KIND.ordinary },
-        { id: "b", prId: "HYE-PR-260803-02", vendorName: "Acme Supply", jobCode: "26-B", jobName: "Beta", jobId: "recJobB", vendorId: "recVenA", requesterId: "recKim", isMine: false, status: "Approved", kind: PR_KIND.overage },
+        { id: "b", prId: "HYE-PR-260803-02", vendorName: "Acme Supply", jobCode: "26-B", jobName: "Beta", jobId: "recJobB", vendorId: "recVenA", requesterId: "recKim", isMine: false, status: "Approved", kind: PR_KIND.retroactive },
         { id: "c", prId: "HYE-PR-260804-01", vendorName: "Beta Pipe", jobCode: "26-B", jobName: "Beta", jobId: "recJobB", vendorId: "recVenB", requesterId: "recSoo", isMine: true, status: "In Review", kind: PR_KIND.ordinary },
         { id: "d", prId: "HYE-PR-260804-02", vendorName: null, jobCode: null, jobName: null, jobId: null, vendorId: null, requesterId: "recKim", isMine: false, status: "In Review", kind: PR_KIND.ordinary },
     ];
@@ -584,10 +584,10 @@ export function run({ check, assert, log }) {
                 vendor: ["recVenA"],
                 mine: true,
                 status: "Approved",
-                kind: PR_KIND.overage,
+                kind: PR_KIND.retroactive,
             })
         ),
-        "q=HYE-PR-2608&job=recJobA&job=recJobB&vendor=recVenA&mine=1&status=Approved&kind=overage"
+        "q=HYE-PR-2608&job=recJobA&job=recJobB&vendor=recVenA&mine=1&status=Approved&kind=retroactive"
     );
     // A BOX HOLDING ONLY WHITESPACE WRITES NOTHING, for the reason nothing ever encodes
     // "all": a bare URL and a cleared one have to be one string for one screen, and
@@ -854,9 +854,9 @@ export function run({ check, assert, log }) {
 
     // The two select vocabularies that are not their own labels.
     check(
-        "the kind select offers the two marks and not a third",
+        "the kind select offers the one mark and not a second",
         PR_KIND_CHOICES.map((c) => `${choiceValue(c)}=${choiceLabel(c)}`).join(" "),
-        `${PR_KIND.overage}=Overage ${PR_KIND.directPurchase}=Direct purchase`
+        `${PR_KIND.retroactive}=Retroactive`
     );
     assert(
         "  and each label is the mark the list already renders",

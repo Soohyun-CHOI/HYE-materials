@@ -26,16 +26,15 @@
 //   AND ASSERTION 3 IS THE ISSUE ITSELF. `done` appears nowhere: not appended, not
 //   read, not as a map of sentences keyed by what just happened.
 //
-// THREE SCREENS KEEP A CONFIRMATION AND THAT IS WHY THIS IS A RULE RATHER THAN A BAN.
+// TWO SCREENS KEEP A CONFIRMATION AND THAT IS WHY THIS IS A RULE RATHER THAN A BAN.
 // The line goes where the arrival answers; it stays where the arrival answers nothing,
-// and there are three such places. `/invoices/new` records a direct purchase and comes
-// back to an empty form (#272) — the request it raised belongs to the site and cannot
-// be entered here until it is approved and its order signed, so there is no document
-// to land on. The two admin create forms have no detail screen at all: `Jobs` and
-// `Vendors` are reached only through the records that link them, so the action
-// returns to the same empty form. Assertion 4 holds all three, and it is
-// also this file's whole-file anti-vacuity: a detector reporting zero everywhere would
-// report zero for these too.
+// and there are two such places. The two admin create forms have no detail screen at
+// all: `Jobs` and `Vendors` are reached only through the records that link them, so the
+// action returns to the same empty form. A third, `/invoices/new` recording a direct
+// purchase (#272), went with the direct purchase (#674): an invoice charging no order is
+// recorded as an invoice and lands on it. Assertion 4 holds both, and it is also this
+// file's whole-file anti-vacuity: a detector reporting zero everywhere would report zero
+// for these too.
 //
 // WHAT A PASS DOES NOT PROVE. That a screen renders — this tier reads source and never
 // draws a page, so a parameter removed from the code could still be reaching a browser
@@ -132,7 +131,7 @@ const CARRIED = [
     { route: "/prs", param: "requester", note: "#630 — requester filter; repeatable; a Users record id, intersected with the requesters of rows this reader can see, so a link naming someone whose requests are outside this reader's scope narrows by nobody" },
     { route: "/prs", param: "status", note: "status filter, one of the four submitted Purchase Requests values — a Draft never reaches this list" },
     { route: "/prs", param: "mine", note: "`1` narrows to the reader's own requests, read off `Purchase Requests.\"Requester\"`" },
-    { route: "/prs", param: "kind", note: "#324 — `overage` or `direct-purchase`, the two marks this list renders. `ordinary` is not offered: the chip is deliberately silent for it and an option would coin the word" },
+    { route: "/prs", param: "kind", note: "#324 — `retroactive`, the one mark this list renders since #674. `ordinary` is not offered: the chip is deliberately silent for it and an option would coin the word" },
     { route: "/pos", param: "job", note: "job filter; repeatable; intersected with the job options this reader can see" },
     { route: "/pos", param: "vendor", note: "#324 — vendor filter; repeatable; a Vendor record id" },
     { route: "/pos", param: "status", note: "status filter, one of the four Purchase Orders values" },
@@ -346,22 +345,12 @@ const CARRIED = [
         param: "unlogged",
         note: "#449 — which assets a registration wrote without their `Created` row; repeatable, printed ids read through `readAssetIds`. Nothing is offered for them, because nothing repairs them; a reload repeats it until `Got it` deletes it from the address (#455), which takes the notice away and repairs nothing. Written and left behind exactly as `unwritten` is",
     },
-    {
-        route: "/invoices/new",
-        param: "recorded",
-        note: "#272 — the Direct Purchase ID just written. The arrival is an empty form, because the request this raises belongs to the site and the invoice cannot be entered until it is approved and its order signed",
-    },
-    { route: "/invoices/new", param: "job", note: "#272 — the Job CODE the direct purchase was filed against, named in the same sentence" },
     { route: "/admin/jobs/new", param: "created", note: "the Job Code just written. A Job has no detail screen, so the action returns to the same empty form" },
     { route: "/admin/vendors/new", param: "created", note: "the Vendor Name just written; same shape" },
 ];
 
-/** The three screens that keep a line, and the text each still renders. */
+/** The two screens that keep a line, and the text each still renders. */
 const KEEPS_A_LINE = [
-    // The sentence itself is DIRECT_PURCHASE_COPY.recorded's and is built, so what is
-    // asserted here is that the page still calls the builder — the words are that
-    // module's and `offline/pr-kind.mjs` is where they are pinned.
-    { page: "app/invoices/new/page.js", renders: "DIRECT_PURCHASE_COPY" },
     { page: "app/admin/jobs/new/page.js", renders: "Created job " },
     { page: "app/admin/vendors/new/page.js", renders: "Created vendor " },
 ];
@@ -958,9 +947,9 @@ export function run({ check, assert, log }) {
         /[?&]done=/.test(allText(parseSource("const u = `/prs/${id}?done=edited`;", "<planted>").ast).join(" "))
     );
 
-    // ── 4: the four screens the arrival does not answer for ─────────────────
+    // ── 4: the two screens the arrival does not answer for ──────────────────
     log("");
-    log("the four screens whose action lands on no document still say what it wrote:");
+    log("the two screens whose action lands on no document still say what it wrote:");
     for (const { page, renders } of KEEPS_A_LINE) {
         const source = readFileSync(repoPath(page), "utf8");
         assert(`${page} still renders \`${renders}\``, source.includes(renders));
