@@ -21,11 +21,13 @@ const WRITE_OFF_COPY = TRANSIT_COPY.writeOff;
  * Issue materials from an address (#675). A `requireUser()` exemption in the endpoint inventory:
  * who may is `canAccessJobInventory` for the job the form names — an Admin on every job, a site
  * manager on their own — asked here per record, which no role wrapper covers. Whether the address
- * holds it is `recordIssue`'s, under its lock and again after its write.
+ * holds it is `recordIssue`'s, under its lock and again after its write, and so is whether the
+ * materials may be used where the press says (#717).
  *
  * EVERY CALL SITE BINDS THE RETURN (`useActionState`), so a refusal returns `{ error }`. The page
  * is refreshed whether the issue stood or was refused for the stock, since either way the counts
- * on it may be out of date — the stock refusal is the sentence that says so (#378).
+ * on it may be out of date — the stock refusal is the sentence that says so (#378) — and when the
+ * usage address is no longer the job's, since the form offered it off the job as the page read it.
  */
 export async function issueMaterialsAction(prevState, formData) {
     return withOpsLabel("issueMaterialsAction", async () => {
@@ -41,6 +43,7 @@ export async function issueMaterialsAction(prevState, formData) {
                 jobRecordId,
                 materialRecordId,
                 addressRecordId,
+                usageAddressRecordId: String(formData.get("usageAddressRecordId") ?? ""),
                 qty: readQty(formData.get("qty")),
                 eventDate: String(formData.get("eventDate") ?? ""),
                 recordedByUserId: user.id,
@@ -57,6 +60,10 @@ export async function issueMaterialsAction(prevState, formData) {
             ]);
             refresh();
             return { error: REFUSALS["more-than-stock"](Math.max(0, result.inStock), material?.unit ?? "", address?.addressLabel ?? "that address") };
+        }
+        if (result.refusal === "usage-not-on-job") {
+            refresh();
+            return { error: REFUSALS["usage-not-on-job"](result.usageAddress?.addressLabel ?? "That address", result.job?.jobCode ?? "the job") };
         }
         if (result.refusal) return { error: REFUSALS[result.refusal] };
 

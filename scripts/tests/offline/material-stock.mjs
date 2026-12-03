@@ -20,6 +20,11 @@
 //      `recordIssue`; `recordIssue` reads the stock again after its write and takes its own row
 //      back; `createDelivery` refuses a delivery with no address before it mints an id; and the
 //      delete path asks the shortfall before its first destroy.
+//   7. WHERE ISSUED MATERIALS WERE USED (#717): where the stock leaves, or any of the job's
+//      addresses, and never another job's; what the form offers for each address it may issue
+//      from; every Issued row naming one, and the activity saying it only when it is not where the
+//      stock left. By source: the writer refuses an Issued row naming none, and `recordIssue` asks
+//      `mayBeUsedAt` before its stock read and hands the address to the write.
 //
 // WHAT IT CANNOT SEE: whether two processes really race as the module header says — that is a
 // fact about Airtable and Vercel, and the pull request says what was measured — and anything a
@@ -35,12 +40,15 @@ import {
     canAccessJobInventory,
     foldJobInventory,
     inventoryRows,
+    activityWords,
     issueRefusal,
     materialActivity,
+    mayBeUsedAt,
     offersAddressView,
     readQty,
     shortfallWithout,
     stockAt,
+    usageAddressChoices,
 } from "../../../lib/materialStock.js";
 import { repoPath } from "./_ast.mjs";
 import { isMain, standalone } from "./_harness.mjs";
@@ -51,6 +59,7 @@ const JOB = "recJOB";
 const OTHER_JOB = "recOTHER";
 const A = "recADDRA";
 const B = "recADDRB";
+const SHOP = "recSHOP";
 const PIPE = "recPIPE";
 const ELBOW = "recELBOW";
 
@@ -64,10 +73,11 @@ const deliveryItems = [
     { id: "recDI3", delivery: ["recDL2"], material: [PIPE], qty: 5 },
     { id: "recDI4", delivery: ["recDL2"], material: [ELBOW], qty: 4 },
 ];
-const issued = (id, address, material, qty, eventDate = "2026-11-15") => ({
+const issued = (id, address, material, qty, eventDate = "2026-11-15", usageAddress = address) => ({
     id,
     materialLogId: id,
     address: [address],
+    usageAddress: [usageAddress],
     material: [material],
     event: MATERIAL_LOG_EVENTS.ISSUED,
     qty: -qty,
@@ -156,16 +166,19 @@ export function run({ check, assert, log }) {
     check("  the groups by label, an address holding material each", groups.map((g) => `${g.label}:${g.rows.length}`).join(" "), "Gate 3:2 Yard:1");
 
     log("4. an issue's refusals:");
-    const ok = { addressRecordId: A, qty: 3, eventDate: "2026-11-19", inStock: 3 };
+    const ok = { addressRecordId: A, usageAddressRecordId: A, qty: 3, eventDate: "2026-11-19", inStock: 3 };
     check("  all of what is there", issueRefusal(ok), null);
     check("  more than is there", issueRefusal({ ...ok, qty: 4 }), "more-than-stock");
     check("  no address", issueRefusal({ ...ok, addressRecordId: "" }), "no-address");
+    check("  no usage address (#717)", issueRefusal({ ...ok, usageAddressRecordId: "" }), "no-usage-address");
+    check("  neither address: the one the stock leaves is asked first", issueRefusal({ ...ok, addressRecordId: "", usageAddressRecordId: "" }), "no-address");
+    check("  used somewhere else is no refusal here: mayBeUsedAt judges it", issueRefusal({ ...ok, usageAddressRecordId: B }), null);
     check("  zero", issueRefusal({ ...ok, qty: 0 }), "not-a-quantity");
     check("  a fraction", issueRefusal({ ...ok, qty: readQty("1.5") }), "not-a-quantity");
     check("  no date", issueRefusal({ ...ok, eventDate: "" }), "no-date");
     check("  a typed quantity with spaces round it", readQty(" 12 "), 12);
     check("  a typed quantity with a word in it", Number.isNaN(readQty("12 EA")), true);
-    const keys = ["no-address", "not-a-quantity", "no-date", "more-than-stock", "not-allowed", "failed"];
+    const keys = ["no-address", "no-usage-address", "usage-not-on-job", "not-a-quantity", "no-date", "more-than-stock", "not-allowed", "failed"];
     check("  every refusal has its words", keys.filter((k) => !INVENTORY_COPY.refusals[k]).join(" ") || "none", "none");
 
     log("5. a delivery taken off its address, and what is below zero after:");
@@ -198,13 +211,22 @@ export function run({ check, assert, log }) {
     const server = readFileSync(repoPath("lib/materialStock.server.js"), "utf8");
     const body = server.slice(server.indexOf("export async function recordIssue"));
     const written = body.indexOf("createMaterialLogEntry(");
-    check("  the issue reads the stock before its write", body.indexOf("stockNow()") > 0 && body.indexOf("stockNow()") < written, true);
+    check("  the issue reads the stock before its write", body.indexOf("await stockNow(job)") > 0 && body.indexOf("await stockNow(job)") < written, true);
     check("  and again after it", body.indexOf("stockNow()", written) > written, true);
     check("  and takes its own row back when that is below zero", body.indexOf("takeBackMaterialLogEntry(entry.id)", written) > written, true);
     // #677 gave the key a function of its own, which a send from the same address takes too.
     check("  under the stock's lock on the job, the address and the material", /withKeyLock\(stockLockKey\(jobRecordId, addressRecordId, materialRecordId\)/.test(body), true);
     const keyOf = server.slice(server.indexOf("export function stockLockKey"));
     check("  whose key names the three", /^[^}]*return `material-stock::\$\{jobRecordId\}::\$\{addressRecordId\}::\$\{materialRecordId\}`/.test(keyOf), true);
+    // #717 — where the materials were used is judged before the stock is read, and written with the row.
+    const judged = body.indexOf("mayBeUsedAt(");
+    check("  the issue judges where the materials were used before it reads the stock", judged > 0 && judged < body.indexOf("await stockNow(job)"), true);
+    check("  and hands that address to the write", /createMaterialLogEntry\(\{[^}]*\busageAddressRecordId,/.test(body), true);
+    check("  the action reads it off the press", /usageAddressRecordId: String\(formData\.get\("usageAddressRecordId"\)/.test(action), true);
+    const logModule = readFileSync(repoPath("lib/airtable/materialLog.js"), "utf8");
+    const writer = logModule.slice(logModule.indexOf("export async function createMaterialLogEntry"));
+    const refusesUsage = writer.indexOf("if (issued !== Boolean(usageAddressRecordId))");
+    check("  the writer refuses an Issued row naming no usage address, and another naming one, before it mints", refusesUsage > 0 && refusesUsage < writer.indexOf("generateNextMaterialLogId("), true);
     const deliveriesModule = readFileSync(repoPath("lib/airtable/deliveries.js"), "utf8");
     const create = deliveriesModule.slice(deliveriesModule.indexOf("export async function createDelivery"));
     const refuses = create.indexOf("if (!deliveryAddressRecordId) throw");
@@ -213,6 +235,39 @@ export function run({ check, assert, log }) {
     const del = deleting.slice(deleting.indexOf("export async function deleteDeliveryAsUser"));
     const short = del.indexOf("readShortfallWithout(");
     check("  the delete asks the shortfall before its first destroy", short > 0 && short < del.indexOf(".destroy("), true);
+
+    log("7. where issued materials were used (#717):");
+    const job = { id: JOB, deliveryAddress: [A] };
+    const addresses = [
+        { id: A, addressLabel: "Yard", jobs: [] },
+        { id: B, addressLabel: "Gate 3", jobs: [JOB] },
+        { id: SHOP, addressLabel: "Shop", jobs: [OTHER_JOB] },
+    ];
+    const usedAt = (fromAddressRecordId, usageAddressRecordId) => mayBeUsedAt({ job, addresses, fromAddressRecordId, usageAddressRecordId });
+    check("  where the stock leaves", usedAt(A, A), true);
+    check("  another of the job's addresses, by the address's own link", usedAt(A, B), true);
+    check("  the job's default address, by the job's link alone", usedAt(B, A), true);
+    check("  another job's address", usedAt(A, SHOP), false);
+    check("  where the stock leaves, though not the job's: material used where it stands", usedAt(SHOP, SHOP), true);
+    check("  none", usedAt(A, ""), false);
+    check("  none, where no address to issue from is picked either", usedAt("", ""), false);
+    check("  an address the read does not hold", mayBeUsedAt({ job: { id: JOB, deliveryAddress: [] }, addresses: [], fromAddressRecordId: A, usageAddressRecordId: B }), false);
+    const choices = usageAddressChoices({ job, addresses, fromAddressRecordIds: [A, SHOP] });
+    const said = (list) => (list ?? []).map((at) => at.label).join(", ");
+    check("  offered from the job's address: the job's, by label", said(choices[A]), "Gate 3, Yard");
+    check("  offered from another job's: that one and the job's", said(choices[SHOP]), "Gate 3, Shop, Yard");
+    check("  offered before an address is picked: the job's", said(choices[""]), "Gate 3, Yard");
+    check("  each offer is a record id and a label", JSON.stringify(choices[A][0]), JSON.stringify({ addressRecordId: B, label: "Gate 3" }));
+    const usedElsewhere = issued("recML3", A, PIPE, 2, "2026-11-17", B);
+    const usageRows = materialActivity({ materialRecordId: PIPE, deliveries, deliveryItems, logEntries: [...logEntries, usedElsewhere] });
+    const issuedRows = usageRows.filter((r) => r.kind === MATERIAL_LOG_EVENTS.ISSUED);
+    check("  each Issued row carries where it was used", issuedRows.map((r) => `${r.addressRecordId}>${r.usageAddressRecordId}`).join(" "), `${A}>${B} ${A}>${A}`);
+    check("  and a delivery none", usageRows.filter((r) => r.kind === "delivered").every((r) => r.usageAddressRecordId === null), true);
+    assert("  an Issued row naming none throws", throwsOn(() => materialActivity({ materialRecordId: PIPE, deliveries, deliveryItems, logEntries: [{ ...logEntries[0], usageAddress: [] }] })));
+    check("  and the same row naming one does not", materialActivity({ materialRecordId: PIPE, deliveries, deliveryItems, logEntries: [logEntries[0]] }).length, 3);
+    const labelOf = (id) => addresses.find((a) => a.id === id)?.addressLabel ?? id;
+    check("  used where the stock left: the quantity alone", activityWords(issuedRows[1], "EA", labelOf), "Issued 3 EA");
+    check("  used elsewhere: where, after the quantity", activityWords(issuedRows[0], "EA", labelOf), "Issued 2 EA · used at Gate 3");
 }
 
 if (isMain(import.meta.url)) standalone(title, run);

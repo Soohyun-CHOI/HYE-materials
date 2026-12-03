@@ -19,14 +19,24 @@ const COPY = INVENTORY_COPY.issue;
  * base — and a refusal must keep what was chosen and typed, as `/login/name` does. What it did is said by
  * arriving (#321): a stood issue redraws the page with the new count and the activity row that
  * records it, and the quantity clears for the next.
+ *
+ * WHERE THE MATERIALS ARE USED (#717) STARTS ON `From` AND FOLLOWS IT until the reader picks
+ * another, which then stays while `From` changes as long as it is still offered there. What is
+ * offered is the page's `usageChoices` for the address picked — `lib/materialStock.js:mayBeUsedAt`'s
+ * answer, so this asks no rule of its own — and it is asked only where that is a choice: a job with
+ * one address records that one, as `From` does.
  */
-export default function IssueForm({ jobRecordId, materialRecordId, unit, addresses }) {
+export default function IssueForm({ jobRecordId, materialRecordId, unit, addresses, usageChoices }) {
     const [state, formAction, pending] = useActionState(issueMaterialsAction, null);
     const [addressRecordId, setAddressRecordId] = useState(addresses.length === 1 ? addresses[0].addressRecordId : "");
+    const [typedUsage, setTypedUsage] = useState(null);
     const [qty, setQty] = useState("");
     const [typedDate, setTypedDate] = useState(null);
     const today = useReaderToday();
     const eventDate = typedDate ?? today;
+    const usageOptions = usageChoices?.[addressRecordId] ?? usageChoices?.[""] ?? [];
+    const usageAddressRecordId =
+        typedUsage === "" || usageOptions.some((at) => at.addressRecordId === typedUsage) ? typedUsage : addressRecordId;
 
     // The quantity clears once per issue that stood, judged while rendering rather than in an
     // effect: the answer is in hand here.
@@ -79,6 +89,29 @@ export default function IssueForm({ jobRecordId, materialRecordId, unit, address
                         ))}
                     </select>
                 </div>
+            )}
+            {usageOptions.length > 1 ? (
+                <div>
+                    <label htmlFor="issue-usage-address" className="block text-sm font-medium">
+                        {COPY.usageAddress}
+                    </label>
+                    <select
+                        id="issue-usage-address"
+                        name="usageAddressRecordId"
+                        value={usageAddressRecordId}
+                        onChange={(e) => setTypedUsage(e.target.value)}
+                        className="mt-1 w-full rounded border border-zinc-300 px-3 py-2"
+                    >
+                        <option value="">{COPY.addressPlaceholder}</option>
+                        {usageOptions.map((at) => (
+                            <option key={at.addressRecordId} value={at.addressRecordId}>
+                                {at.label}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            ) : (
+                <input type="hidden" name="usageAddressRecordId" value={usageAddressRecordId} />
             )}
             <div>
                 <label htmlFor="issue-qty" className="block text-sm font-medium">

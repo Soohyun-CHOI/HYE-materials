@@ -87,10 +87,10 @@ const deliveryItems = [
     { id: "recDI1", delivery: ["recDL1"], material: [PIPE], qty: 20 },
     { id: "recDI2", delivery: ["recDL2"], material: [PIPE], qty: 4 },
 ];
-const I1 = row("recI1", E.ISSUED, -2, A);
+const I1 = row("recI1", E.ISSUED, -2, A, { usageAddress: [A] });
 const C1 = row("recC1", E.COUNT_EDITED, -3, A, { countedQty: 15, reason: "Damaged or lost", notes: "Three bent in the rack.", recordedAt: "2026-11-20T16:00:00.000Z" });
-const I2 = row("recI2", E.ISSUED, -3, B);
-const I3 = row("recI3", E.ISSUED, -3, B);
+const I2 = row("recI2", E.ISSUED, -3, B, { usageAddress: [B] });
+const I3 = row("recI3", E.ISSUED, -3, B, { usageAddress: [B] });
 const C2 = row("recC2", E.COUNT_EDITED, 2, B, { countedQty: 0, reason: "Physical count", recordedAt: "2026-11-20T17:00:00.000Z" });
 
 const ADDRESS_LABELS = new Map([

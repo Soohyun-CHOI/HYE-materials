@@ -19,6 +19,7 @@ import {
     movedBetweenAddresses,
     qtyText,
     signedQtyText,
+    usageAddressChoices,
 } from "@/lib/materialStock";
 import { readJobInventory } from "@/lib/materialStock.server";
 import { userName } from "@/lib/userName";
@@ -70,6 +71,11 @@ const COPY = INVENTORY_COPY.material;
  * A GC-FURNISHED DELIVERY (#694) is a delivery here as any is — `Delivered` and in stock where it was
  * delivered — and its activity row says so after its quantity; what it holds is what the requests
  * above received, oldest first.
+ *
+ * WHERE ISSUED MATERIALS WERE USED (#717): the issue form asks it beside `From` once the job has more
+ * than one address to use them at, offering each `From`'s choices off the addresses already read, and
+ * an issue used somewhere other than where its stock left names that place after its quantity, the
+ * Address column keeping the address the stock came off.
  */
 export default async function JobMaterialPage(props) {
     return withOpsLabel("/materials/[jobCode]/[materialId]", () => renderJobMaterialPage(props));
@@ -135,7 +141,7 @@ async function renderJobMaterialPage({ params }) {
             ? gcRequestActivityWords(row, unit, requestById, gcNameById)
             : gcOfDelivery.has(row.deliveryRecordId)
               ? `${activityWords(row, unit)} · ${GC_FURNISHED_COPY.furnishedBy(gcNameById.get(gcOfDelivery.get(row.deliveryRecordId)))}`
-              : transitActivityWords(row, unit, { sendById: read.sendById, addressLabel: label, jobCode: jobCodeOf, plain: activityWords });
+              : transitActivityWords(row, unit, { sendById: read.sendById, addressLabel: label, jobCode: jobCodeOf, plain: (r, u) => activityWords(r, u, label) });
 
     return (
         <UndrawnPage measure="list">
@@ -246,7 +252,13 @@ async function renderJobMaterialPage({ params }) {
                 </section>
             ) : null}
 
-            <IssueForm jobRecordId={job.id} materialRecordId={materialRecordId} unit={unit} addresses={issuable} />
+            <IssueForm
+                jobRecordId={job.id}
+                materialRecordId={materialRecordId}
+                unit={unit}
+                addresses={issuable}
+                usageChoices={usageAddressChoices({ job, addresses: read.addresses, fromAddressRecordIds: issuable.map((at) => at.addressRecordId) })}
+            />
             {canSendFrom(user, job.id) ? (
                 <SendForm
                     jobRecordId={job.id}
