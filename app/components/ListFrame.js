@@ -24,7 +24,7 @@ const END_ROOM_WITH_BAR =
 const END_ROOM_MOVES = "transition-[height] duration-list-end ease-out";
 
 // Where the column head holds, and what focus scrolls clear of at the top: 1a's head at its
-// least — 32 above, a 36 control's line, 18 under — or 1d's 48 bar, the column head's 36
+// least — 24 above, a 36 control's line, 18 under — or 1d's 48 bar, the column head's 36
 // under either. And at the foot, the pager, and the selection bar over it while it stands.
 const UNDER_HEAD =
     "[--table-head-top:calc(var(--spacing-list-header-inset-top)+var(--height-control-lg)+var(--spacing-list-header-inset-bottom))] scroll-pt-[calc(var(--table-head-top)+var(--height-table-header))]";
@@ -75,8 +75,10 @@ function rowsRunBeneath(lane) {
  * and the pager, which 0i now gives a list on Fill only.
  *
  * WHERE THE COLUMN HEAD HOLDS IS THE FRAME'S (`--table-head-top`), since only the frame knows
- * what stands over it: 1a's head — its 32 above, a 36 control's line and its 18 under, which is
- * the head's least height — or 1d's 48 bar. The lane keeps what holds at the top, and the pager
+ * what stands over it: 1a's head — its 24 above, a 36 control's line and its 18 under, which is
+ * the head's least height, 32 above until the files of 2026-12-02 (#715) — or 1d's 48 bar. Every
+ * figure here is read off the head's own names, so what holds under the head and the Sticky
+ * ground behind it move with it. The lane keeps what holds at the top, and the pager
  * at the foot, out of the way of what keyboard focus scrolls to (`scroll-padding`).
  *
  * 1d's NAME COMES INTO THE BAR ONCE ITS TITLE HAS SCROLLED UNDER IT, and goes as it comes back

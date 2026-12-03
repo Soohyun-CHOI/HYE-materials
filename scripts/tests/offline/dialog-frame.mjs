@@ -829,13 +829,46 @@ export function run({ check, assert, log }) {
         check(
             "a record's menu is 152 to 280 at a desk and 234 on a phone, measured outside, as a chip's list is (#696)",
             [
-                /record:\s*"ml-0 w-max min-w-menu max-w-menu /.test(menuLook),
+                /record:\s*"mx-0 w-max min-w-menu max-w-menu /.test(menuLook),
                 /end: "mx-0 w-max min-w-menu max-w-menu /.test(menuLook),
                 !menuLook.includes("--max-width-menu"),
                 menuLook.includes("max-sm:w-[calc(var(--width-mobile-menu)+2px)]"),
                 /fit === "field" \? "" : "w-max min-w-menu max-w-menu"/.test(menuFn),
             ].join(" "),
             "true true true true true"
+        );
+        // #715 — AT A DESK A RECORD'S MENU MEETS ITS BUTTON'S RIGHT EDGE (1f, 1f2, 1g, 1g2: `right: 0`
+        // under the 32's wrapper), so it grows out of the button; it stood 8 inside, on the dots'
+        // ink, until then. Its desk frame is a dialog's, and only a phone's margin draws it in.
+        const lookClasses = (look, key) =>
+            [...(look.match(new RegExp(`\\b${key}:\\s*((?:"[^"]*"\\s*\\+?\\s*)+)`))?.[1] ?? "").matchAll(/"([^"]*)"/g)]
+                .flatMap((m) => m[1].split(/\s+/))
+                .filter(Boolean);
+        const deskEdge = (look) => {
+            const desk = lookClasses(look, "record").filter((c) => !c.startsWith("max-sm:"));
+            return [
+                desk.filter((c) => /^-?m[xlr]?-/.test(c)).join(" "),
+                desk.join(" ") === lookClasses(look, "end").join(" "),
+                lookClasses(look, "record").includes("max-sm:mr-[calc(var(--spacing-mobile-menu-gutter)-var(--spacing-mobile-top-bar-inset-right))]"),
+            ].join(" ; ");
+        };
+        check(
+            "a record's menu at a desk takes no margin on its sides and is a dialog's frame, a phone's drawn 12 in (#715)",
+            deskEdge(menuLook),
+            "mx-0 ; true ; true"
+        );
+        check(
+            "  and it is set against its opener's right end",
+            /if \(look === "record" \|\| look === "end"\) \{\s*list\.style\.left = "auto";\s*list\.style\.right = `\$\{document\.documentElement\.clientWidth - box\.right\}px`;/.test(fnSource(MENU, "ActionMenu")),
+            true
+        );
+        check(
+            "  and the 8 it stood in by until #715, a phone's margin gone and an empty look are seen (anti-vacuity)",
+            [
+                deskEdge('record:\n "ml-0 w-max min-w-menu max-w-menu rounded-card p-menu-inset mr-[calc((var(--height-control)-var(--size-icon))/2)] " +\n "max-sm:p-0",\n end: "mx-0 w-max min-w-menu max-w-menu rounded-card p-menu-inset",'),
+                deskEdge(""),
+            ].join(" | "),
+            "ml-0 mr-[calc((var(--height-control)-var(--size-icon))/2)] ; false ; false |  ; true ; false"
         );
         const sheetChip = fnSource(CONTROLS, "SheetChip");
         check(
