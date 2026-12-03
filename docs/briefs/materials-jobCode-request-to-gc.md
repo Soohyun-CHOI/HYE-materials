@@ -73,9 +73,13 @@ elsewhere, and this records it.
   row keeps it, so a number the office corrects later leaves the request as it was. The
   material is the number's, or found or made on the identity an order and a delivery
   recorded with no order use. A GC-furnished delivery from the same GC of the material
-  on the job fills it, oldest request first; another GC's delivery does not.
+  on the job, received on or after the day the request was made, fills it, oldest
+  request first; another GC's delivery does not, nor one received before that day
+  (#709). Such a delivery is picked from these requests and copies their number, so
+  this page is where a GC's number is typed.
 - The page costs 11 operations — the session, the jobs, the job's GCs and the
   catalog's eight — 2 on a job linked to no GC and 2 on a closed job. Looking a number
-  up costs 3, 2 for one the GC has none for. Recording by a number the GC has costs 6;
-  by a new number 12, 13 when the material is new to the base too; a refusal for the
+  up costs 3, 2 for one the GC has none for. Recording by a number the GC has costs 7,
+  #684's read after the write included; measured before it, by a new number 12, 13
+  when the material is new to the base too; a refusal for the
   number and the material 6 to 10; for who or for a field 1, and for a closed job 2.

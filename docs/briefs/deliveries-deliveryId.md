@@ -47,8 +47,10 @@ which is a different thing living on the rows below and reached another way.
 gray where a vendor's name would stand (#699) — the GC is who furnished it, and the
 list's `Vendor` cell says the same — and draws no `PO on packing list`, since no order
 stands behind it. **Each of its items carries the GC's number it was recorded with**,
-`GC material #…` in gray under the item's name; an item recorded before #699 carries
-none. Reading the GC's name costs one operation.
+`GC material #…` in gray under the item's name — the number the job's requests to the
+GC carry for its material (#709); an item of material nobody requested from the GC
+carries none, and neither does one recorded before #699. Reading the GC's name costs
+one operation.
 
 **`Delivery address` is where the material was delivered, not where it was ordered
 to.** The order's own address is on the purchase order's page and says where it was

@@ -48,9 +48,15 @@ that no longer matches what is there?
   recorded it, and how much was requested, canceled, received and is not yet received —
   and under each, **Cancel request**: how much of what is not yet received to cancel,
   all of it unless fewer are typed, on a closed job too. **What was received is what the
-  job's deliveries from the same GC hold of the material** (#699), filling that GC's
-  requests oldest first — by the day the GC was asked, then the order recorded — each up
-  to what it still asks for, so another GC's delivery fills none of them; a cancel may
+  job's deliveries from the same GC hold of the material** (#699), each delivery in the
+  order of its received date filling that GC's requests made by that date oldest first
+  — by the day the GC was asked, then the order recorded — each up to what it still asks
+  for (#709). So another GC's delivery fills none of them, and material received before
+  a request was made does not fill it: that is stock, and the request is left for a
+  cancel to clear. A delivery recorded late with an earlier received date can therefore
+  move what later deliveries filled, and a request recorded late with an earlier day can
+  take from a delivery already recorded; nothing about receipt is stored, so every view
+  works the figures out afresh. A cancel may
   take only what is not yet received, and a request received in full leaves the list. What a GC-furnished
   delivery brings beyond the requests, or with none, is stock and nothing more. A cancel that leaves none of the material's requests counting lands on the
   job's list, where the material is no longer a row unless something else names it.

@@ -23,11 +23,10 @@ import {
     deliveryAddressDefault,
     describeDeliveredElsewhere,
 } from "@/lib/deliveryAddress";
-import { LINK_COPY, NO_ORDER_COPY, noOrderItemNaming, orderedMaterialKeys } from "@/lib/deliveryLink";
-import { GC_COPY, GC_FURNISHED_COPY } from "@/lib/gcRequest";
-import { GC_MATERIAL_CODE_COPY } from "@/lib/gcMaterialCode";
-import { useGcMaterialCodeLookups } from "@/lib/gcMaterialCodeLookup";
+import { LINK_COPY, NO_ORDER_COPY, noOrderItemKey, noOrderItemNaming, orderedMaterialKeys } from "@/lib/deliveryLink";
+import { GC_COPY, GC_FURNISHED_COPY, gcDeliveryPreview } from "@/lib/gcRequest";
 import { addressesOnJob } from "@/lib/jobAddresses";
+import { qtyText } from "@/lib/materialStock";
 import { CANONICAL_UNITS } from "@/lib/units";
 
 // EVERY IMPORT HERE MUST BE CLIENT-SAFE. lib/deliveryAllocation.js imports only
@@ -45,10 +44,14 @@ import { CANONICAL_UNITS } from "@/lib/units";
 // recorded with no order for the office to link (`lib/deliveryLink.js`).
 // #679 — `orderChoice` is what the recorder chose where the row's orders ship elsewhere: an
 // order's record id, `NONE`, or "" for nothing yet. Read only while the row asks for it.
-// #699 — `gcMaterialCode` is the GC's number on a GC-furnished delivery's row, read on no other.
-const EMPTY_ROW = { mode: "order", materialRecordId: "", qty: "", orderChoice: "", codes: ["", "", "", ""], size: "", maker: "", unit: "", gcMaterialCode: "" };
+// #709 — `requested` picks a material requested from the GC on a GC-furnished delivery, which
+// names every other material through the catalog as a `noOrder` row.
+const EMPTY_ROW = { mode: "order", materialRecordId: "", qty: "", orderChoice: "", codes: ["", "", "", ""], size: "", maker: "", unit: "" };
 const NONE = "none";
 const NO_ORDER_ROW = { ...EMPTY_ROW, mode: "noOrder" };
+const REQUESTED_ROW = { ...EMPTY_ROW, mode: "requested" };
+/** #709 — what a GC-furnished delivery's rows know of the requests to its GC before they are read. */
+const NO_GC_REQUESTS = { key: "", status: "idle", requests: [], delivered: {}, materials: [] };
 
 /**
  * One page: a header that narrows, then a repeating list of items (#162).
@@ -94,12 +97,15 @@ const NO_ORDER_ROW = { ...EMPTY_ROW, mode: "noOrder" };
  * of that item's sentences, since nobody is asked to link it. It goes into stock where it was
  * delivered and fills the job's requests to GC (`lib/gcRequest.js`).
  *
- * #699 — AND IT NAMES ONE OF THE JOB'S GCs, AND EVERY ROW THE GC'S NUMBER FOR ITS MATERIAL. A job
- * linked to one GC names it; one linked to several asks which; one linked to none holds the choice
- * and says the office links a job's GCs. A row's number is looked up as it is typed
- * (`lib/gcMaterialCodeLookup.js`): one the GC has names its material and asks no category, and one
- * it has none for is named through the catalog and kept for the GC when the delivery is recorded.
- * The catalog is read only once a row needs it.
+ * #699 — AND IT NAMES ONE OF THE JOB'S GCs. A job linked to one GC names it; one linked to several
+ * asks which; one linked to none holds the choice and says the office links a job's GCs.
+ *
+ * #709 — EACH ROW PICKS WHAT THE GC WAS ASKED FOR, and no row takes a GC's number: the job's
+ * requests to the GC are read once it is known (`GET /api/deliveries/gc-requests`), a row picks a
+ * material with something not yet received, and its preview pours the quantity by the fill the
+ * screens read once it is recorded (`gcDeliveryPreview`) — the requests made by the received date,
+ * oldest first, the rest into stock without a request to GC. Material nobody requested is named
+ * through the catalog, as an item with no order is, the catalog read only once a row needs it.
  *
  * THE PHOTO IS OPTIONAL (#700). Material can come with no packing list, or before anyone can
  * photograph one, and a delivery is recorded either way; one can be attached later on its edit
@@ -141,9 +147,27 @@ export default function DeliveryForm({
     const jobGcList = selectedJob?.gcs ?? [];
     const gcRecordId = jobGcList.length === 1 ? jobGcList[0].id : jobGcList.some((gc) => gc.id === gcPick) ? gcPick : "";
     const gcName = jobGcList.find((gc) => gc.id === gcRecordId)?.gcName ?? "";
-    const answerFor = useGcMaterialCodeLookups({ gcRecordId: gcFurnished ? gcRecordId : "", codes: gcFurnished ? rows.map((row) => row.gcMaterialCode) : [] });
-    /** Whether a GC-furnished row names its material through the catalog: its number is not one the GC has. */
-    const namesThroughCatalog = (row) => ["unknown", "failed", "ambiguous"].includes(answerFor(row.gcMaterialCode).status);
+
+    // #709 — THE JOB'S REQUESTS TO THE GC, read once the delivery is GC-furnished and its GC is known,
+    // and again for another job or GC; an answer for one the form has left is dropped.
+    const gcRequestsKey = gcFurnished && jobRecordId && gcRecordId ? `${jobRecordId}|${gcRecordId}` : "";
+    const [gcRequests, setGcRequests] = useState(NO_GC_REQUESTS);
+    useEffect(() => {
+        if (!gcRequestsKey || gcRequests.key === gcRequestsKey) return;
+        setGcRequests({ ...NO_GC_REQUESTS, key: gcRequestsKey, status: "loading" });
+        const [job, gc] = gcRequestsKey.split("|");
+        fetch(`/api/deliveries/gc-requests?job=${encodeURIComponent(job)}&gc=${encodeURIComponent(gc)}`)
+            .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+            .then(({ requests, delivered, materials }) =>
+                setGcRequests((prev) => (prev.key === gcRequestsKey ? { key: gcRequestsKey, status: "ready", requests, delivered, materials } : prev))
+            )
+            .catch(() => setGcRequests((prev) => (prev.key === gcRequestsKey ? { ...prev, status: "error" } : prev)));
+    }, [gcRequestsKey, gcRequests.key]);
+    const gcList = gcRequests.key === gcRequestsKey ? gcRequests : NO_GC_REQUESTS;
+    const gcOptions = gcList.materials;
+    const gcOptionByMaterial = useMemo(() => new Map(gcList.materials.map((o) => [o.materialRecordId, o])), [gcList.materials]);
+    /** Whether the GC has nothing requested still to receive on the job, so every row is named through the catalog. */
+    const gcNothingOpen = gcList.status === "ready" && gcOptions.length === 0;
 
     // Everything below narrows within the selected job's ordered items, so no
     // downstream control can offer something from another job.
@@ -202,9 +226,13 @@ export default function DeliveryForm({
     // #277 — a vendor whose orders on the job list nothing records every item with no order,
     // so a row there is that kind whatever it was made as. Before a vendor is picked a row is
     // the list's, which says to pick one.
-    // #694 — on a GC-furnished delivery every row is named through the catalog.
-    const modeOf = (row) => (gcFurnished || (effectiveVendorId && itemOptions.length === 0) ? "noOrder" : row.mode);
-    const emptyRow = () => ({ ...(gcFurnished ? NO_ORDER_ROW : EMPTY_ROW) });
+    // #709 — on a GC-furnished delivery a row picks from the requests to GC or is named through the
+    // catalog, and every row is the second where the GC has nothing requested still to receive.
+    const modeOf = (row) => {
+        if (gcFurnished) return row.mode === "noOrder" || gcNothingOpen ? "noOrder" : "requested";
+        return effectiveVendorId && itemOptions.length === 0 ? "noOrder" : row.mode;
+    };
+    const emptyRow = () => ({ ...(gcFurnished ? REQUESTED_ROW : EMPTY_ROW) });
 
     // #387 — WHERE IT WAS DELIVERED, DEFAULTED FROM THE ORDERS STILL AWAITING ITS ITEMS. The rule
     // itself is `lib/deliveryAddress.js`, so this component decides nothing — it renders the answer
@@ -279,14 +307,16 @@ export default function DeliveryForm({
         itemOptions.length > 0 &&
         new Set(rows.filter((r) => r.mode === "order").map((r) => r.materialRecordId).filter(Boolean)).size >=
             itemOptions.length;
+    // #709 — the same, for the materials requested from the GC.
+    const allGcRequestsClaimed =
+        gcOptions.length > 0 &&
+        new Set(rows.filter((r) => r.mode === "requested").map((r) => r.materialRecordId).filter(Boolean)).size >= gcOptions.length;
 
     // #277 — THE CATALOG, READ ONCE THE FIRST ROW IS RECORDED WITH NO ORDER. Every material's key
     // comes with it, so the row can say the design's first sentence only where no order on the
     // job, from any vendor, holds the item.
-    // #699 — on a GC-furnished delivery, only once a row's number is one the GC has none for.
-    const needsCatalog = gcFurnished
-        ? rows.some(namesThroughCatalog)
-        : Boolean(effectiveVendorId) && rows.some((row) => modeOf(row) === "noOrder");
+    // #709 — on a GC-furnished delivery, once a row names material nobody requested.
+    const needsCatalog = (gcFurnished ? Boolean(gcRecordId) : Boolean(effectiveVendorId)) && rows.some((row) => modeOf(row) === "noOrder");
     const [catalog, setCatalog] = useState({ status: "idle", categories: [], keyById: new Map() });
     useEffect(() => {
         if (!needsCatalog || catalog.status !== "idle") return;
@@ -302,6 +332,41 @@ export default function DeliveryForm({
         () => orderedMaterialKeys(jobOrderedItems, catalog.keyById),
         [jobOrderedItems, catalog.keyById]
     );
+
+    // #709 — WHICH MATERIAL A GC-FURNISHED ROW FILLS REQUESTS FOR: the one it picked, or, for a row named
+    // through the catalog, a material the job requested from the GC that it names after all — the fill
+    // reads a delivery's material and never how its row was chosen, so the preview says so too.
+    const gcRequestedByKey = useMemo(() => {
+        const byKey = new Map();
+        for (const materialRecordId of Object.keys(gcList.delivered ?? {})) {
+            const key = catalog.keyById.get(materialRecordId);
+            if (key) byKey.set(key, materialRecordId);
+        }
+        return byKey;
+    }, [gcList.delivered, catalog.keyById]);
+    function gcMaterialOf(row) {
+        if (modeOf(row) === "requested") return row.materialRecordId;
+        const naming = noOrderNaming(row);
+        if (!naming.categoryCode || !row.unit) return "";
+        return gcRequestedByKey.get(noOrderItemKey({ categoryCode: naming.categoryCode, size: row.size, maker: row.maker, unit: row.unit })) ?? "";
+    }
+    // One preview per material, over every row of it, said on its first row — the action's one item.
+    const gcPreviews = new Map();
+    if (gcFurnished && gcList.status === "ready") {
+        const qtyByMaterial = new Map();
+        for (const row of rows) {
+            const materialRecordId = gcMaterialOf(row);
+            const q = Number(row.qty);
+            if (!materialRecordId || !Number.isFinite(q) || q <= 0) continue;
+            qtyByMaterial.set(materialRecordId, (qtyByMaterial.get(materialRecordId) ?? 0) + q);
+        }
+        for (const [materialRecordId, qty] of qtyByMaterial) {
+            gcPreviews.set(
+                materialRecordId,
+                gcDeliveryPreview({ requests: gcList.requests, delivered: gcList.delivered[materialRecordId] ?? [], materialRecordId, receivedDate, qty })
+            );
+        }
+    }
 
     /** What a row recorded with no order holds: its leaf code, its sentence and what it lacks. */
     function noOrderNaming(row) {
@@ -336,15 +401,21 @@ export default function DeliveryForm({
 
     /**
      * #694 — a GC-furnished delivery has no vendor and no PO number, so the choice clears both and
-     * starts the rows again as catalog rows, or as the vendor's list once it is cleared. A picked
-     * address is one of the job's whichever way, so it stays.
+     * starts the rows again — #709: as picks from the requests to GC, or as the vendor's list once it
+     * is cleared. A picked address is one of the job's whichever way, so it stays.
      */
     function pickGcFurnished(checked) {
         setGcFurnished(checked);
         setVendorId("");
         setPoId("");
         setHasPoNumber(false);
-        setRows([{ ...(checked ? NO_ORDER_ROW : EMPTY_ROW) }]);
+        setRows([{ ...(checked ? REQUESTED_ROW : EMPTY_ROW) }]);
+    }
+
+    /** #709 — another GC's requests are another list, so the rows start again. */
+    function pickGc(id) {
+        setGcPick(id);
+        setRows([{ ...REQUESTED_ROW }]);
     }
 
     function pickVendor(id) {
@@ -363,8 +434,12 @@ export default function DeliveryForm({
     }
     function addRow() {
         // #277 — once every item the vendor's orders list is on a row, the next one is recorded
-        // with no order.
-        setRows((prev) => [...prev, { ...(gcFurnished || allItemsClaimed ? NO_ORDER_ROW : EMPTY_ROW) }]);
+        // with no order. #709 — and once every material requested from the GC is, without a request.
+        if (gcFurnished) {
+            setRows((prev) => [...prev, { ...(allGcRequestsClaimed ? NO_ORDER_ROW : REQUESTED_ROW) }]);
+            return;
+        }
+        setRows((prev) => [...prev, { ...(allItemsClaimed ? NO_ORDER_ROW : EMPTY_ROW) }]);
     }
     function recordWithoutOrder(index) {
         setRows((prev) => prev.map((r, i) => (i === index ? { ...NO_ORDER_ROW, qty: r.qty } : r)));
@@ -408,24 +483,16 @@ export default function DeliveryForm({
                 withoutOrder: orderChoice === NONE,
             };
         }
-        const naming = noOrderNaming(row);
-        if (gcFurnished) {
-            // #699 — the GC's number, and the material through the catalog only where the GC has none
-            // for the number; a number still being looked up holds the button.
-            const answer = answerFor(row.gcMaterialCode);
-            const known = answer.status === "known";
-            const filled = Boolean(row.gcMaterialCode.trim()) && Number(row.qty) > 0 && (known || (namesThroughCatalog(row) && naming.lack === null));
+        if (modeOf(row) === "requested") {
+            // #709 — a material requested from the GC, and how much of it came.
             return {
                 row,
-                naming,
-                answer,
-                filled,
-                begun: Boolean(row.gcMaterialCode.trim()) || row.codes.some(Boolean) || row.qty !== "" || Boolean(row.size || row.maker || row.unit),
-                sent: known
-                    ? { noOrder: true, gcMaterialCode: row.gcMaterialCode, qty: row.qty }
-                    : { noOrder: true, gcMaterialCode: row.gcMaterialCode, categoryCode: naming.categoryCode, size: row.size, maker: row.maker, unit: row.unit, qty: row.qty },
+                filled: Boolean(row.materialRecordId) && Number(row.qty) > 0,
+                begun: Boolean(row.materialRecordId) || row.qty !== "",
+                sent: { requested: true, materialRecordId: row.materialRecordId, qty: row.qty },
             };
         }
+        const naming = noOrderNaming(row);
         return {
             row,
             naming,
@@ -549,7 +616,7 @@ export default function DeliveryForm({
                         <label htmlFor="gcSelect" className="block text-sm font-medium">
                             {GC_COPY.label}
                         </label>
-                        <select id="gcSelect" value={gcPick} onChange={(e) => setGcPick(e.target.value)} className={inputClass}>
+                        <select id="gcSelect" value={gcPick} onChange={(e) => pickGc(e.target.value)} className={inputClass}>
                             <option value="">{GC_COPY.placeholder}</option>
                             {jobGcList.map((gc) => (
                                 <option key={gc.id} value={gc.id}>
@@ -653,11 +720,11 @@ export default function DeliveryForm({
                     <h2 className="text-sm font-medium">Items on the packing list</h2>
                     {/* #277 — open whenever a vendor is picked: once the vendor's orders are all
                         on rows, the next item is recorded with no order. #694 — and on a
-                        GC-furnished delivery once the job is, every row a catalog row. */}
+                        GC-furnished delivery once its GC is known (#709). */}
                     <button
                         type="button"
                         onClick={addRow}
-                        disabled={gcFurnished ? !jobRecordId : !effectiveVendorId}
+                        disabled={gcFurnished ? !gcRecordId : !effectiveVendorId}
                         className="text-sm underline disabled:opacity-50"
                     >
                         + Add item
@@ -668,81 +735,131 @@ export default function DeliveryForm({
                     recorder to come back once an order existed. #277 records such an item with no
                     order, so every row of this vendor is named through the catalog below. */}
 
+                {/* #709 — where the requests to the GC stand: being read, unread, or holding nothing
+                    still to receive, when every row is named through the catalog. */}
+                {gcFurnished && gcList.status === "loading" && (
+                    <p className="mt-2 text-xs text-zinc-500">{GC_FURNISHED_COPY.requests.loading}</p>
+                )}
+                {gcFurnished && gcList.status === "error" && (
+                    <p className="mt-2 text-xs text-red-700">{GC_FURNISHED_COPY.requests.failed}</p>
+                )}
+                {gcFurnished && gcNothingOpen && (
+                    <p className="mt-2 text-xs text-zinc-500">{GC_FURNISHED_COPY.requests.none(gcName, selectedJob?.jobCode ?? "")}</p>
+                )}
+
                 <div className="mt-2 space-y-3">
                     {rows.map((row, i) => {
+                        const removeButton = (
+                            <div className="flex items-end">
+                                <button
+                                    type="button"
+                                    onClick={() => removeRow(i)}
+                                    disabled={rows.length === 1}
+                                    aria-label={`Remove item ${i + 1}`}
+                                    className="px-2 py-2 text-sm text-zinc-500 disabled:opacity-30"
+                                >
+                                    ×
+                                </button>
+                            </div>
+                        );
+                        // #709 — WHICH REQUESTS TO GC THE ROW FILLS, said once per material on its first
+                        // row: each request with what it takes, then what goes into stock without one.
+                        const gcMaterial = gcFurnished ? gcMaterialOf(row) : "";
+                        const gcPreview =
+                            gcMaterial && rows.findIndex((r) => gcMaterialOf(r) === gcMaterial) === i ? gcPreviews.get(gcMaterial) ?? null : null;
+                        const gcUnit = modeOf(row) === "requested" ? gcOptionByMaterial.get(row.materialRecordId)?.unit ?? "" : row.unit;
+                        const gcPreviewBlock = gcPreview && (
+                            <div className="mt-2 border-t border-zinc-100 pt-2 text-xs">
+                                <ul className="space-y-0.5">
+                                    {gcPreview.fills.map(({ request, qty }) => (
+                                        <li key={request.id} className="flex justify-between gap-4">
+                                            <span>{GC_FURNISHED_COPY.requests.fills(request)}</span>
+                                            <span className="tabular-nums">{qtyText(qty, gcUnit)}</span>
+                                        </li>
+                                    ))}
+                                    {gcPreview.beyond > 0 && (
+                                        <li className="flex justify-between gap-4">
+                                            <span>{GC_FURNISHED_COPY.requests.beyondLabel}</span>
+                                            <span className="tabular-nums">{qtyText(gcPreview.beyond, gcUnit)}</span>
+                                        </li>
+                                    )}
+                                </ul>
+                                {gcPreview.beyond > 0 && (
+                                    <p className="mt-1 text-amber-700">{GC_FURNISHED_COPY.requests.beyond(gcPreview.beyond, gcUnit)}</p>
+                                )}
+                                {gcPreview.later && <p className="mt-1 text-zinc-500">{GC_FURNISHED_COPY.requests.later}</p>}
+                            </div>
+                        );
+
+                        // #709 — A MATERIAL REQUESTED FROM THE GC, picked as an order's item is: what the
+                        // job asked the GC for and has not received in full, the GC's number for it as
+                        // its requests carry it, and how much came.
+                        if (modeOf(row) === "requested") {
+                            const rowOptions = availableItemOptions(gcOptions, rows, i);
+                            return (
+                                <div key={i} className="rounded border border-zinc-200 p-3">
+                                    <div className="flex gap-3">
+                                        <div className="flex-1">
+                                            <label htmlFor={`item-${i}`} className="block text-xs text-zinc-500">
+                                                Item
+                                            </label>
+                                            <select
+                                                id={`item-${i}`}
+                                                value={row.materialRecordId}
+                                                onChange={(e) => updateRow(i, "materialRecordId", e.target.value)}
+                                                disabled={gcOptions.length === 0}
+                                                className={`${inputClass} disabled:opacity-50`}
+                                            >
+                                                <option value="">
+                                                    {gcRecordId ? GC_FURNISHED_COPY.requests.placeholder : GC_FURNISHED_COPY.requests.pickGc}
+                                                </option>
+                                                {rowOptions.map((o) => (
+                                                    <option key={o.materialRecordId} value={o.materialRecordId}>
+                                                        {GC_FURNISHED_COPY.requests.option(o)}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div className="w-32">
+                                            <label htmlFor={`qty-${i}`} className="block text-xs text-zinc-500">
+                                                Qty{gcUnit ? ` (${gcUnit})` : ""}
+                                            </label>
+                                            <input
+                                                id={`qty-${i}`}
+                                                type="number"
+                                                min="1"
+                                                step="1"
+                                                value={row.qty}
+                                                onChange={(e) => updateRow(i, "qty", e.target.value)}
+                                                className={inputClass}
+                                            />
+                                        </div>
+                                        {removeButton}
+                                    </div>
+                                    {/* The way to material nobody requested, as `Record without an order` is
+                                        to an item the vendor's orders do not list. */}
+                                    {gcRecordId && gcList.status !== "loading" && (
+                                        <button type="button" onClick={() => recordWithoutOrder(i)} className="mt-2 text-xs underline">
+                                            {GC_FURNISHED_COPY.requests.choice}
+                                        </button>
+                                    )}
+                                    {gcPreviewBlock}
+                                </div>
+                            );
+                        }
+
                         // #277 — AN ITEM RECORDED WITH NO ORDER, named as `/prs/new` names one:
                         // the catalog's four levels, then the size, maker and unit the packing
                         // list gives, then how much. Its sentence is the design's 2a, said once
                         // the item is named, and its first half only where no order on the job
                         // holds the item (`noOrderSentence`).
-                        // #699 — A GC-FURNISHED DELIVERY'S ROW STARTS AT THE GC'S NUMBER: one the GC has
-                        // names its material here, and one it has none for is named through the
-                        // catalog below it, as #694's row was.
-                        if (gcFurnished || modeOf(row) === "noOrder") {
-                            const { naming, answer } = sentRows[i];
-                            // #699 — on a GC-furnished delivery the catalog names the material only for
-                            // a number the GC has none for, under the number.
-                            const showCatalog = !gcFurnished || namesThroughCatalog(row);
-                            const knownUnit = answer?.status === "known" ? answer.material.unit : "";
-                            const qtyInput = (
-                                <input
-                                    aria-label={`Qty, item ${i + 1}`}
-                                    placeholder={knownUnit ? `Qty (${knownUnit})` : "Qty"}
-                                    type="number"
-                                    min="1"
-                                    step="1"
-                                    value={row.qty}
-                                    onChange={(e) => updateRow(i, "qty", e.target.value)}
-                                    className={inputClass}
-                                />
-                            );
-                            const removeButton = (
-                                <div className="flex items-end">
-                                    <button
-                                        type="button"
-                                        onClick={() => removeRow(i)}
-                                        disabled={rows.length === 1}
-                                        aria-label={`Remove item ${i + 1}`}
-                                        className="px-2 py-2 text-sm text-zinc-500 disabled:opacity-30"
-                                    >
-                                        ×
-                                    </button>
-                                </div>
-                            );
+                        // #709 — and on a GC-furnished delivery, material nobody requested from the GC,
+                        // named the same way and with no number: one the job did request after all fills
+                        // its requests as a picked one would, so its preview is said too.
+                        if (modeOf(row) === "noOrder") {
+                            const { naming } = sentRows[i];
                             return (
                                 <div key={i} className="rounded border border-zinc-200 p-3">
-                                    {gcFurnished && (
-                                        <>
-                                            <div className="flex gap-3">
-                                                <div className="flex-1">
-                                                    <label htmlFor={`gc-code-${i}`} className="block text-xs text-zinc-500">
-                                                        {GC_MATERIAL_CODE_COPY.field}
-                                                    </label>
-                                                    <input
-                                                        id={`gc-code-${i}`}
-                                                        autoComplete="off"
-                                                        value={row.gcMaterialCode}
-                                                        onChange={(e) => updateRow(i, "gcMaterialCode", e.target.value)}
-                                                        className={inputClass}
-                                                    />
-                                                </div>
-                                                <div className="flex w-32 items-end">{qtyInput}</div>
-                                                {removeButton}
-                                            </div>
-                                            {answer.status === "looking" && <p className="mt-2 text-xs text-zinc-500">{GC_MATERIAL_CODE_COPY.lookup.looking}</p>}
-                                            {answer.status === "known" && (
-                                                <p className="mt-2 text-sm">
-                                                    <span className="text-zinc-500">{GC_MATERIAL_CODE_COPY.lookup.known(gcName)}</span>{" "}
-                                                    <span className="font-medium">{answer.material.label}</span>
-                                                </p>
-                                            )}
-                                            {answer.status === "unknown" && <p className="mt-2 text-xs text-zinc-500">{GC_MATERIAL_CODE_COPY.lookup.unknown(gcName)}</p>}
-                                            {answer.status === "failed" && <p className="mt-2 text-xs text-amber-700">{GC_MATERIAL_CODE_COPY.lookup.failed}</p>}
-                                            {answer.status === "ambiguous" && <p className="mt-2 text-xs text-amber-700">{GC_MATERIAL_CODE_COPY.lookup.ambiguous(gcName)}</p>}
-                                        </>
-                                    )}
-                                    {showCatalog && (
-                                    <div className={gcFurnished ? "mt-3" : ""}>
                                     <CategoryPicker
                                         categories={catalog.categories}
                                         codes={row.codes}
@@ -779,16 +896,24 @@ export default function DeliveryForm({
                                                 </option>
                                             ))}
                                         </select>
-                                        {!gcFurnished && qtyInput}
-                                        {!gcFurnished && removeButton}
+                                        <input
+                                            aria-label={`Qty, item ${i + 1}`}
+                                            placeholder="Qty"
+                                            type="number"
+                                            min="1"
+                                            step="1"
+                                            value={row.qty}
+                                            onChange={(e) => updateRow(i, "qty", e.target.value)}
+                                            className={inputClass}
+                                        />
+                                        {removeButton}
                                     </div>
-                                    </div>
-                                    )}
                                     {/* #694 — not on a GC-furnished delivery: its item waits for no
                                         office and no order is expected to hold it. */}
                                     {naming.sentence && !gcFurnished && (
                                         <p className="mt-2 text-xs text-amber-700">{naming.sentence}</p>
                                     )}
+                                    {gcPreviewBlock}
                                 </div>
                             );
                         }
@@ -1010,6 +1135,9 @@ export default function DeliveryForm({
                     })}
                 </div>
 
+                {gcFurnished && gcOptions.length > 0 && (
+                    <p className="mt-2 text-xs text-zinc-500">{GC_FURNISHED_COPY.requests.caveat(gcName, selectedJob?.jobCode ?? "")}</p>
+                )}
                 {effectiveVendorId && itemOptions.length > 0 && (
                     <p className="mt-2 text-xs text-zinc-500">
                         This list holds only materials from purchase orders on this job for this
