@@ -225,6 +225,12 @@ Its first sections were moved verbatim out of CLAUDE.md — the migration was au
 - **NO NEW WORD FOR A STATE THE APP ALREADY NAMES.** A delivery naming a GC is `GC-furnished`, #694's word, on the form's choice and the list's filter; where a vendor's name stood the GC's own stands, so `GC-furnished` is said there only where no name can be read. A material's activity says `GC-furnished by {GC}`. A number the GC has none for is `new to {GC}`, not a state with a word of its own.
 - **IDENTIFIERS**: `gcMaterialCode` for the number, `gcMaterialCodeKey` for what two are compared by, `materialsForGcCodes` for the sequence a request's writer runs — a GC-furnished delivery's ran it too until #709 — `lookupGcMaterialCode` and `useGcMaterialCodeLookups` for the request form's lookup, `GC_MATERIAL_CODE_COPY` its words; `deliveryGc` the one reading of `Deliveries."GC"`, `gcMaterialKey` the GC-and-material key the fill pours by, `chosenGc` which of a job's GCs a recording names and `jobGcs` the GCs a form offers, with `GC_COPY` their words.
 
+### A number standing for several materials (#725)
+
+- **`Materials."Part Number"` IS SAID `Part #`**, as `Asset Categories."Part Number"` is (#514): one field name and one screen word on both axes. An option says it after the material's line, `Part # {number}`, then the unit.
+- **`Select a material…` AND `Another material…`** are the list's first and last options, `Select a vendor…`'s and `Select an item…`'s shape; the second names a material the number does not stand for yet, through the catalog.
+- **IDENTIFIERS**: `partNumber` for the field, `gcCodeMaterialIds` for the materials a number stands for at a GC, `gcCodeChoice` for which of them an item takes, `materialRecordId` the pick the form sends; `pick-material` and `not-its-material` the two refusals of a pick.
+
 ### A GC-furnished delivery's rows' words (#709)
 
 - **`Record without a request to GC` IS `Record without an order`'s SHAPE (#277)**, the control turning a row into one named through the catalog, and `Without a request to GC` labels what a delivery puts into stock beyond the requests. Both carry `to GC` because a bare `request` is a purchase request's (#693), and so does every sentence the rows say.

@@ -12,6 +12,8 @@ import { recordGcRequestAction } from "./actions";
 const FIELDS = GC_REQUEST_COPY.fields;
 const LOOKUP = GC_MATERIAL_CODE_COPY.lookup;
 const inputClass = "mt-1 w-full rounded border border-zinc-300 px-3 py-2";
+/** The material list's last option: a material the number does not stand for yet (#725). */
+const ANOTHER = "another";
 
 /**
  * Record a request to GC (#693): the material through the catalog's four levels, then its size, maker
@@ -25,6 +27,12 @@ const inputClass = "mt-1 w-full rounded border border-zinc-300 px-3 py-2";
  * maker and unit are not asked; one it has none for is named through them, and the pair is kept for
  * the GC when the request is recorded. The server reads the number again either way.
  *
+ * #725 — A NUMBER THE GC HAS OFFERS EVERY MATERIAL IT STANDS FOR, AND ONE MORE. A GC numbers one
+ * product alike from several makers, so the materials come as a list, each told apart by its maker,
+ * part number and unit: the one alone starts picked, several start on `Select a material…`, and the
+ * last option names another material through the catalog, for which the number is kept beside them.
+ * The pick is sent as `materialRecordId`, and the catalog's naming only where it is the last option.
+ *
  * EVERY FIELD IS HELD HERE AND THE FORM IS SENT FROM `onSubmit`, `IssueForm`'s shape: a form action
  * resets the form when it returns, and a refusal must keep what was picked and typed. A request that
  * stood arrives on the material's page (#321), so the form says nothing of its own.
@@ -33,6 +41,7 @@ export default function RequestToGcForm({ jobRecordId, gcs, categories }) {
     const [state, formAction, pending] = useActionState(recordGcRequestAction, null);
     const [gcPick, setGcPick] = useState("");
     const [gcMaterialCode, setGcMaterialCode] = useState("");
+    const [materialPick, setMaterialPick] = useState("");
     const [codes, setCodes] = useState(["", "", "", ""]);
     const [size, setSize] = useState("");
     const [maker, setMaker] = useState("");
@@ -49,8 +58,18 @@ export default function RequestToGcForm({ jobRecordId, gcs, categories }) {
     const gcName = gcs.find((gc) => gc.id === gcRecordId)?.gcName ?? "";
     const answer = useGcMaterialCodeLookups({ gcRecordId, codes: [gcMaterialCode] })(gcMaterialCode);
     const known = answer.status === "known";
-    const viaCatalog = ["unknown", "failed", "ambiguous"].includes(answer.status);
-    const qtyUnit = known ? answer.material.unit : unit;
+    const offered = known ? answer.materials : [];
+    // What the list shows picked: the reader's pick while this number offers it, else the one material
+    // a number standing for one alone stands for, else none.
+    const pick =
+        materialPick === ANOTHER || offered.some((m) => m.materialRecordId === materialPick)
+            ? materialPick
+            : offered.length === 1
+              ? offered[0].materialRecordId
+              : "";
+    const picked = offered.find((m) => m.materialRecordId === pick) ?? null;
+    const viaCatalog = ["unknown", "failed"].includes(answer.status) || (known && pick === ANOTHER);
+    const qtyUnit = picked ? picked.unit : viaCatalog ? unit : "";
 
     function handleSubmit(event) {
         event.preventDefault();
@@ -63,7 +82,8 @@ export default function RequestToGcForm({ jobRecordId, gcs, categories }) {
         <form onSubmit={handleSubmit} className="mt-6 max-w-2xl space-y-4 rounded border border-zinc-200 p-4">
             <input type="hidden" name="jobRecordId" value={jobRecordId} />
             <input type="hidden" name="gcRecordId" value={gcRecordId} />
-            {/* The catalog's naming is sent only for a number the GC has none for. */}
+            {/* The material picked from the ones the number stands for (#725), or the catalog's naming — never both. */}
+            <input type="hidden" name="materialRecordId" value={picked?.materialRecordId ?? ""} />
             <input type="hidden" name="categoryCode" value={viaCatalog ? codes[3] ?? "" : ""} />
             <input type="hidden" name="timeZone" value={timeZone} />
             {state?.error ? (
@@ -104,13 +124,24 @@ export default function RequestToGcForm({ jobRecordId, gcs, categories }) {
                 />
                 {answer.status === "looking" && <p className="mt-1 text-xs text-zinc-500">{LOOKUP.looking}</p>}
                 {known && (
-                    <p className="mt-1 text-sm">
-                        <span className="text-zinc-500">{LOOKUP.known(gcName)}</span> <span className="font-medium">{answer.material.label}</span>
-                    </p>
+                    <div className="mt-1">
+                        <label htmlFor="gc-material" className="block text-sm text-zinc-500">
+                            {LOOKUP.known(gcName)}
+                        </label>
+                        <select id="gc-material" value={pick} onChange={(e) => setMaterialPick(e.target.value)} className={inputClass}>
+                            {offered.length > 1 && <option value="">{LOOKUP.pick}</option>}
+                            {offered.map((material) => (
+                                <option key={material.materialRecordId} value={material.materialRecordId}>
+                                    {LOOKUP.option(material)}
+                                </option>
+                            ))}
+                            <option value={ANOTHER}>{LOOKUP.another}</option>
+                        </select>
+                        {pick === ANOTHER && <p className="mt-1 text-xs text-zinc-500">{LOOKUP.anotherHint(gcName)}</p>}
+                    </div>
                 )}
                 {answer.status === "unknown" && <p className="mt-1 text-xs text-zinc-500">{LOOKUP.unknown(gcName)}</p>}
                 {answer.status === "failed" && <p className="mt-1 text-xs text-amber-700">{LOOKUP.failed}</p>}
-                {answer.status === "ambiguous" && <p className="mt-1 text-xs text-amber-700">{LOOKUP.ambiguous(gcName)}</p>}
             </div>
             {viaCatalog && (
                 <>
