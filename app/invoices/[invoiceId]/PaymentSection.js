@@ -48,13 +48,15 @@ import { updatePaidAction } from "./actions";
 //
 // THE COMPONENT DOES NOT RESET ITSELF AFTER A SAVE AND DOES NOT NEED TO, WHICH IS A
 // MEASUREMENT RATHER THAN A GUESS. `updatePaidAction` ends in a `redirect` to this same
-// route, and a redirect from a Server Action replaces the segment rather than
-// re-rendering it in place — so this remounts, `editing` is false again, and the field
-// prefills from the record the save just wrote. Read in a browser on a save that changed
-// the record and on one that changed nothing; both come back closed. The page carried a
-// `key` on the payment values for one revision to force exactly that, and it was removed
-// once the behavior turned out not to depend on it. Which is why there is no `useEffect`
-// here and no state to keep in step with the props.
+// route, and Next rejects the action's promise with it so that `RedirectBoundary` remounts
+// what is under it — reached through this component, which holds the action and is still
+// drawn. A redirect whose holder the new page no longer draws remounts nothing (#666: this
+// stays open across an `Accept` pressed while it is). So this remounts, `editing` is false
+// again, and the field prefills from the record the save just wrote. Read in a browser on a
+// save that changed the record and on one that changed nothing; both come back closed. The
+// page carried a `key` on the payment values for one revision to force exactly that, and it
+// was removed once the behavior turned out not to depend on it. Which is why there is no
+// `useEffect` here and no state to keep in step with the props.
 export default function PaymentSection({ invoiceId, paidDate, overdue, outstanding, canEdit }) {
     const [state, formAction, pending] = useActionState(updatePaidAction, null);
     const [editing, setEditing] = useState(false);

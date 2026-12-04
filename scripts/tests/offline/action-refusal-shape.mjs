@@ -129,6 +129,13 @@ const ACTIONS = {
         binding: "useActionState",
         why: "the same, for the vendor mark (#672)",
     },
+    reopenVarianceAction: {
+        text: "Only an Admin can reopen a variance.",
+        file: "app/invoices/[invoiceId]/actions.js",
+        shape: "return",
+        binding: "useActionState",
+        why: "VarianceAcceptance.js binds it, one form per accepted mark, and renders state.error under the button (#666)",
+    },
     deleteInvoiceAction: {
         text: "Only an Admin can delete invoices.",
         file: "app/invoices/[invoiceId]/actions.js",

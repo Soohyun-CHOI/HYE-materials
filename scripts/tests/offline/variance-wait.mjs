@@ -126,6 +126,37 @@ export function run({ check, assert, log }) {
     check("  ended by an acceptance", vendorMark([raised, logRow("price", VARIANCE_EVENTS.accepted, "2026-12-01T10:00:00.000Z")], "price", "recII1"), null);
     check("  and by a Cleared row", vendorMark([raised, logRow("price", VARIANCE_EVENTS.cleared, "2026-12-01T10:00:00.000Z")], "price", "recII1"), null);
     check("  but not by a row about the site", vendorMark([raised, logRow("price", VARIANCE_EVENTS.siteAsked, "2026-12-01T10:00:00.000Z")], "price", "recII1")?.event, VARIANCE_EVENTS.raisedWithVendor);
+    // #666 — taking the acceptance back opens the variance and says nothing of the vendor.
+    check(
+        "an acceptance taken back brings no mark back",
+        vendorMark(
+            [
+                raised,
+                logRow("price", VARIANCE_EVENTS.accepted, "2026-12-01T10:00:00.000Z"),
+                logRow("price", VARIANCE_EVENTS.undone, "2026-12-02T10:00:00.000Z"),
+            ],
+            "price",
+            "recII1"
+        ),
+        null
+    );
+    check(
+        "  and its open variance offers Raise with vendor again",
+        varianceWaits({
+            kind: "price",
+            state: "open",
+            entries: [
+                raised,
+                logRow("price", VARIANCE_EVENTS.accepted, "2026-12-01T10:00:00.000Z"),
+                logRow("price", VARIANCE_EVENTS.undone, "2026-12-02T10:00:00.000Z"),
+            ],
+            itemRecordId: "recII1",
+            today: TODAY,
+            office: true,
+            site: false,
+        }).controls.raiseWithVendor,
+        true
+    );
     check("one kind's mark is not the other's", vendorMark([raised], "quantity", "recII1"), null);
     check("and the totals take none (#673)", vendorMark([raised], "totals", "recII1"), null);
 

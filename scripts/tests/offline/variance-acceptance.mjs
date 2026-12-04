@@ -9,19 +9,24 @@
 //      are its own — a quantity edit leaves a price acceptance standing — and a quantity's are the
 //      item's own `Qty`, never `Invoiced Qty`, so another invoice charging the same ordered item
 //      cannot be what reopens this one. A cache with no `Accepted` row under it stands on nothing.
+//      An Admin's `Acceptance undone` (#666) leaves the mark open, naming who took it back.
 //   2. ONE WRITER ENDS ACCEPTANCES, AND EVERY WRITE OF A FLAG ON A STORED ROW GOES THROUGH IT.
 //      The quiet mutant is a third place recomputing a flag inline — the shape the edit action
 //      and an overage's split each had until here — which would move a figure and leave the
 //      cache saying `accepted`. So a flag is written in two places in `app/` and `lib/`: the
 //      create action, on rows no acceptance can stand on yet, and `lib/variance.server.js`. The
 //      acceptance cache is written there alone, after its `Invoice Variance Log` row — since #672
-//      a quantity variance has none, and since #673 the totals none — and so is `Site Asked At`,
-//      by `writeSiteAsk` alone, after its `Site asked` row and with whatever ends it.
+//      a quantity variance has none, and since #673 the totals none — by the acceptance, the
+//      re-judgment and since #666 the Admin's taking it back, which keeps an ending's order and
+//      no rollback; and so is `Site Asked At`, by `writeSiteAsk` alone, after its `Site asked` row
+//      and with whatever ends it.
 //   3. THE PAIR (#185). The control is behind `canAccept`, the page hands it `user.isAdmin`, and
-//      the action is `withAdminAction`; what an acceptance says — the badge and who, when and why
-//      — is behind neither, because it is a fact of the invoice for every reader (#309's grade).
+//      the action is `withAdminAction` — `Accept` and since #666 `Reopen` both; what an acceptance
+//      says — the badge and who, when and why — is behind neither, because it is a fact of the
+//      invoice for every reader (#309's grade).
 //      #672's three controls are behind the `controls` the page decided, and the office's two
-//      actions are `withAdminAction` as accepting is.
+//      actions are `withAdminAction` as accepting is. Since #666 every form the mark opens is
+//      closed as it draws once what draws its control is gone, since its state outlives a press.
 //   4. THE PAYMENT CHECK asks and never refuses, and states the delivery wait without a warning's
 //      color.
 //   5. THE WORDS. An accepted badge leads with its kind's word and carries no `⚠` — a price
@@ -39,6 +44,7 @@ import { readFileSync } from "node:fs";
 import {
     ACCEPTABLE_KINDS,
     ACCEPTANCE_COPY,
+    ACCEPTANCE_EVENTS,
     PAYMENT_CHECK_COPY,
     VARIANCE_COPY,
     VARIANCE_EVENTS,
@@ -211,13 +217,13 @@ const entry = (id, kind, event, item, extra = {}) => ({
 
 /**
  * The two selects as the schema scripts last made them, read off their ASTs rather than run (they
- * write): `Variance` as #648 made it, `Event` as #672 extended it.
+ * write): `Variance` as #648 made it, `Event` as #672 and then #666 extended it.
  */
 function schemaChoices() {
     const lists = {};
     for (const [file, names] of [
         ["scripts/import/ran/add_invoice_variance_log_648.mjs", ["VARIANCE_CHOICES"]],
-        ["scripts/import/ran/add_variance_waits_672.mjs", ["EVENT_CHOICES"]],
+        ["scripts/import/ran/add_acceptance_undone_666.mjs", ["EVENT_CHOICES"]],
     ]) {
         walk(parseFile(file).ast, (node) => {
             if (node.type !== "VariableDeclarator" || !names.includes(node.id?.name)) return;
@@ -299,6 +305,24 @@ export function run({ check, assert, log }) {
     check("an accepted mark says who, when and why", JSON.stringify(varianceNote(rows, "price", ["itB"], "accepted")), JSON.stringify({ kind: "accepted", by: "usrA", at: rows[2].eventAt, reason: "agreed with the vendor" }));
     check("an accepted mark whose last row is not an Accepted one names nobody", varianceNote(rows, "price", ["itA"], "accepted"), null);
     check("an open mark whose last row cleared says nothing", varianceNote([entry(4, "price", VARIANCE_EVENTS.cleared, "itC")], "price", ["itC"], "open"), null);
+    // #666 — an Admin's taking an acceptance back, named as the acceptance is, with no reason.
+    const undoneRows = [
+        entry(5, "price", VARIANCE_EVENTS.accepted, "itD"),
+        entry(6, "price", VARIANCE_EVENTS.undone, "itD", { recordedBy: ["usrB"], reason: "" }),
+    ];
+    check(
+        "an open mark an Admin reopened says who and when",
+        JSON.stringify(varianceNote(undoneRows, "price", ["itD"], "open")),
+        JSON.stringify({ kind: "undone", by: "usrB", at: undoneRows[1].eventAt })
+    );
+    check("  an acceptance taken back is the latest row an acceptance follows", latestVarianceEntry(undoneRows, "price", "itD", ACCEPTANCE_EVENTS)?.event, VARIANCE_EVENTS.undone);
+    check("  and a cache still set over it names nobody", varianceNote(undoneRows, "price", ["itD"], "accepted"), null);
+    check(
+        "accepted again, the mark says the new acceptance",
+        varianceNote([...undoneRows, entry(7, "price", VARIANCE_EVENTS.accepted, "itD", { recordedBy: ["usrC"] })], "price", ["itD"], "accepted")?.by,
+        "usrC"
+    );
+    check("an edit's reopening still names nobody", JSON.stringify(varianceNote(rows, "price", ["itA"], "open")), JSON.stringify({ kind: "reopened", at: rows[1].eventAt }));
 
     // -----------------------------------------------------------------------
     log("");
@@ -321,7 +345,11 @@ export function run({ check, assert, log }) {
         [...new Set(cacheWrites.map((w) => w.split(":")[0]))].join(", "),
         "/lib/variance.server.js"
     );
-    check("  by its two functions", [...new Set(cacheWrites.map((w) => w.split(":")[1]))].sort().join(", "), "acceptVariance, judgeInvoiceAgain");
+    check(
+        "  by its three functions, the third an Admin taking an acceptance back (#666)",
+        [...new Set(cacheWrites.map((w) => w.split(":")[1]))].sort().join(", "),
+        "acceptVariance, judgeInvoiceAgain, reopenVariance"
+    );
     // #672 — the retired cache has no writer, and the ask's has one: the function that writes the
     // row it copies, so the strip's copy cannot stand apart from the log.
     check("  and the retired quantity cache none", writesOf(files, "updateInvoiceItem", ["quantityVarianceAccepted"]).join(", ") || "none", "none");
@@ -361,6 +389,48 @@ export function run({ check, assert, log }) {
         Boolean(accept) && cacheClears(accept).length >= 1 && cacheClears(accept).every((c) => position(accept, "createInvoiceVarianceLogEntry") < c.start)
     );
     assert("  and a cache that fails takes the row back out", Boolean(accept) && callsTo(accept, "destroyInvoiceVarianceLogEntries").length === 1);
+    // #666 — taking an acceptance back is an ending: its row before the cache, and a cache that
+    // fails leaves the row for the next press or judgment to finish, so nothing is taken out.
+    const reopen = resolveFunction(serverAst, "reopenVariance");
+    assert(
+        "an acceptance taken back writes its row before it clears the cache",
+        Boolean(reopen) && cacheClears(reopen).length === 1 && cacheClears(reopen).every((c) => position(reopen, "recordEnding") > -1 && position(reopen, "recordEnding") < c.start)
+    );
+    assert("  and takes nothing back out, an ending's shape", Boolean(reopen) && callsTo(reopen, "destroyInvoiceVarianceLogEntries").length === 0);
+    let undoneWritten = false;
+    if (reopen) {
+        for (const call of callsTo(reopen, "recordEnding")) {
+            walk(call, (n) => {
+                if (n.type === "MemberExpression" && n.object?.name === "VARIANCE_EVENTS" && n.property?.name === "undone") undoneWritten = true;
+            });
+        }
+    }
+    assert("  the row it writes is an Acceptance undone one", undoneWritten);
+    let readsAccepted = false;
+    if (reopen) {
+        walk(reopen, (n) => {
+            if (n.type !== "BinaryExpression" || n.operator !== "===") return;
+            const sides = [n.left, n.right];
+            if (sides.some((s) => calleeName(s) === "varianceState") && sides.some((s) => s.type === "Literal" && s.value === "accepted")) {
+                readsAccepted = true;
+            }
+        });
+    }
+    assert("  and only on a variance that reads accepted", readsAccepted);
+    // An item taken off its invoice ends an acceptance taken back as it ends a `Reopened` one: the
+    // variance is open again in both, and the log closes it.
+    const removed = resolveFunction(serverAst, "recordInvoiceItemsRemoved");
+    const runningEvents = [];
+    if (removed) {
+        walk(removed, (n) => {
+            if (n.type === "VariableDeclarator" && n.id?.name === "running") {
+                walk(n.init, (m) => {
+                    if (m.type === "MemberExpression" && m.object?.name === "VARIANCE_EVENTS") runningEvents.push(m.property.name);
+                });
+            }
+        });
+    }
+    check("an item removed ends what runs on it, an acceptance taken back included", runningEvents.sort().join(", "), "accepted, reopened, siteAsked, undone");
     const siteAsk = resolveFunction(serverAst, "writeSiteAsk");
     const askCache = siteAsk ? callsTo(siteAsk, "updateInvoiceItem").filter((c) => callPassesProperty(c, "siteAskedAt")) : [];
     assert(
@@ -391,8 +461,47 @@ export function run({ check, assert, log }) {
             ...guardedElements(fn, "AcceptForm", "canAccept"),
         ];
         check(`  ${name}'s button and form are behind canAccept`, `${controls.length} ${controls.filter((c) => !c.guarded).length}`, "2 0");
+        // #666 — what an Admin accepted, an Admin takes back.
+        const reopens = guardedElements(fn, "ReopenForm", "canAccept");
+        check(`  and so is Reopen (#666)`, `${reopens.length} ${reopens.filter((c) => !c.guarded).length}`, "1 0");
         const notes = guardedElements(fn, "AcceptanceNote", "canAccept");
         check(`  and what it says is not`, `${notes.length} ${notes.filter((c) => c.guarded).length}`, "1 0");
+        // #666 — every form the mark opens is closed as it draws once what draws its control is
+        // gone. The state outlives a press that lands, so without it `Reopen` straight after
+        // `Accept` brings the reason form back open, and a `Decline` hides the office's controls.
+        const opens = new Set();
+        walk(fn, (n) => {
+            if (n.type === "CallExpression" && n.callee?.name === "setOpened" && typeof n.arguments[0]?.value === "string") {
+                opens.add(n.arguments[0].value);
+            }
+        });
+        const closes = [];
+        for (const stmt of fn.body.body) {
+            if (stmt.type !== "IfStatement") continue;
+            let closing = false;
+            walk(stmt.consequent, (n) => {
+                if (n.type === "CallExpression" && n.callee?.name === "setOpened" && n.arguments[0]?.type === "Literal" && n.arguments[0].value === null) closing = true;
+            });
+            if (!closing) continue;
+            walk(stmt.test, (n) => {
+                const form = n.type === "LogicalExpression" && n.operator === "&&" && n.left.type === "BinaryExpression" && n.left.left?.name === "opened" ? n.left.right?.value : null;
+                if (typeof form !== "string") return;
+                const ids = new Set();
+                const properties = new Set();
+                walk(n.right, (m) => {
+                    if (m.type === "MemberExpression" && !m.computed) properties.add(m.property);
+                });
+                walk(n.right, (m) => {
+                    if (m.type === "Identifier" && !properties.has(m)) ids.add(m.name);
+                });
+                closes.push(`${form}:${[...ids].sort().join(",")}`);
+            });
+        }
+        check(
+            `  a form whose control has gone is closed as the mark draws, each one it opens (#666)`,
+            `${[...opens].sort().join(",")} | ${closes.sort().join(" ")}`,
+            "accept,decline | accept:acceptable,canAccept decline:controls"
+        );
     }
     const page = parseFile("app/invoices/[invoiceId]/page.js").ast;
     const handed = [];
@@ -429,6 +538,16 @@ export function run({ check, assert, log }) {
         "  and so are the office's two (#672)",
         `${wrappers.askSiteAction} ${wrappers.raiseWithVendorAction}`,
         "withAdminAction withAdminAction"
+    );
+    let reopenWrapper = null;
+    walk(actionsAst, (node) => {
+        if (node.type === "VariableDeclarator" && node.id?.name === "reopenVarianceAction") reopenWrapper = node.init?.callee?.name;
+    });
+    const reopenForm = resolveFunction(marks, "ReopenForm");
+    check(
+        "  and Reopen posts to an action that is withAdminAction too (#666)",
+        `${reopenForm ? callsTo(reopenForm, "useActionState")[0]?.arguments[0]?.name : "?"} ${reopenWrapper}`,
+        "reopenVarianceAction withAdminAction"
     );
     // ANTI-VACUITY: the guard reader sees an unguarded control when there is one.
     const planted = parseSource(
@@ -523,10 +642,11 @@ export function run({ check, assert, log }) {
     check("the schema's Event choices are the events the code writes", (choices.EVENT_CHOICES || []).join(", "), VARIANCE_EVENT_VALUES.join(", "));
     assert(`quantity: the open badge is the kind's word marked`, VARIANCE_COPY.quantity === `⚠ ${VARIANCE_KINDS.quantity}`);
     check(
-        "  six events, #648's three and then #672's",
+        "  seven events, #648's three, then #672's, then #666's",
         VARIANCE_EVENT_VALUES.join(", "),
-        "Accepted, Reopened, Cleared, Raised with vendor, Site asked, Declined"
+        "Accepted, Reopened, Cleared, Raised with vendor, Site asked, Declined, Acceptance undone"
     );
+    assert("an acceptance taken back reads as reopened, by whom (#666)", ACCEPTANCE_COPY.reopenedBy === `${ACCEPTANCE_COPY.reopened} by`);
     assert("a reason is required, in the app's words", ACCEPTANCE_COPY.refusals.reason === "Reason is required.");
 
     // -----------------------------------------------------------------------

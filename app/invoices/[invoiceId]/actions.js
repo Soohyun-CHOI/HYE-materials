@@ -42,7 +42,7 @@ import {
     isWholeCentPrice,
     isWholeQty,
 } from "@/lib/variance";
-import { acceptVariance, judgeInvoiceAgain, raiseWithVendor, recordInvoiceItemsRemoved } from "@/lib/variance.server";
+import { acceptVariance, judgeInvoiceAgain, raiseWithVendor, recordInvoiceItemsRemoved, reopenVariance } from "@/lib/variance.server";
 import { VARIANCE_WAIT_COPY, VENDOR_KINDS } from "@/lib/varianceWait";
 import { ITEMS_MISSING_COPY, invoiceItemsMissing } from "@/lib/invoiceItemsMissing";
 import { withOpsLabel } from "@/lib/airtableOps";
@@ -595,6 +595,42 @@ async function acceptVarianceHandler(prevState, formData) {
         } catch (err) {
             console.error("acceptVarianceAction failed", err);
             return { error: ACCEPTANCE_COPY.refusals.failed };
+        }
+        if (result.stale) {
+            refresh();
+            return { error: ACCEPTANCE_COPY.refusals.stale };
+        }
+
+        redirect(`/invoices/${invoiceId}`);
+    });
+}
+
+// #666 — AN ADMIN TAKES AN ACCEPTANCE BACK, right after making it or at any time since: an
+// `Acceptance undone` row and the cache cleared, so the variance reads open again. One press and
+// no reason — `lib/variance.js` has why. Admin-only, as accepting is, and re-checked here since
+// Server Actions are directly callable; the control renders where `user.isAdmin` is (#185's
+// pair). Returned, not thrown — `VarianceAcceptance.js` binds it — and a refusal about the page
+// being out of date refreshes as it refuses (#378): nothing accepted left to reopen means an
+// edit or another press moved it.
+export const reopenVarianceAction = withAdminAction(
+    () => ({ error: "Only an Admin can reopen a variance." }),
+    reopenVarianceHandler
+);
+
+async function reopenVarianceHandler(prevState, formData) {
+    return withOpsLabel("reopenVarianceAction", async () => {
+        const invoiceId = String(formData.get("invoiceId") || "");
+        const kind = String(formData.get("kind") || "");
+        const itemRecordIds = formData.getAll("invoiceItemId").filter(Boolean);
+        if (!isAcceptableKind(kind)) return { error: ACCEPTANCE_COPY.refusals.reopen };
+
+        const user = await requireUser();
+        let result;
+        try {
+            result = await reopenVariance({ invoiceId, kind, itemRecordIds, recordedByUserId: user.id });
+        } catch (err) {
+            console.error("reopenVarianceAction failed", err);
+            return { error: ACCEPTANCE_COPY.refusals.reopen };
         }
         if (result.stale) {
             refresh();
