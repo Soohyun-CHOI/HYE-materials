@@ -7,12 +7,12 @@
 //      names, `held`), the refusal of a closed one in its two forms, the Equipment & Tools screens'
 //      bare (#667), which of two sentences says a choice is empty
 //      because every job has closed, and every word.
-//   2. ONE READING OF THE FIELD. `lib/airtable/jobs.js` maps `Closed Date` on both of its readers
+//   2. ONE READING OF THE FIELD. `lib/airtable/jobs.js` maps `Closed Date` on each of its readers
 //      that the choosing places read, and no other file under `app/` or `lib/` names the field or
 //      reads `closedDate` off a job: every judgment of it is this module's.
 //   3. EVERY PLACE A JOB IS CHOSEN ASKS IT, AND EVERY OTHER READER OF THE JOBS IS NAMED. Every file
-//      under `app/` and `lib/` that reads the jobs (`getAllJobs`, `getJobByRecordId`) is either a
-//      place a job is newly chosen, which must call what asks the rule, or one that only shows a
+//      under `app/` and `lib/` that reads the jobs (`getAllJobs`, `getJobByRecordId`,
+//      `getJobForDivisions`) is either a place a job is newly chosen, which must call what asks the rule, or one that only shows a
 //      job, listed with why. A new reader that is neither fails, and so does a stale entry — so a
 //      new screen choosing a job cannot skip the rule without a line here saying it does not
 //      choose. The five writes that read the job they name each ask the refusal before their
@@ -75,6 +75,11 @@ const CHOOSES = [
     // choice and asks nothing, as #677's cancel of a send asks nothing.
     ["a request to GC", "app/materials/[jobCode]/request-to-gc/page.js", ["isClosed"]],
     ["a request to GC", "lib/gcRequest.server.js", ["closedJobRefusal"]],
+    // #730 — a job whose divisions the office sets up: the page offers the open jobs, and every write
+    // refuses a closed one read afresh, through the rule module's refusals. Its actions read no job
+    // themselves; the server module does.
+    ["a job's divisions", "app/admin/jobs/divisions/page.js", ["offeredJobs"]],
+    ["a job's divisions", "lib/jobDivision.server.js", ["levelNamesRefusal", "addDivisionRefusal", "renameDivisionRefusal", "deleteDivisionRefusal"]],
 ];
 
 /** The module functions the places above reach the rule through, and what each asks of it. */
@@ -90,6 +95,11 @@ const LIB_ASKS = [
     ["lib/userJobs.js", "jobsOffered", "offeredJobs"],
     ["lib/materialTransit.js", "destinationChoices", "offeredJobs"],
     ["lib/materialTransit.js", "destinationRefusal", "isClosed"],
+    ["lib/jobDivision.js", "levelNamesRefusal", "jobRefusal"],
+    ["lib/jobDivision.js", "addDivisionRefusal", "jobRefusal"],
+    ["lib/jobDivision.js", "renameDivisionRefusal", "jobRefusal"],
+    ["lib/jobDivision.js", "deleteDivisionRefusal", "jobRefusal"],
+    ["lib/jobDivision.js", "jobRefusal", "closedJobRefusal"],
 ];
 
 /** EVERY OTHER READER OF THE JOBS, and why it chooses none: each shows a job a record already names. */
@@ -130,6 +140,9 @@ const WRITES = [
     ["lib/gcRequest.server.js", "recordGcRequest", "materialsForGcCodes"],
 ];
 
+/** `lib/airtable/jobs.js`'s readers of a job whole, its `Closed Date` among what each maps. */
+const JOB_READERS = ["getAllJobs", "getJobByRecordId", "getJobForDivisions"];
+
 /** The files under `app/` and `lib/` (not `lib/airtable/`) that import a reader of the jobs. */
 function jobReaders() {
     const out = [];
@@ -142,7 +155,7 @@ function jobReaders() {
                 (n) =>
                     n.type === "ImportDeclaration" &&
                     /(^@\/lib\/airtable\/jobs$|\/airtable\/jobs(\.js)?$)/.test(n.source.value) &&
-                    n.specifiers.some((s) => ["getAllJobs", "getJobByRecordId"].includes(s.imported?.name))
+                    n.specifiers.some((s) => JOB_READERS.includes(s.imported?.name))
             );
             if (reads) out.push(rel);
         }
@@ -263,14 +276,14 @@ export function run({ check, assert, log }) {
     log("one reading of the field:");
     const jobsModule = readFileSync(repoPath("lib/airtable/jobs.js"), "utf8");
     check(
-        "lib/airtable/jobs.js maps Closed Date on both readers the choices read",
-        ["getJobByRecordId", "getAllJobs"]
+        "lib/airtable/jobs.js maps Closed Date on each reader the choices read",
+        JOB_READERS
             .map((name) => {
                 const fn = resolveFunction(parseSource(jobsModule, "lib/airtable/jobs.js").ast, name);
                 return `${name}: ${(jobsModule.slice(fn?.start ?? 0, fn?.end ?? 0).match(/closedDate: record\.get\("Closed Date"\) \?\? null/g) || []).length}`;
             })
             .join(", "),
-        "getJobByRecordId: 1, getAllJobs: 1"
+        "getAllJobs: 1, getJobByRecordId: 1, getJobForDivisions: 1"
     );
     const readers = fieldReaders();
     check("  and no other file names the field", readers.names.join(" "), "lib/airtable/jobs.js");
@@ -301,7 +314,7 @@ export function run({ check, assert, log }) {
     };
     check(
         "  the Equipment & Tools readers say the refusal bare (#667)",
-        LIB_ASKS.filter(([, , callee]) => callee === "closedJobRefusal")
+        LIB_ASKS.filter(([file, , callee]) => callee === "closedJobRefusal" && file.startsWith("lib/asset"))
             .map(([file, fn]) => `${fn} ${formOf(callsTo(resolveFunction(parseFile(file).ast, fn) ?? {}, "closedJobRefusal")[0])}`)
             .join(" | "),
         "readRegistration CLOSED_JOB_COPY.assetRefusal | readLend CLOSED_JOB_COPY.assetRefusal | readJobChange CLOSED_JOB_COPY.assetRefusal"
@@ -313,6 +326,11 @@ export function run({ check, assert, log }) {
             return formOf(callsTo((fnName ? resolveFunction(ast, fnName) : ast) ?? {}, "closedJobRefusal")[0]);
         }).join(" "),
         "default default default default default"
+    );
+    check(
+        "  and a job's divisions too (#730)",
+        formOf(callsTo(resolveFunction(parseFile("lib/jobDivision.js").ast, "jobRefusal") ?? {}, "closedJobRefusal")[0]),
+        "default"
     );
     check(
         "  two forms only while /deliveries/new still says `Select a job.` — once it does not, `refusal` drops its period and `assetRefusal` goes",
@@ -334,7 +352,7 @@ export function run({ check, assert, log }) {
         for (const full of listJsFiles(repoPath(dir))) {
             const rel = toPosix(relative(repoPath("."), full));
             if (rel.startsWith("lib/airtable/")) continue;
-            if (/import \{[^}]*\b(getAllJobs|getJobByRecordId)\b[^}]*\} from "[^"]*airtable\/jobs(\.js)?";/.test(readFileSync(full, "utf8"))) byText.push(rel);
+            if (/import \{[^}]*\b(getAllJobs|getJobByRecordId|getJobForDivisions)\b[^}]*\} from "[^"]*airtable\/jobs(\.js)?";/.test(readFileSync(full, "utf8"))) byText.push(rel);
         }
     }
     check("  the parse finds every reader the import's text names", `${found.length}: ${found.join(" ")}`, `${byText.length}: ${byText.sort().join(" ")}`);

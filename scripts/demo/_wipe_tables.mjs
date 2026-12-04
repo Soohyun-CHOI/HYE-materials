@@ -113,6 +113,10 @@ export const KEPT = [
     // emptying the table would clear the maker off every catalog row; and a maker the office or
     // the materials catalog's load (#722) spelled is in no file here.
     TABLES.MAKERS,
+    // #730's divisions: set up by the office on `/admin/jobs/divisions`, a job's own, in no file,
+    // and no script in this directory makes one. Their jobs are kept (KEPT_FOR_THEIR_LINKS), so
+    // every row still names a job that is there.
+    TABLES.JOB_DIVISIONS,
 ];
 
 /**
