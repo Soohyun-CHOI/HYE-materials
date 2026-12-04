@@ -39,16 +39,15 @@ export const ORDER = [
     TABLES.DELIVERY_LOG,
     TABLES.DELIVERY_ITEMS,
     TABLES.DELIVERIES,
-    // The item axis. Prices before materials: a price row is keyed on a material and
-    // a vendor, so clearing the cache first leaves nothing pointing at a gap. A GC's
-    // numbers (#699) are keyed on a material and a GC the same way, and are written by the
-    // requests and deliveries cleared above. SINCE #722 BOTH TABLES HOLD THE MATERIALS CATALOG
-    // TOO — 3,955 materials and Samsung C&T's numbers for 2,024 of them — which only
+    // The item axis. A price row is keyed on a material and a vendor, and is written as an
+    // order is generated; a GC's numbers (#699) are keyed on a material and a GC the same way,
+    // and are written by the requests and deliveries cleared above. The materials themselves
+    // are KEPT since #723 (below). SINCE #722 `GC Material Codes` HOLDS SAMSUNG C&T's NUMBERS
+    // FOR 2,024 CATALOG MATERIALS TOO, which only
     // `scripts/import/ran/load_material_catalog_722.mjs` puts back, from Soo's file, which is in no
     // folder of this repository. A wipe takes them with the rest; nothing here tells them apart.
     TABLES.GC_MATERIAL_CODES,
     TABLES.MATERIAL_PRICES,
-    TABLES.MATERIALS,
     // The order side.
     TABLES.PO_ITEMS,
     TABLES.PURCHASE_ORDERS,
@@ -84,12 +83,16 @@ export const ORDER = [
  */
 export const KEPT = [
     TABLES.USERS,
-    // #354's catalog: 777 rows loaded from a committed CSV, plus whatever paths
-    // have been added by hand since — and a hand-added path is in no file, so
-    // rebuilding from the CSV would drop it silently. `materials.md` records
-    // hand-adding as the normal way a path arrives, which is what makes this
-    // reference data rather than demo data. Re-running the loader after a wipe
-    // would also cost 78 write requests for rows that never changed.
+    // The materials catalog (#722): 3,955 materials and their fourteen categories, which
+    // only `scripts/import/ran/load_material_catalog_722.mjs` puts back, from Soo's file,
+    // which is in no folder of this repository. `Material Categories` was #354's HQ tree,
+    // kept for its hand-added paths, until #723 gave the catalog's table its name — the
+    // tree, `Material Categories (HQ tree)` until it is deleted by hand, is in no list here
+    // and `TABLES` names it no more. `Materials` WAS EMPTIED UNTIL #723, when every screen
+    // and every seed came to pick a catalog material rather than make one, so a wipe that
+    // took them would leave nothing to pick until the file was loaded again. The 77
+    // materials made before the catalog stay with it, which no picker offers.
+    TABLES.MATERIALS,
     TABLES.MATERIAL_CATEGORIES,
     // The assets axis (#334-#362). `Asset Categories` is the office's catalog since
     // #517, revised by #528 from scripts/import/sources/asset_categories_528.csv,

@@ -7,12 +7,9 @@
 //   - marking every tied row rather than picking one.
 // Each has a case below so reversing it has to break a named test.
 //
-// lib/materialPriceView.js imports lib/poUnsigned.js, lib/materialCategory.js and
-// lib/typedText.js, all pure, which is what lets this be offline.
+// lib/materialPriceView.js imports lib/poUnsigned.js and lib/typedText.js, both
+// pure, which is what lets this be offline.
 
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
     buildSearchTokens,
     lowestPriceRowIds,
@@ -23,93 +20,15 @@ import {
     MATERIAL_SEARCH_COPY,
     MAX_SEARCH_TOKENS,
 } from "../../../lib/materialPriceView.js";
-import {
-    CATEGORY_LABEL_SEPARATOR,
-    CATEGORY_LEVELS,
-    composeCategoryLabel,
-} from "../../../lib/materialCategory.js";
-import { parseCsv } from "./material-categories.mjs";
 import { isMain, standalone } from "./_harness.mjs";
 
 export const title = "Material price view rules (#19)";
 
 const ids = (set) => [...set].sort().join(",");
 
-// Resolved the way `material-categories.mjs` resolves it, and for its reason:
-// `_ast.mjs:repoPath` would pull acorn in for a check that parses no JavaScript.
-const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const CSV_PATH = "scripts/import/sources/material_categories.csv";
-
-/**
- * The composed path of every committed category, as `Material Label` carries it
- * (#357).
- *
- * READ FROM THE CSV RATHER THAN WRITTEN OUT, because the assertion below is
- * about whether the screen's examples find anything in the REAL tree. A fixture
- * path invented here would agree with an example invented beside it, which is
- * the vacuity `docs/notes/verification.md` names — the check has to be able to
- * fail when HQ's tree changes under an example nobody re-read.
- *
- * One parser, three readers: `parseCsv` is `material-categories.mjs`'s, exported
- * there for `seed-categories.mjs` after a naive `split(",")` read the leaf-code
- * column off by however many commas the name columns carried.
- */
-function catalogPaths() {
-    // `.cache` is read by `splitExample` below, which asks whether a single token
-    // is a catalog word at all. Assigned here rather than passed, which is the
-    // shape this file already had.
-    catalogPaths.cache = catalogRows().map((r) => composeCategoryLabel(r));
-    return catalogPaths.cache;
-}
-
-/** The committed rows themselves, for the assertions that need more than a path. */
-function catalogRows() {
-    const rows = parseCsv(readFileSync(join(REPO_ROOT, CSV_PATH), "utf8"));
-    const header = rows[0];
-    return rows
-        .slice(1)
-        .filter((row) => row.length === header.length && row.some(Boolean))
-        .map((row) => Object.fromEntries(header.map((h, i) => [h, row[i]])));
-}
-
-/**
- * `andSearchAll`'s rule in JavaScript: every token a case-insensitive substring.
- *
- * The formula is built in `lib/airtable/materials.js` and cannot be called here,
- * so this is the second implementation of one predicate — deliberately, and
- * narrowly. What it is for is asking whether a screen's EXAMPLE reaches a real
- * path, which needs the rule applied to data rather than the query string
- * compared to a fixture; `offline/formula-escaping.mjs` is what pins the formula
- * the app actually sends.
- */
-function matchingPaths(paths, tokens) {
-    if (tokens.length === 0) return [];
-    return paths.filter((path) => tokens.every((token) => path.toLowerCase().includes(token)));
-}
-
-/**
- * An example query split into the tokens the CATALOG carries and the ones it
- * does not — which is the size, since the tree names no dimension.
- *
- * WHAT THIS CHECK CANNOT ASK, AND THE FIRST ATTEMPT ASKED IT WRONGLY. Whether an
- * example finds a ROW is a fact about the base — `pipe 2"` was the box's example
- * and matched nothing the moment the label became a path, not because `Pipe` is
- * missing from the tree (70 paths carry it) but because nothing at that size had
- * been bought. No offline check can see that, and the first version of this one
- * pretended to by appending a synthetic `_2"_EA` to every path, which handed the
- * size token a match for free and passed on the very example it was written to
- * catch. That belongs to the browser, and #357's pull request carries it.
- *
- * What IS offline is whether the example's words are words the catalog uses —
- * the failure that would make an example unreachable for everyone forever rather
- * than until somebody buys one. `cable tray`, `EMT conduit` and `junction box`
- * are all real materials this company ordered and none of the three is a word in
- * HQ's tree.
- */
-function splitExample(query) {
-    const tokens = buildSearchTokens(query);
-    const inCatalog = tokens.filter((token) => matchingPaths(catalogPaths.cache, [token]).length > 0);
-    return { tokens, inCatalog, notInCatalog: tokens.filter((t) => !inCatalog.includes(t)) };
+/** The distinct words a query carries before the cap, folded as the box folds them. */
+function searchTokensUncapped(text) {
+    return new Set(text.trim().split(/\s+/).map((word) => word.toLowerCase())).size;
 }
 
 export function run({ check, log, assert }) {
@@ -130,115 +49,34 @@ export function run({ check, log, assert }) {
         buildSearchTokens(Array.from({ length: MAX_SEARCH_TOKENS + 3 }, (_, i) => `w${i}`).join(" ")).length,
         MAX_SEARCH_TOKENS
     );
-    // THE CAP IS DERIVED FROM THE TREE, RE-DERIVED HERE (#357). At 6 it kept a
-    // pasted path's outermost levels — shared by every row in the branch — and
-    // dropped the leaf, which is the only part that identifies. A path reaches a
-    // reader on the purchase order, so pasting one back is an ordinary query, and
-    // the cap has to hold the longest one HQ's tree can compose plus the size and
-    // unit the label appends. Derived rather than restated, so a deeper path from
-    // a future import fails here instead of truncating a query in silence.
-    const longestPathWords = Math.max(
-        ...catalogPaths().map((path) => buildSearchTokens(path).length)
-    );
-    check(`the longest committed path is ${longestPathWords} words`, longestPathWords > 0, true);
+    // THE CAP HOLDS THE LONGEST NAME THE CATALOG LOADED WITH (#357, #723). At 6 it
+    // kept a pasted HQ path's outermost words and dropped the leaf, the only part
+    // that identified; since #723 a label is a catalog row's `Material Name`, and a
+    // name pasted back off an order has to keep every word. The catalog is not in
+    // the repository, so the name is the one `lib/materialPriceView.js` records as
+    // the longest of #722's 3,955, measured there once, and a load of longer names
+    // is what would move it.
+    const longestName = 'Coaxial 45 Elbow 1/4" x 1/2", SS316L EP VIM-VAR / SS304L CFOS, Valex (R2K-.25-A5)';
+    const longestNameWords = searchTokensUncapped(longestName);
+    check("the longest catalog name is 14 distinct words", longestNameWords, 14);
     assert(
-        `the cap holds that path plus a size and a unit (${longestPathWords} + 4 <= ${MAX_SEARCH_TOKENS})`,
-        MAX_SEARCH_TOKENS >= longestPathWords + 4
+        `the cap holds it whole (${longestNameWords} <= ${MAX_SEARCH_TOKENS})`,
+        buildSearchTokens(longestName).length === longestNameWords
     );
 
     log("");
-    log("buildSearchTokens — the path separator is not a word (#357):");
-    // `Material Label` carries a category path since #356 and the screen renders
-    // it as the item's heading, so pasting a heading back into the box is an
-    // ordinary thing to do. The arrow is on 765 of the 777 committed paths, so it
-    // narrows nothing while spending one of six token slots.
-    const arrow = CATEGORY_LABEL_SEPARATOR.trim();
+    log("MATERIAL_SEARCH_COPY — the examples (#357):");
+    // WHETHER AN EXAMPLE FINDS A CATALOG ROW IS A FACT ABOUT THE BASE, and since
+    // #723 the catalog is not in the repository to read: until then the HQ tree's
+    // CSV was, and this asked that every word but the size was one the tree used.
+    // `lib/materialPriceView.js` records the measure #723 took instead — 20 of the
+    // catalog's rows carry `Ball Valve` and `2"` — and the browser walk is where
+    // a later reload is seen. What stays offline is that the box shows the pair.
     check(
-        "an arrow between two words is dropped",
-        buildSearchTokens(`Flange ${CATEGORY_LABEL_SEPARATOR} SUS 316L`).join("|"),
-        "flange|sus|316l"
-    );
-    check("an arrow alone is no query at all", buildSearchTokens(arrow).length, 0);
-    check(
-        "a whole pasted path keeps every word and no arrow",
-        buildSearchTokens("Stainless Steel (SUS) > Tee > SUS 304 > PTFE Lined")
-            .includes(arrow),
-        false
-    );
-    // Derived from the separator rather than compared to `">"`, so a change to
-    // `CATEGORY_LABEL_SEPARATOR` moves this case with it instead of leaving a
-    // check that passes about a character the label no longer uses.
-    check(
-        "the dropped token is the separator's own, not a literal",
-        buildSearchTokens(`pipe ${arrow} 2"`).join("|"),
-        'pipe|2"'
-    );
-
-    log("");
-    log("a branch word still reaches the rows under it (#416):");
-    // WHAT THIS HOLDS IS THE PROPERTY AND NOT A FIGURE. `Item Name` stopped being
-    // the composed path in #416, and most names carry no word of their own Level 1
-    // — so a search for a branch would stop reaching the rows in it unless the
-    // query also matched the category's path. How MANY names is method-dependent:
-    // cutting a Level 1 into words four reasonable ways gives 425, 430, 431 and
-    // 461, so a pinned count would be pinning the tokenizer. What cannot drift is
-    // that every branch's own words find every row under it.
-    const rows = catalogRows();
-    const level1 = [...new Set(rows.map((r) => r["Level 1 Category"]))];
-    check("the tree has more than one Level 1 to ask about", level1.length > 1, true);
-
-    // The haystack each side matches, as `lib/airtable/materials.js` builds it: the
-    // label (which is the NAME plus size and unit since #416) and the path, joined.
-    // Size and unit are left out here because the CSV has none — what is under test
-    // is which of the two NAME-bearing strings the query can reach.
-    const withPath = (r) => `${r["Item Name"]} ${composeCategoryLabel(r)}`;
-    const nameOnly = (r) => r["Item Name"];
-
-    let unreachableByName = 0;
-    let unreachableWithPath = 0;
-    for (const branch of level1) {
-        const tokens = buildSearchTokens(branch);
-        for (const r of rows.filter((x) => x["Level 1 Category"] === branch)) {
-            if (matchingPaths([nameOnly(r)], tokens).length === 0) unreachableByName += 1;
-            if (matchingPaths([withPath(r)], tokens).length === 0) unreachableWithPath += 1;
-        }
-    }
-    check("searching a branch's own words reaches every row under it", unreachableWithPath, 0);
-    // THE MUTANT IS THE PRE-#416 QUERY, and it is run rather than described: with
-    // the path out of the haystack the same searches lose rows, which is the
-    // regression this issue would otherwise have shipped. The figure is printed
-    // rather than pinned, for the reason above.
-    check("  and matching the name alone would lose rows", unreachableByName > 0, true);
-    log(`  rows a branch search loses without the path: ${unreachableByName} of ${rows.length}`);
-
-    log("");
-    log("MATERIAL_SEARCH_COPY — the examples are made of the catalog's words (#357):");
-    const paths = catalogPaths();
-    check(`${CSV_PATH} composes ${paths.length} paths`, paths.length > 0, true);
-    const examples = [
+        "the box's example is the note's first",
         MATERIAL_SEARCH_COPY.placeholder.replace(/^e\.g\. /, ""),
-        ...MATERIAL_SEARCH_COPY.orderNote.examples,
-    ];
-    for (const example of examples) {
-        const { inCatalog, notInCatalog } = splitExample(example);
-        // Every word but the size has to be one the tree uses, AND they have to
-        // land on ONE path together: `flange gasket` is two catalog words on no
-        // single row, which is the state the screen's own no-category sentence is
-        // about — an example in that state would be unreachable forever.
-        check(
-            `“${example}” — its category words reach one committed path`,
-            matchingPaths(paths, inCatalog).length > 0 && inCatalog.length > 0,
-            true
-        );
-        // And it must span the size segment too, since `Material Label` is the
-        // path AND the size AND the unit — an example made only of tree words
-        // would demonstrate half of what the box matches.
-        check(
-            `“${example}” — carries a size, which the tree never names`,
-            notInCatalog.length,
-            1
-        );
-    }
+        MATERIAL_SEARCH_COPY.orderNote.examples[0]
+    );
     // The pair exists to show that order does not matter, so they must be each
     // other's words. Two examples agreeing by accident would demonstrate nothing.
     const [first, second] = MATERIAL_SEARCH_COPY.orderNote.examples;
@@ -256,7 +94,7 @@ export function run({ check, log, assert }) {
     // read alike; a reader who cannot tell them apart is back to the one sentence
     // that said nothing.
     check(
-        "the in-catalog and no-category sentences differ",
+        "the in-catalog and no-material sentences differ",
         MATERIAL_SEARCH_COPY.inCatalog === MATERIAL_SEARCH_COPY.notInCatalog,
         false
     );
@@ -268,20 +106,17 @@ export function run({ check, log, assert }) {
         MATERIAL_SEARCH_COPY.inCatalog.includes("purchase order")
     );
     assert(
-        "the no-category sentence is about the catalog rather than about buying",
+        "the no-material sentence is about the catalog rather than about buying",
         MATERIAL_SEARCH_COPY.notInCatalog.includes("catalog") &&
             !MATERIAL_SEARCH_COPY.notInCatalog.includes("purchase order")
     );
-    // A SIZE ALWAYS REACHES THAT SENTENCE, so it has to say what to do about it.
-    // The tree names no dimension — measured here rather than asserted, because
-    // the whole caveat rests on it.
-    const sizeTokensInTree = ['2"', '3/4"', "300mm"].filter(
-        (size) => matchingPaths(paths, [size]).length > 0
-    );
-    check("no committed path carries a size", sizeTokensInTree.length, 0);
+    // #723 — A SIZE NO LONGER REACHES THAT SENTENCE BY ITSELF: a catalog row's name
+    // carries its size, where the tree named no dimension, so the sentence that told
+    // the reader to drop the size went with the tree. What is left to say is that
+    // fewer words find more.
     assert(
-        "so the no-category sentence tells the reader to drop the size",
-        MATERIAL_SEARCH_COPY.notInCatalog.includes("size")
+        "so the no-material sentence tells the reader to try fewer words",
+        MATERIAL_SEARCH_COPY.notInCatalog.includes("fewer words")
     );
     check("the query is quoted back to the reader", MATERIAL_SEARCH_COPY.noMatch("pipe"), "No item matches “pipe”.");
     // The truncation line is load-bearing since #357: the argument for keeping a
@@ -292,11 +127,6 @@ export function run({ check, log, assert }) {
         MATERIAL_SEARCH_COPY.truncated(25).includes("another word")
     );
     check("and it carries the figure it was given", MATERIAL_SEARCH_COPY.truncated(25).includes("25"), true);
-    // The four level names are what a path is made of, so a change to the tree's
-    // depth would change what a token can reach. Stated here because the examples
-    // above rest on it.
-    check("a path is composed of four levels", CATEGORY_LEVELS.length, 4);
-
     log("");
     log("sortVendorRows — NEWEST first, deliberately not cheapest first:");
     const vendorRows = [

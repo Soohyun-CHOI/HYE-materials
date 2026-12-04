@@ -35,8 +35,12 @@ uses.
 **evidence — `Total Amount`.** The request's total, in the largest type on the
 page, in a bordered block of its own.
 
-**evidence — the items table, eight columns.** Item, Size, Maker, Unit, Qty, Unit
-Price, Amount, Remark. Qty and the two money columns are right-aligned. Under it,
+**evidence — the items table, six columns.** Item, Unit, Qty, Unit Price, Amount,
+Remark. Qty and the two money columns are right-aligned. **Item is the material's
+name, one line** — the catalog's `Material Name`, which says the size, the maker
+and the part number itself — where Size and Maker were columns of their own until
+#723; a row raised before it reads its typed name, size and maker in the same
+column, `{Item Name} {Size}, {Maker}`. Under it,
 Items Subtotal, Shipping Fee and Total Amount. These figures are **live**, unlike
 the purchase order's frozen copies of them — this table changes when a signer
 edits and continues, and the order's does not.
@@ -101,47 +105,43 @@ earlier for correction, with the list of people it may be returned to. For anyon
 else at that status: one sentence, `Waiting on {name} to act.` The panel is the
 largest thing on the page when it is there and absent entirely when it is not.
 
-**Editing and continuing offers the item as four ordered levels, not as a name
-(#367).** The same category picker the request form carries, opened on the path
-the row already holds: four dropdowns, each narrowing the next, with the composed
-path stated under them. It is the same control on both screens deliberately — a
-signer reaches an item the way the requester did — so everything `/prs/new`'s
-brief says about the picker (39 choices at the top, a branch whose fourth level
-holds one option and another that holds dozens, the composed path being shorter
-than four segments 27% of the time) is true here too. Size, maker, unit, quantity,
-unit price and remark are editable as before, and a changed maker is logged under
-`Maker` as a changed size is under `Size`.
+**Editing and continuing offers the item as a material picked from the catalog,
+not as a name (#723).** The same material picker the request form carries: the
+row's material by name with `Change` beside it, opening `Choose a material`.
+It is the same control on both screens deliberately — a signer reaches an item the
+way the requester did — so everything `/prs/new`'s brief says about the picker
+is true here too. Quantity, unit price and remark are editable as before; **the
+unit follows the material and is not typed**, except on a retroactive request's
+row, which keeps its invoice item's. A changed material is logged under
+`Material`, from the line the item read to the new material's name. Size, maker
+and unit were editable and logged on their own until #723, when the material came
+to carry all three.
 
 **The name is never offered as text, and that is the rule rather than a
-restriction on this screen (#355).** `Item Name` is composed from the category,
-so a signer changing one without the other would make the two disagree —
-silently, since the material a purchase order generates is keyed on the category.
-Between #355 and #367 the name was shown read-only and nothing here could change
-the item at all, which made a wrong item cost a return to the requester.
+restriction on this screen (#355).** `Item Name` is the material's name, so a
+signer changing one without the other would make the two disagree — silently,
+since the order generated links the material. Between #355 and #367 the name was
+shown read-only and nothing here could change the item at all, which made a wrong
+item cost a return to the requester.
 
-**When a row's four levels are not all settled:** the turn is refused and nothing
-is saved —
-`Pick all four levels of an item's category before saving.` **A row that arrived
-without a category and was not touched is left alone**, which is where this
-screen's rule parts from the request form's: a request is already in review by
-the time a signer sees it, and refusing the turn over a row somebody else raised
-would stop a signer editing a request they can still approve outright. Clearing a
-category counts as touching it.
+**A row raised before #723 may stay as it was.** It opens on its typed line with
+`Change` beside it, and a signer may pick a material for it or leave it: a
+request is already in review by the time a signer sees it, and refusing the turn
+over a row somebody else raised would stop a signer editing a request they can
+still approve outright. Its order is generated from its typed copies, as before.
+**A material is never taken away**: a turn that would leave a picked row naming
+none is refused with `Choose a material for every item.`, which a press on this
+form cannot reach.
 
 **When any figure on the form is not on a cent:** the turn is refused and nothing
 is saved (#308) — `Every item's quantity has to be a whole number.`, `Every item's
 unit price has to be a whole number of cents.`, or `Shipping Fee has to be a whole
 number of cents.` **This one checks every row rather than only the rows the signer
-touched**, which is where it parts from the category rule above: a figure is
+touched**, which is where it parts from the material rule above: a figure is
 carried into the order and printed for the vendor, and the box holding it is
 editable right here, so a signer refused over somebody else's row can fix it
 without returning the request.
 
-**When a row has no category to show:** the four dropdowns open empty. A row
-saved before the catalog existed says so and shows the name it was saved with; a
-row whose category the reader cleared in this session says what the item WAS
-instead, since the pickers are then the only copy of it left on screen and there
-is no undo.
 
 **When a turn failed and putting it back failed too:** a red line where the
 ordinary failure message goes, one per control — `Do not save again`,

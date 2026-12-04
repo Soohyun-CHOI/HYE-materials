@@ -123,17 +123,15 @@ const SHOWS = [
 ];
 
 /**
- * The five writes that read the job they are about to name, each before its first write. #694 — a
- * delivery's and a request's first write is the material its catalog items name, made by
- * `lib/materialIdentity.server.js:materialsNamedInCatalog` before the delivery or the request row.
- * #699 — a request's goes through `lib/gcMaterialCode.server.js:materialsForGcCodes`, which names
- * the material and keeps the GC's number for it, both before the request row. #709 — a GC-furnished
- * delivery's through `lib/gcRequest.server.js:gcFurnishedItems`, which names the material its
- * catalog rows give, before the delivery row. #674 — an invoice's, entered or edited, is the
- * invoice row.
+ * The five writes that read the job they are about to name, each before its first write. A
+ * delivery's is the delivery row: from #694 to #723 it was the material a catalog item named, made
+ * before it, and an item picks its material since, so nothing is made. #699 — a request's goes
+ * through `lib/gcMaterialCode.server.js:materialsForGcCodes`, which keeps the GC's number for the
+ * material picked before the request row. #674 — an invoice's, entered or edited, is the invoice
+ * row.
  */
 const WRITES = [
-    ["app/deliveries/new/actions.js", "createDeliveryAction", ["materialsNamedInCatalog", "gcFurnishedItems"]],
+    ["app/deliveries/new/actions.js", "createDeliveryAction", "createDelivery"],
     ["app/invoices/new/actions.js", "createInvoiceHandler", "createInvoice"],
     ["app/invoices/[invoiceId]/actions.js", "updateInvoiceHandler", "updateInvoice"],
     ["app/prs/new/actions.js", "judgeJob", null],

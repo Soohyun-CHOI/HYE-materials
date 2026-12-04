@@ -16,8 +16,9 @@ import {
 import { createEditLogEntry } from "@/lib/airtable/prEditLog";
 import { ITEM_FIELDS, ITEM_FIELD_LABELS, SHIPPING_FEE_LABEL } from "@/lib/editLogFields";
 import { createQuotation } from "@/lib/airtable/quotations";
-import { getCategoriesByLeafCode } from "@/lib/airtable/materialCategories";
-import { categoryItemFields, refuseUnsettledCategory } from "@/lib/materialCategory";
+import { getMaterialsByRecordIds } from "@/lib/airtable/materials";
+import { itemLabel, materialCopy } from "@/lib/materialIdentity";
+import { MATERIAL_PICK_COPY } from "@/lib/materialPick";
 import { confirmIngestThenDelete } from "@/lib/blobIngest";
 import { isOurBlobUrl } from "@/lib/fileSource";
 import { getCurrentTurn, getReturnTargets, computeAdvance } from "@/lib/prSigning";
@@ -166,8 +167,8 @@ async function finishTurn({ pr, turn, signers, editRequests, rollback }) {
 // Chosen over the other write paths because on the FINAL signer's turn it
 // contains the heaviest write in the app — the signer row, the PR status, then
 // generatePOForApprovedPR, which creates the PO, one PO Item per PR item, and the
-// #18 materials cache (an upsertMaterial, an upsertMaterialPrice and a
-// setPOItemMaterial per PR item). It is also the ordinary path every PR takes,
+// #18 materials cache (an upsertMaterialPrice per material ordered since
+// #723). It is also the ordinary path every PR takes,
 // unlike generatePOAction, which is the Admin retry.
 export async function approveAction(prevState, formData) {
     return withOpsLabel("approveAction", async () => {
@@ -309,7 +310,8 @@ export async function editAndContinueAction(prevState, formData) {
 
         // #674 — a signer's turn writes quantities onto a retroactive request as its requester's
         // save does, so each item is asked against what its invoice item charges beyond an order
-        // now, its unit and quantity as this turn would leave them.
+        // now, its unit and quantity as this turn would leave them — its unit is the one it was
+        // raised with, since a covering row keeps its unit through a change of material (#723).
         if (pr.invoice?.[0]) {
             const submittedById = new Map(editedItems.map((it) => [it.id, it]));
             const retroactiveRefusal = await retroactiveSaveRefusal({
@@ -318,7 +320,7 @@ export async function editAndContinueAction(prevState, formData) {
                     const submitted = submittedById.get(original.id);
                     return {
                         invoiceItemRecordId: original.invoiceItem?.[0] || "",
-                        unit: submitted?.unit ?? original.unit,
+                        unit: original.unit,
                         qty: submitted ? parseFloat(submitted.qty) : original.qty,
                     };
                 }),
@@ -326,60 +328,64 @@ export async function editAndContinueAction(prevState, formData) {
             if (retroactiveRefusal) return { error: retroactiveRefusal };
         }
 
-        // #367 — the four levels every row picked, resolved to category records
-        // in ONE query for the whole submission rather than one per item, the
-        // same shape and the same builder `createPRAction` uses. A turn that
-        // touched no category still costs it; a turn on a request whose rows are
-        // all category-less costs nothing, since the builder short-circuits an
-        // empty list before it reaches the base.
-        const categoriesByCode = await getCategoriesByLeafCode(
-            editedItems.map((it) => it.categoryCodes?.[3] || "")
+        // #723 — the materials this turn moves a row to, read by id in ONE query
+        // for the whole submission rather than one per item. A row left on its
+        // material asks nothing, so a turn that changed no material reads none.
+        const movedMaterialIds = [
+            ...new Set(
+                editedItems
+                    .filter((it) => it.materialRecordId && it.materialRecordId !== originalById[it.id]?.material?.[0])
+                    .map((it) => it.materialRecordId)
+            ),
+        ];
+        const materialsById = new Map(
+            (movedMaterialIds.length ? await getMaterialsByRecordIds(movedMaterialIds) : []).map((m) => [m.id, m])
         );
 
         // Diff submitted values against what's actually on record — only
         // fields that really changed get an Edit Log entry and a write,
         // matching Edit Log's per-field granularity (docs/notes/data-model.md).
         const changes = []; // { itemId, field, oldValue, newValue }
-        // itemId -> the `Category` + `Item Name` pair to write with it, for the
-        // rows whose pick actually moved. Built by `categoryItemFields` so the
-        // two values come from one expression and cannot be written apart.
-        const categoryWrites = new Map();
+        // itemId -> the link and the copies to write with it, for the rows whose
+        // material actually moved. Built by `materialCopy` so the link, the name
+        // and the unit come from one expression and cannot be written apart.
+        const materialWrites = new Map();
         for (const submitted of editedItems) {
             const original = originalById[submitted.id];
             if (!original) continue;
 
-            const chosen = submitted.categoryCodes || [];
-            const resolved = categoriesByCode.get(chosen[3] || "") ?? null;
-            const storedCategoryId = original.category?.[0] ?? null;
-            // Refused BEFORE the try, with nothing written yet — a half-picked
-            // category is not a category, and a cleared one is not "leave it as
-            // it was". `lib/materialCategory.js` carries why this rule is not
-            // `createPRAction`'s stricter one.
-            const refusal = refuseUnsettledCategory({
-                chosen,
-                hadCategory: Boolean(storedCategoryId),
-                resolved,
-            });
-            if (refusal) return { error: refusal.text };
+            const storedMaterialId = original.material?.[0] ?? null;
+            const pickedMaterialId = submitted.materialRecordId || null;
+            // Refused BEFORE the try, with nothing written yet. A row may stay as it
+            // was — a row from before the catalog links no material and may be left
+            // so — but a material is not taken away, and one that names no row of the
+            // catalog is not one a picker offered. Both reach here only by a direct
+            // call or a catalog row gone while the form was open.
+            const picked = pickedMaterialId && pickedMaterialId !== storedMaterialId ? materialsById.get(pickedMaterialId) : null;
+            if ((storedMaterialId && !pickedMaterialId) || (picked !== null && !picked?.materialId)) {
+                return { error: MATERIAL_PICK_COPY.unpicked };
+            }
 
-            const categoryChanged = Boolean(resolved) && resolved.recordId !== storedCategoryId;
-            if (categoryChanged) categoryWrites.set(submitted.id, categoryItemFields(resolved));
+            if (picked) {
+                const { unit, ...copy } = materialCopy(picked);
+                materialWrites.set(submitted.id, { ...copy, unit: original.invoiceItem?.[0] ? original.unit : unit });
+            }
 
             for (const field of ITEM_FIELDS) {
-                if (field === "category") {
-                    // THE VALUES ARE THE TWO NAMES, NOT THE TWO CODES. `Field`
+                if (field === "material") {
+                    // THE VALUES ARE THE TWO NAMES, NOT THE TWO RECORD IDS. `Field`
                     // names what changed and the values are what a reader knows
-                    // the item by — and the old one is `Item Name` precisely
-                    // because it is the frozen copy of the old label, so this
-                    // costs no read and states what the document actually said.
-                    // A row that predates the catalog carries a typed name
+                    // the item by — and the old one is the item's own line because
+                    // its copies are the frozen copy of the old name, so this costs
+                    // no read and states what the document actually said. A row
+                    // from before the catalog reads its typed name, size and maker
                     // there, which is still the honest answer to "what was it".
-                    if (categoryChanged) {
+                    if (picked) {
                         changes.push({
                             itemId: submitted.id,
                             field,
-                            oldValue: original.itemName,
-                            newValue: resolved.label,
+                            oldValue: itemLabel(original),
+                            newValue: picked.materialName,
                         });
                     }
                     continue;
@@ -484,22 +490,22 @@ export async function editAndContinueAction(prevState, formData) {
             // any Quotation link change), but one PR Edit Log entry per changed
             // field — Quotation link changes aren't logged (its `Field`
             // is a fixed select without a Quotation option, and this is a
-            // linking correction, not a value edit the way Category/Qty/
+            // linking correction, not a value edit the way Material/Qty/
             // etc. are). Since #181 that select has no `typecast` behind it, so
             // logging one would now fail the write rather than mint an option.
             //
-            // #367 — THE CATEGORY IS THE ONE CHANGE WHOSE FIELD IS NOT ITS OWN
-            // VALUE. Its log row carries the two names; what the record takes is
-            // the link AND the name composed from it, which is why it is spliced
-            // in from `categoryWrites` rather than read off the change. Both land
-            // in this one update, so no write of this turn can leave `Category`
-            // and `Item Name` describing different things.
+            // #367, #723 — THE MATERIAL IS THE ONE CHANGE WHOSE FIELD IS NOT ITS
+            // OWN VALUE. Its log row carries the two names; what the record takes
+            // is the link AND the copies taken from it, which is why they are
+            // spliced in from `materialWrites` rather than read off the change.
+            // All land in this one update, so no write of this turn can leave
+            // `Material` and `Item Name` describing different things.
             for (const itemId of touchedItemIds) {
                 const itemChanges = changes.filter((c) => c.itemId === itemId);
                 const fields = Object.fromEntries(
-                    itemChanges.filter((c) => c.field !== "category").map((c) => [c.field, c.newValue])
+                    itemChanges.filter((c) => c.field !== "material").map((c) => [c.field, c.newValue])
                 );
-                if (categoryWrites.has(itemId)) Object.assign(fields, categoryWrites.get(itemId));
+                if (materialWrites.has(itemId)) Object.assign(fields, materialWrites.get(itemId));
                 if (quotationLinkChanges.has(itemId)) {
                     fields.quotationRecordId = quotationLinkChanges.get(itemId).newQuotationId;
                 }
@@ -577,15 +583,15 @@ export async function editAndContinueAction(prevState, formData) {
                         unitPrice: original.unitPrice ?? null,
                         remark: original.remark ?? "",
                         quotationRecordId: original.quotation?.[0] || null,
-                        // #367 — RESTORED BESIDE THE NAME BECAUSE THEY WENT IN
-                        // TOGETHER. Leaving it out would put back the item's old
-                        // name over the new category, which is exactly the
-                        // disagreement this issue exists to make impossible —
-                        // and the rollback would report success. `|| null`
-                        // rather than `?? ""` for the same reason as the
-                        // quotation above: a row that had no category is cleared
-                        // back to none rather than left holding this turn's.
-                        categoryRecordId: original.category?.[0] || null,
+                        // #367, #723 — RESTORED BESIDE THE NAME BECAUSE THEY WENT
+                        // IN TOGETHER. Leaving it out would put back the item's
+                        // old name over the new material, which is exactly the
+                        // disagreement #367 exists to make impossible — and the
+                        // rollback would report success. `|| null` rather than
+                        // `?? ""` for the same reason as the quotation above: a
+                        // row that had no material is cleared back to none rather
+                        // than left holding this turn's.
+                        materialRecordId: original.material?.[0] || null,
                     })
                 );
             }

@@ -84,7 +84,6 @@ const SECTION_OF_ROUTE = {
     // section owns an address that names nothing.
     "/[...address]": null,
     "/addresses/new": null,
-    "/admin/categories/new": null,
     "/admin/jobs/divisions": null,
     "/admin/jobs/new": null,
     "/admin/vendors/new": null,

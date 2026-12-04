@@ -32,7 +32,8 @@ import {
     getDraftsByRequester,
 } from "../../lib/airtable/purchaseRequests.js";
 import { createItem } from "../../lib/airtable/prItems.js";
-import { resolveVerifyCategories } from "./_categories.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
+import { materialCopy } from "../../lib/materialIdentity.js";
 import { generatePOForApprovedPR } from "../../lib/poGeneration.js";
 import {
     getPOsExceptWithdrawn,
@@ -59,13 +60,11 @@ function check(label, actual, expected) {
 // order. POs before PRs: a PO links its PR, so the other order leaves a dangling
 // link for as long as the loop takes.
 //
-// No Materials bucket, and that is measured rather than assumed. Both POs here
-// come from generatePOForApprovedPR, which does write the item axis as a side
-// effect (#18) — but these PRs carry NO Vendor, so refreshMaterialsCacheForPO
-// returns `skippedAll: "no Vendor on the PR"` before writing an identity row, a
-// price row or an ordered item's `Material` link. Both PRs' items also pass no `unit`,
-// which the cache's unit-less rule would skip anyway. Measured on the base: 0
-// Materials named "__verify-133".
+// No price rows to delete. Both POs here come from generatePOForApprovedPR, which
+// does write the item axis as a side effect (#18) — but these PRs carry NO Vendor,
+// so refreshMaterialsCacheForPO returns `skippedAll: "no Vendor on the PR"` before
+// writing one. Each ordered item still links the catalog material its request item
+// names (#723), and a catalog row is reference data that no run makes or deletes.
 const fixtures = createFixtures({
     tag: "V133",
     buckets: [
@@ -91,10 +90,9 @@ const fixtures = createFixtures({
     ],
 });
 const TAG = fixtures.TAG;
-// #356 — identity is Category + Size + Maker + Unit, so a fixture item carries one even
-// where this script never looks at the item axis: without it PO generation
-// reports `no Category` and the ordered item is never linked to a material.
-const CATEGORY = (await resolveVerifyCategories())[0];
+// #723 — a request item names a catalog material, so a fixture item names one even
+// where this script never looks at the item axis, as every submitted one does.
+const MATERIAL = (await resolveVerifyMaterials())[0];
 const track = fixtures.track;
 
 let complete = false;
@@ -116,8 +114,7 @@ try {
     await createItem({
         prRecordId: a.id,
         prId: a.prId,
-        itemName: "__verify-133",
-        categoryRecordId: CATEGORY.recordId,
+        ...materialCopy(MATERIAL),
         qty: 1,
         unitPrice: 1,
     });
@@ -133,8 +130,7 @@ try {
     await createItem({
         prRecordId: b.id,
         prId: b.prId,
-        itemName: "__verify-133",
-        categoryRecordId: CATEGORY.recordId,
+        ...materialCopy(MATERIAL),
         qty: 1,
         unitPrice: 1,
     });

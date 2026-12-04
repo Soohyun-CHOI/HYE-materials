@@ -20,16 +20,17 @@
 //      two-tab way to produce it.
 //
 // KEPT, NOT DELETED, like the rest of scripts/demo/ — this is browsable fixture
-// data, not a test's own fixtures. Re-running is safe: it checks for its own
-// Materials rows first and skips if they are there.
+// data, not a test's own fixtures. Re-running is safe: it checks whether a request
+// item already names its first material and skips if one does.
 //
 // Run from the repo root:
 //   node --env-file=.env.local --experimental-loader ./scripts/esm-ext-loader.mjs scripts/demo/seed_over_delivery_165.mjs
 //
 // Reuses (never modifies) the 26-DEMO-01 job, its Unit 2 Piping, and the
 // "Gulf Coast Valve & Fitting" vendor from seed_demo_fixtures.mjs. Creates PRs + PR Items,
-// POs + PO Items through the REAL approve-and-generate flow — which is what gives
-// each ordered item its `Material` link (#18), the thing allocation matches on — plus
+// POs + PO Items through the REAL approve-and-generate flow — which is what carries
+// each request item's catalog material onto its ordered item as the `Material` link
+// (#723), the thing allocation matches on — plus
 // one Delivery for scenario B. Nothing is uploaded to Vercel Blob, so the seeded
 // delivery has no packing-list photo; every delivery you enter yourself will.
 
@@ -42,18 +43,18 @@ import { deliveryAddressFor } from "./_delivery_address.mjs";
 import { createDeliveryItem } from "../../lib/airtable/deliveryItems.js";
 import { getDeliveryCandidates } from "../../lib/deliveryAllocation.server.js";
 import { planDelivery } from "../../lib/deliveryAllocation.js";
-import { getMaterialByKey } from "../../lib/airtable/materials.js";
 import { getAllJobs, getJobByRecordId } from "../../lib/airtable/jobs.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { base, TABLES } from "../../lib/airtable/client.js";
 import { userName } from "../../lib/userName.js";
 import {
-    SEED_CATEGORIES,
-    assertItemsHaveCategories,
-    itemForCategory,
-    resolveSeedCategories,
-} from "./_seed_categories.mjs";
+    SEED_MATERIALS,
+    assertItemsHaveMaterials,
+    hasBeenOrdered,
+    itemForMaterial,
+    resolveSeedMaterials,
+} from "./_seed_materials.mjs";
 import { refusesLiveBase } from "./_testBaseOnly.mjs";
 
 if (refusesLiveBase({ script: "seed_over_delivery_165" })) process.exit(1);
@@ -61,15 +62,23 @@ if (refusesLiveBase({ script: "seed_over_delivery_165" })) process.exit(1);
 const JOB_CODE = "26-DEMO-01";
 const VENDOR_NAME = "Gulf Coast Valve & Fitting";
 
-// A CATEGORY RATHER THAN A TYPED NAME SINCE #358, and the `165-DEMO ` prefix went
-// with the name it prefixed. This seed's codes come from a level-1 branch no other
-// seed draws from, which is what now keeps its two materials out of the other
-// seeds' delivery candidates — the job the prefix used to do, without putting a
-// marker on any screen.
-const CATEGORIES = await resolveSeedCategories(SEED_CATEGORIES["seed_over_delivery_165.mjs"]);
-const [PIPE_CODE, ELBOW_CODE] = SEED_CATEGORIES["seed_over_delivery_165.mjs"];
-const PIPE = itemForCategory(CATEGORIES.get(PIPE_CODE), { size: '2"', unit: "EA" });
-const ELBOW = itemForCategory(CATEGORIES.get(ELBOW_CODE), { size: '3"', unit: "PCS" });
+// A CATALOG MATERIAL RATHER THAN A TYPED NAME SINCE #723, and the `165-DEMO ` prefix
+// went with the name it prefixed (#358). This seed's materials are in no other seed's
+// slice, which is what keeps them out of the other seeds' delivery candidates — the
+// job the prefix used to do, without putting a marker on any screen.
+//
+// EACH UNIT IS ITS MATERIAL'S. The pipe is counted in feet and the elbow each, so the
+// excess the guide expects is in those units; until #723 a scenario chose its own, and
+// the elbow was ordered in PCS, which no catalog material is counted in. Nothing in
+// either scenario turns on the unit — the rule under test is where an excess attaches.
+const IDS = SEED_MATERIALS["seed_over_delivery_165.mjs"];
+const MATERIALS = await resolveSeedMaterials(IDS);
+const [PIPE_MATERIAL, ELBOW_MATERIAL] = IDS.map((id) => MATERIALS.get(id));
+const PIPE = itemForMaterial(PIPE_MATERIAL);
+const ELBOW = itemForMaterial(ELBOW_MATERIAL);
+// What the delivery form's item list calls each (`lib/deliveryAllocation.js:itemOptionLabel`).
+const PIPE_LABEL = `${PIPE.itemName} (${PIPE.unit})`;
+const ELBOW_LABEL = `${ELBOW.itemName} (${ELBOW.unit})`;
 const seededPRRecordIds = [];
 
 console.log("=".repeat(72));
@@ -95,10 +104,9 @@ console.log(`vendor   ${vendor.vendorName}`);
 console.log(`as       ${userName(requester)} <${requester.email}>`);
 
 // --- skip if already seeded --------------------------------------------------
-const already = await getMaterialByKey(PIPE).catch(() => null);
-if (already) {
-    console.log(`\nAlready seeded — "${PIPE.itemName}" exists on the item axis. Nothing created.`);
-    console.log("Delete those Materials rows by hand if you want a clean re-seed.");
+if (hasBeenOrdered(PIPE_MATERIAL)) {
+    console.log(`\nAlready seeded — a request already orders "${PIPE.itemName}". Nothing created.`);
+    console.log("Delete the 165-DEMO requests and what they ordered by hand if you want a clean re-seed.");
     printGuide(await describeSeeded());
     process.exit(0);
 }
@@ -115,10 +123,7 @@ async function makeOrder({ item, qty, unitPrice, remark }) {
     await createItem({
         prRecordId: pr.id,
         prId: pr.prId,
-        itemName: item.itemName,
-        categoryRecordId: item.categoryRecordId,
-        size: item.size,
-        unit: item.unit,
+        ...item,
         qty,
         unitPrice,
         remark: remark || "",
@@ -160,7 +165,6 @@ for (const [key, id] of [["poA1", poA1], ["poA2", poA2], ["poB1", poB1], ["poB2"
 // Through the production allocation, so the fixture is what the app would have
 // written rather than something hand-shaped.
 console.log("\nDelivering scenario B in full, so nothing is left undelivered:");
-const elbowMaterial = await getMaterialByKey(ELBOW);
 const candidates = await getDeliveryCandidates([await getJobByRecordId(job.id)]);
 // #679 — where it stands narrows a plan naming no order; these orders record no address, so
 // both may take it there.
@@ -168,7 +172,7 @@ const deliveryAt = await deliveryAddressFor(job.id);
 const fillPlan = planDelivery({
     orderedItems: candidates.orderedItems,
     vendorRecordId: vendor.id,
-    materialRecordId: elbowMaterial.id,
+    materialRecordId: ELBOW_MATERIAL.id,
     addressRecordId: deliveryAt,
     qty: 10,
 });
@@ -190,9 +194,12 @@ for (const row of fillPlan.rows) {
         deliveryRecordId: delivery.id,
         deliveryId: delivery.deliveryId,
         poItemRecordId: row.orderedItem.id,
-        materialRecordId: elbowMaterial.id,
+        materialRecordId: ELBOW_MATERIAL.id,
+        // A candidate carries the copy the delivery form writes already
+        // (`orderedItemText`, #723).
         itemName: row.orderedItem.itemName,
         size: row.orderedItem.size,
+        maker: row.orderedItem.maker,
         unit: row.orderedItem.unit,
         qty: row.qty,
         overDelivered: row.over,
@@ -201,8 +208,8 @@ for (const row of fillPlan.rows) {
 }
 console.log(`  delivery ${delivery.deliveryId}`);
 
-// Both scenarios mean to carry a category, so the number is 0 (#358).
-await assertItemsHaveCategories({ prRecordIds: seededPRRecordIds, allowMissing: 0 });
+// Both scenarios mean to name a material, so the number is 0 (#723).
+await assertItemsHaveMaterials({ prRecordIds: seededPRRecordIds, allowMissing: 0 });
 
 printGuide({ ...ids, deliveryId: delivery.deliveryId });
 
@@ -231,11 +238,11 @@ Start the dev server (npm run dev) and open  /deliveries/new
 Pick job "${JOB_CODE}" and vendor "${VENDOR_NAME}" for all three.
 
 A. OVER-DELIVERY ACROSS TWO ORDERS — the case #165 is about
-   Item "${PIPE.itemName} ${PIPE.size} (${PIPE.unit})", quantity 25. Leave the PO number blank.
+   Item "${PIPE_LABEL}", quantity 25. Leave the PO number blank.
    Two orders of 10 are open (${o.poA1}, ${o.poA2}), so 20 is absorbed and
    5 is excess. Expect two messages:
      - spans 2 purchase orders, recorded as 2 rows
-     - 5 EA more than the 20 still undelivered on ${o.poA2}, recorded
+     - 5 ${PIPE.unit} more than the 20 still undelivered on ${o.poA2}, recorded
        against it and flagged as over-delivery
    Under #162 the second one said the excess could NOT be attributed to
    any one order. It names ${o.poA2} now — the last order filled.
@@ -244,10 +251,10 @@ A. OVER-DELIVERY ACROSS TWO ORDERS — the case #165 is about
    Exceeding the ordered quantity is the intended shape, not a defect.
 
 B. NOTHING OUTSTANDING — the second branch of the rule
-   Item "${ELBOW.itemName} ${ELBOW.size} (${ELBOW.unit})", quantity 3. PO number blank.
+   Item "${ELBOW_LABEL}", quantity 3. PO number blank.
    Both Elbow orders (${o.poB1}, ${o.poB2}) are already fully delivered,
    so nothing can absorb it. Expect:
-     - everything ordered is already recorded as delivered, so all 3 PCS
+     - everything ordered is already recorded as delivered, so all 3 ${ELBOW.unit}
        will be flagged as over-delivery and recorded against ${o.poB2}
    ${o.poB2} is the MOST RECENT of the two, which is what "the end of the
    fill order" means when the delivery filled nothing.
@@ -260,13 +267,13 @@ C. BLOCKED — reachable at SUBMIT only, and it takes two tabs
 
    What IS reachable is the withdrawal race the action exists for:
      1. Tab 1 — /deliveries/new. Tick the PO box, type ${o.poA2}, pick
-        "${PIPE.itemName} ${PIPE.size} (${PIPE.unit})", quantity 5, attach a photo. Do not submit.
+        "${PIPE_LABEL}", quantity 5, attach a photo. Do not submit.
      2. Tab 2 — /pos/${o.poA2}. Withdraw it. (You are the requester on
         its PR, which is who may withdraw.)
      3. Back in tab 1, submit. The action re-reads, the withdrawn PO's
         ordered item stops counting as ordered, and nothing is left to attach to.
         Expect a form-level error, not a row preview:
-          - Nothing on this job orders ${PIPE.itemName} ${PIPE.size} (${PIPE.unit}) from this
+          - Nothing on this job orders ${PIPE.itemName} from this
             vendor, so there is no order to record it against.
    Before #165 that submit wrote a row with no PO Item link and blank
    item name — invisible on the invoice axis, which is the whole issue.

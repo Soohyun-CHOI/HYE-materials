@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { upload } from "@vercel/blob/client";
-import CategoryPicker from "@/app/components/CategoryPicker";
+import MaterialPicker from "@/app/components/MaterialPicker";
 import { refuseOversizeUpload } from "@/lib/uploadLimit";
 import { createDeliveryAction } from "./actions";
 import {
@@ -23,11 +23,10 @@ import {
     deliveryAddressDefault,
     describeDeliveredElsewhere,
 } from "@/lib/deliveryAddress";
-import { LINK_COPY, NO_ORDER_COPY, noOrderItemKey, noOrderItemNaming, orderedMaterialKeys } from "@/lib/deliveryLink";
+import { LINK_COPY, NO_ORDER_COPY, noOrderItemNaming, orderedMaterialIds } from "@/lib/deliveryLink";
 import { GC_COPY, GC_FURNISHED_COPY, gcDeliveryPreview } from "@/lib/gcRequest";
 import { addressesOnJob } from "@/lib/jobAddresses";
 import { qtyText } from "@/lib/materialStock";
-import { CANONICAL_UNITS } from "@/lib/units";
 
 // EVERY IMPORT HERE MUST BE CLIENT-SAFE. lib/deliveryAllocation.js imports only
 // lib/poItemQty.js, which imports nothing, so neither reaches lib/airtable/. That
@@ -40,13 +39,14 @@ import { CANONICAL_UNITS } from "@/lib/units";
 // scripts/tests/offline/client-import-safety.mjs now fails on any such import.
 
 // #277 — A ROW IS ONE OF TWO KINDS. `order` picks a material from the vendor's orders on the job,
-// as every row did; `noOrder` names one through the catalog, as `/prs/new` names an item, and is
-// recorded with no order for the office to link (`lib/deliveryLink.js`).
+// as every row did; `noOrder` picks one from the catalog, as `/prs/new` does (#723), into `picked`
+// — the picker's `{ id, materialName, unit }` — and is recorded with no order for the office to link
+// (`lib/deliveryLink.js`).
 // #679 — `orderChoice` is what the recorder chose where the row's orders ship elsewhere: an
 // order's record id, `NONE`, or "" for nothing yet. Read only while the row asks for it.
 // #709 — `requested` picks a material requested from the GC on a GC-furnished delivery, which
-// names every other material through the catalog as a `noOrder` row.
-const EMPTY_ROW = { mode: "order", materialRecordId: "", qty: "", orderChoice: "", codes: ["", "", "", ""], size: "", maker: "", unit: "" };
+// picks every other material from the catalog as a `noOrder` row.
+const EMPTY_ROW = { mode: "order", materialRecordId: "", qty: "", orderChoice: "", picked: null };
 const NONE = "none";
 const NO_ORDER_ROW = { ...EMPTY_ROW, mode: "noOrder" };
 const REQUESTED_ROW = { ...EMPTY_ROW, mode: "requested" };
@@ -82,18 +82,18 @@ const NO_GC_REQUESTS = { key: "", status: "idle", requests: [], delivered: {}, m
  *
  * AN ITEM NO ORDER HAS IS RECORDED WITH NO ORDER (#277). The vendor is any vendor, since
  * material can come from one no order on the job names, and a row the vendor's orders do
- * not list is named through the catalog after `Record without an order` — or from the start
- * where the vendor has no order on the job. The catalog and every material's key are read
- * when the first such row appears (`GET /api/deliveries/catalog`), so a delivery recorded
- * against its orders costs what it did.
+ * not list is picked from the catalog after `Record without an order` — or from the start
+ * where the vendor has no order on the job. The picker reads the catalog when it is first
+ * opened (`GET /api/material-catalog`, #723), so a delivery recorded against its orders
+ * costs what it did.
  *
  * SENT FROM `onSubmit` IN A TRANSITION SINCE #277, not as the form's `action`: React 19's form
  * action resets controlled choices when it returns (#675), and a refusal would have emptied
- * every row's category and unit.
+ * every row's material.
  *
  * A GC-FURNISHED DELIVERY (#694) IS CHOSEN UNDER THE JOB. Material the GC furnishes comes from no
  * vendor of ours and on no order, so the choice takes the PO number and the vendor off the form and
- * makes every row one named through the catalog, as an item recorded with no order is — with none
+ * makes every row one picked from the catalog, as an item recorded with no order is — with none
  * of that item's sentences, since nobody is asked to link it. It goes into stock where it was
  * delivered and fills the job's requests to GC (`lib/gcRequest.js`).
  *
@@ -104,8 +104,8 @@ const NO_GC_REQUESTS = { key: "", status: "idle", requests: [], delivered: {}, m
  * requests to the GC are read once it is known (`GET /api/deliveries/gc-requests`), a row picks a
  * material with something not yet received, and its preview pours the quantity by the fill the
  * screens read once it is recorded (`gcDeliveryPreview`) — the requests made by the received date,
- * oldest first, the rest into stock without a request to GC. Material nobody requested is named
- * through the catalog, as an item with no order is, the catalog read only once a row needs it.
+ * oldest first, the rest into stock without a request to GC. Material nobody requested is picked
+ * from the catalog, as an item with no order is.
  *
  * THE PHOTO IS OPTIONAL (#700). Material can come with no packing list, or before anyone can
  * photograph one, and a delivery is recorded either way; one can be attached later on its edit
@@ -166,7 +166,7 @@ export default function DeliveryForm({
     const gcList = gcRequests.key === gcRequestsKey ? gcRequests : NO_GC_REQUESTS;
     const gcOptions = gcList.materials;
     const gcOptionByMaterial = useMemo(() => new Map(gcList.materials.map((o) => [o.materialRecordId, o])), [gcList.materials]);
-    /** Whether the GC has nothing requested still to receive on the job, so every row is named through the catalog. */
+    /** Whether the GC has nothing requested still to receive on the job, so every row is picked from the catalog. */
     const gcNothingOpen = gcList.status === "ready" && gcOptions.length === 0;
 
     // Everything below narrows within the selected job's ordered items, so no
@@ -312,43 +312,17 @@ export default function DeliveryForm({
         gcOptions.length > 0 &&
         new Set(rows.filter((r) => r.mode === "requested").map((r) => r.materialRecordId).filter(Boolean)).size >= gcOptions.length;
 
-    // #277 — THE CATALOG, READ ONCE THE FIRST ROW IS RECORDED WITH NO ORDER. Every material's key
-    // comes with it, so the row can say the design's first sentence only where no order on the
-    // job, from any vendor, holds the item.
-    // #709 — on a GC-furnished delivery, once a row names material nobody requested.
-    const needsCatalog = (gcFurnished ? Boolean(gcRecordId) : Boolean(effectiveVendorId)) && rows.some((row) => modeOf(row) === "noOrder");
-    const [catalog, setCatalog] = useState({ status: "idle", categories: [], keyById: new Map() });
-    useEffect(() => {
-        if (!needsCatalog || catalog.status !== "idle") return;
-        setCatalog((prev) => ({ ...prev, status: "loading" }));
-        fetch("/api/deliveries/catalog")
-            .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-            .then(({ categories, materials }) =>
-                setCatalog({ status: "ready", categories, keyById: new Map(materials.map((m) => [m.id, m.key])) })
-            )
-            .catch(() => setCatalog({ status: "error", categories: [], keyById: new Map() }));
-    }, [needsCatalog, catalog.status]);
-    const orderedKeys = useMemo(
-        () => orderedMaterialKeys(jobOrderedItems, catalog.keyById),
-        [jobOrderedItems, catalog.keyById]
-    );
+    // #277 — the materials the job's orders hold, from any vendor, so a row recorded with no order says
+    // the design's first sentence only where none holds the item; by record id since #723.
+    const orderedIds = useMemo(() => orderedMaterialIds(jobOrderedItems), [jobOrderedItems]);
 
-    // #709 — WHICH MATERIAL A GC-FURNISHED ROW FILLS REQUESTS FOR: the one it picked, or, for a row named
-    // through the catalog, a material the job requested from the GC that it names after all — the fill
-    // reads a delivery's material and never how its row was chosen, so the preview says so too.
-    const gcRequestedByKey = useMemo(() => {
-        const byKey = new Map();
-        for (const materialRecordId of Object.keys(gcList.delivered ?? {})) {
-            const key = catalog.keyById.get(materialRecordId);
-            if (key) byKey.set(key, materialRecordId);
-        }
-        return byKey;
-    }, [gcList.delivered, catalog.keyById]);
+    // #709 — WHICH MATERIAL A GC-FURNISHED ROW FILLS REQUESTS FOR: the one it picked from the requests, or,
+    // for a row picked from the catalog, the same material where the job requested it from the GC after
+    // all — the fill reads a delivery's material and never how its row was chosen, so the preview says so too.
     function gcMaterialOf(row) {
         if (modeOf(row) === "requested") return row.materialRecordId;
-        const naming = noOrderNaming(row);
-        if (!naming.categoryCode || !row.unit) return "";
-        return gcRequestedByKey.get(noOrderItemKey({ categoryCode: naming.categoryCode, size: row.size, maker: row.maker, unit: row.unit })) ?? "";
+        const id = row.picked?.id ?? "";
+        return id && Object.hasOwn(gcList.delivered ?? {}, id) ? id : "";
     }
     // One preview per material, over every row of it, said on its first row — the action's one item.
     const gcPreviews = new Map();
@@ -368,17 +342,13 @@ export default function DeliveryForm({
         }
     }
 
-    /** What a row recorded with no order holds: its leaf code, its sentence and what it lacks. */
+    /** What a row recorded with no order holds: its line, its sentence and what it lacks. */
     function noOrderNaming(row) {
         return noOrderItemNaming({
-            categories: catalog.categories,
-            codes: row.codes,
-            size: row.size,
-            maker: row.maker,
-            unit: row.unit,
+            material: row.picked,
             qty: row.qty,
             jobCode: selectedJob?.jobCode ?? "",
-            orderedKeys,
+            orderedIds,
         });
     }
 
@@ -444,6 +414,12 @@ export default function DeliveryForm({
     function recordWithoutOrder(index) {
         setRows((prev) => prev.map((r, i) => (i === index ? { ...NO_ORDER_ROW, qty: r.qty } : r)));
     }
+    // #723 — the material a row recorded with no order picked, which says its line and its unit.
+    function pickNoOrder(index, material) {
+        setRows((prev) =>
+            prev.map((r, i) => (i === index ? { ...r, picked: { id: material.id, materialName: material.materialName, unit: material.unit } } : r))
+        );
+    }
     function removeRow(index) {
         setRows((prev) => (prev.length === 1 ? prev : prev.filter((_, i) => i !== index)));
     }
@@ -464,9 +440,8 @@ export default function DeliveryForm({
         }
     }
 
-    // #277 — what each row sends: a material and a quantity for a row on the vendor's orders, the
-    // leaf code, size, maker, unit and quantity for one recorded with no order, which the action
-    // resolves to a material. A row is filled when it lacks nothing; one begun and not finished
+    // #277 — what each row sends: a material and a quantity, for a row on the vendor's orders and
+    // for one recorded with no order alike (#723), the action reading the second's material by id. A row is filled when it lacks nothing; one begun and not finished
     // holds the button, as it did.
     // #679 — a row whose orders ship elsewhere is filled once the recorder has chosen, and sends the
     // choice: the action honors it as this preview did, and plans nothing else for the row.
@@ -497,8 +472,8 @@ export default function DeliveryForm({
             row,
             naming,
             filled: naming.lack === null,
-            begun: row.codes.some(Boolean) || row.qty !== "" || Boolean(row.size || row.maker || row.unit),
-            sent: { noOrder: true, categoryCode: naming.categoryCode, size: row.size, maker: row.maker, unit: row.unit, qty: row.qty },
+            begun: Boolean(row.picked) || row.qty !== "",
+            sent: { noOrder: true, materialRecordId: row.picked?.id ?? "", qty: row.qty },
         };
     });
     const filledRows = sentRows.filter((r) => r.filled).map((r) => r.sent);
@@ -848,54 +823,31 @@ export default function DeliveryForm({
                             );
                         }
 
-                        // #277 — AN ITEM RECORDED WITH NO ORDER, named as `/prs/new` names one:
-                        // the catalog's four levels, then the size, maker and unit the packing
-                        // list gives, then how much. Its sentence is the design's 2a, said once
-                        // the item is named, and its first half only where no order on the job
-                        // holds the item (`noOrderSentence`).
+                        // #277 — AN ITEM RECORDED WITH NO ORDER, picked as `/prs/new` picks one
+                        // (#723): the catalog's material, its unit with it, then how much. Its
+                        // sentence is the design's 2a, said once the item is named, and its first
+                        // half only where no order on the job holds the item (`noOrderSentence`).
                         // #709 — and on a GC-furnished delivery, material nobody requested from the GC,
-                        // named the same way and with no number: one the job did request after all fills
+                        // picked the same way and with no number: one the job did request after all fills
                         // its requests as a picked one would, so its preview is said too.
                         if (modeOf(row) === "noOrder") {
                             const { naming } = sentRows[i];
                             return (
                                 <div key={i} className="rounded border border-zinc-200 p-3">
-                                    <CategoryPicker
-                                        categories={catalog.categories}
-                                        codes={row.codes}
-                                        onChange={(codes) => updateRow(i, "codes", codes)}
+                                    <MaterialPicker
+                                        value={row.picked}
+                                        onChange={(material) => pickNoOrder(i, material)}
+                                        label={`item ${i + 1}`}
                                     />
-                                    {catalog.status === "error" && (
-                                        <p className="mt-1 text-xs text-red-700">{NO_ORDER_COPY.catalogFailed}</p>
-                                    )}
                                     <div className="mt-2 flex gap-3">
                                         <input
-                                            aria-label={`Size, item ${i + 1}`}
-                                            placeholder="Size"
-                                            value={row.size}
-                                            onChange={(e) => updateRow(i, "size", e.target.value)}
-                                            className={inputClass}
-                                        />
-                                        <input
-                                            aria-label={`Maker, item ${i + 1}`}
-                                            placeholder="Maker"
-                                            value={row.maker}
-                                            onChange={(e) => updateRow(i, "maker", e.target.value)}
-                                            className={inputClass}
-                                        />
-                                        <select
                                             aria-label={`Unit, item ${i + 1}`}
-                                            value={row.unit}
-                                            onChange={(e) => updateRow(i, "unit", e.target.value)}
-                                            className={inputClass}
-                                        >
-                                            <option value="">Unit</option>
-                                            {CANONICAL_UNITS.map((u) => (
-                                                <option key={u} value={u}>
-                                                    {u}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            placeholder="Unit"
+                                            value={row.picked?.unit ?? ""}
+                                            readOnly
+                                            disabled
+                                            className={`${inputClass} disabled:opacity-50`}
+                                        />
                                         <input
                                             aria-label={`Qty, item ${i + 1}`}
                                             placeholder="Qty"

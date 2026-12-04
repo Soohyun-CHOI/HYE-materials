@@ -15,7 +15,7 @@ Each module this area owns, with what it owns — moved here from CLAUDE.md's Se
 - `app/components/keyboardViewport.js` — `KEYBOARD_VIEWPORT`, what every screen drawing the foot bar asks of a phone's keyboard (#495), held by `offline/keyboard-viewport.mjs`, and how far a keyboard covers the page, and when (#568).
 - `app/components/useKeyboardCover.js` — that cover read from the browser, for the foot bar and a sheet alike (#568).
 - `app/components/sheetDrag.js` — what closes a phone sheet by its handle (#580): a tap on it and a drag down, judged from the touch. **A sheet that draws a handle is dragged, and its handle is the close a screen reader reaches.**
-- `app/components/CategoryPicker.js` — the four-level category control, on both screens that reach an item (#367). No state and no sentence of its own.
+- `app/components/MaterialPicker.js` — the material control on every screen that names one (#723): its opener, and the dialog's two steps as Add items' are — a search over the catalog's descriptions under a category chip, then the levels among the rows under the one picked. What it offers and says is `lib/materialPick.js`'s; the catalog comes from `GET /api/material-catalog`. The HQ tree's four-level control, `CategoryPicker.js` (#367), went with the tree.
 - `app/components/DeliveryStatusMarks.js` — `StatusChip`, and `QualifierMarker` until #674 retired its last caller. Presentational only; the semantic tone comes from `lib/deliveryStatus.js`.
 
 ## The design's values, declared once (#462)

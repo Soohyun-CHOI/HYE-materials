@@ -60,7 +60,9 @@ export function run({ check, assert, log }) {
     check("refuses no missing photo", refusesMissing, 0);
     check("  holds a url that does come to our own store", /if \(fileUrl && !isOurBlobUrl\(fileUrl\)\) \{/.test(action), true);
     const guard = callsTo(actionNode ?? {}, "isOurBlobUrl")[0];
-    const firstWrite = callsTo(actionNode ?? {}, "materialsNamedInCatalog")[0];
+    // The delivery row is the first write since #723, which took away the material a catalog item
+    // named before it.
+    const firstWrite = callsTo(actionNode ?? {}, "createDelivery")[0];
     check("  before anything is written", Boolean(guard && firstWrite && guard.start < firstWrite.start), true);
     check("  hands createDelivery no file when none came", /file: fileUrl \? \[\{ url: fileUrl, filename: fileName \|\| undefined \}\] : \[\],/.test(action), true);
     check("  and cleans up only an upload that happened", /if \(fileUrl\) \{\s*after\(\(\) =>\s*confirmIngestThenDelete\(/.test(action), true);

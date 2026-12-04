@@ -47,35 +47,35 @@ received.` Each entry is a file input plus an optional `Vendor Quotation Code`
 text field. At least one entry with a file is required; the last remaining entry
 cannot be removed. An `Add` control appends another.
 
-**action — Items,** a repeating row: a category picked through four ordered
-levels, size, maker, unit as a dropdown from the canonical 19-value list, quantity,
-unit price. Each row shows its own computed amount.
+**action — Items,** a repeating row: a material picked from the materials catalog,
+its unit, quantity, unit price and remark. Each row shows its own computed amount.
 
-**The maker is optional and typed, as the size is.** It names whose item the
-requester wants, and it reaches the vendor on the purchase order beside the size.
-It is part of what an item is: two rows that differ only in their maker are two
-items, and two makers' versions of one item are two materials with prices of their
-own. Its field is labeled by its placeholder alone, `Maker`, as the size's is, and
-carries no example.
+**action — the material, which replaced the HQ tree's four levels and the typed
+size and maker (#723).** A row reads `Choose material` until one is picked, and
+the material's name with `Change` beside it after. Either opens `Choose a
+material`, the dialog Equipment & Tools' Add items picks a kind in: a search
+labeled `Description, maker or part #` over the catalog's 3,955 rows, a
+`Category` chip offering its fourteen categories, and a list of descriptions,
+each saying what picking it leads to — `3 sizes`, `2 makers` — where the rows
+under it give a choice. Picking one goes on to its `Size`, `Specification`,
+`Maker` and `Part #`, in that order, **each asked only where the rows left
+give a choice**: a level holding one value takes it without asking, and a
+description its words leave one material under is that material as it is picked.
+**The catalog is wide and uneven** — 86 of its 352 descriptions are one row each
+and the widest holds 130 — so the second step asks nothing for some and several
+levels for others.
 
-**action — the category, which replaced a typed item name (#355).** Four ordered
-choices per row, each narrowing the next: 39 at the first level, and whatever the
-branch taken holds at the second, third and fourth. A level whose parent is
-unpicked offers nothing and says which level to pick first. Changing a level
-clears every level under it, because a deeper choice belongs to the branch it was
-made in. **The tree is wide before it is deep and one branch's fourth level can
-hold a single choice while another holds dozens**, so the shape has to stay
-usable at both ends; that is the design question this screen carries and the
-reason its brief changed.
+**read — the material's name, the line a picked row is drawn with.** It is the
+catalog's `Material Name` — description, size, specification, maker and part
+number in the catalog's order — and the string the request detail and the
+purchase order detail print. **Two makers' versions of one item are two materials
+and read apart**, since the maker is in the name. The order document alone prints
+the parts in columns of their own.
 
-**read — the composed path, beside the four choices that produced it.** It is the
-string the purchase order prints for the vendor, and it is **not** the four
-choices joined: the rule drops a level reading `Standard` or `Other` and folds
-one repeating the level kept before it, so **27% of complete paths read as fewer
-than four segments**. The requester is the only person who can catch a wrong pick
-before the order is placed, and this is the only place the vendor's version of it
-is visible. **It runs from 2 to 146 characters** — the long ones are real and must
-not be truncated to something a reader would mistake for the whole path.
+**read — the unit, the material's.** A catalog row says its unit, so picking sets
+it and nothing on the row offers another; the field shows it and cannot be typed
+in. **A retroactive request's row keeps the unit it was raised with**, the vendor's
+on the invoice item it covers, when a material is picked for it.
 
 **action — `Delivery address`, where this request's material goes (#385).** It
 sat on the job until now, so a request that had to ship somewhere else could not
@@ -117,7 +117,7 @@ mistakes.
 
 **Saving a draft is refused on these too, which is one of the two places this
 screen's draft is not permissive — the job is the other.** A draft may be
-half-finished — no category picked, no quantity typed, no quotation attached — and
+half-finished — no material chosen, no quantity typed, no quotation attached — and
 all of that still saves. What it may not hold is a figure that is wrong rather than
 absent, or a job the reader may not raise a request on.
 
@@ -198,29 +198,30 @@ same red line every other refusal on this form uses.
 entry — a filename, a spinner, or the error. A file is required per entry before
 the request can be submitted.
 
-**When a row's four levels are not all settled:** no composed path, and the
-request cannot be submitted — the refusal names the category rather than the
-name, since there is no name field to go and fill in. A draft saves in this state
-on purpose; a draft is allowed to be half-finished.
+**When a row names no material:** `Choose material` alone, and the request
+cannot be submitted — `Choose a material for every item.` A draft saves in this
+state on purpose; a draft is allowed to be half-finished.
 
-**When a draft row was saved before the catalog existed:** it opens with nothing
-picked and shows the name it was saved with, so the person can find the matching
-path. Nothing repairs it automatically and nothing is lost by re-picking. This
-brief said one such row was on this base; #367 counted and there are none — every
-one of the 41 `PR Items` rows carries a category. The state stays reachable, both
-here and on the request detail, because a category deleted in Airtable empties the
-link on the rows that pointed at it.
+**When a draft row was saved before #723:** it opens naming no material, under the
+amber line `This item was saved before the catalog. Choose its material to
+continue.` and the name, size and maker it was saved with, so the person can find
+the matching material. Nothing repairs it automatically, and a save keeps those
+words until a material is picked.
 
-**When a retroactive request's row covers an invoice item on no PO (#674):** the
-same empty pickers and the name typed from the vendor's invoice, under a line saying
-the item is from the vendor's invoice rather than that it predates the catalog,
-which is false for a row the raise made minutes earlier.
+**When a retroactive request's row covers an invoice item on no PO (#674), or on
+an order whose material was made before the catalog:** the same, under `This item
+is from the vendor's invoice. Choose its material to continue.` instead, since the
+first sentence is false for a row the raise made minutes earlier. A row whose
+order names a catalog material opens with it picked.
 
-**When the reader clears a row's category:** the same empty pickers, and a
-different line — what the item WAS, rather than the claim that it predates the
-catalog, which is false for a row picked minutes earlier. The two states shared
-one sentence until #367 gave the signer's form the same picker and made clearing
-a level an ordinary move.
+**While the catalog is loading, and if it does not load:** the dialog's list says
+`Loading the catalog…`, then `The catalog didn't load. Close this and try
+again.` The catalog is fetched as the first picker on the page opens, once for
+every row.
+
+**When a level is still to choose and the reader presses `Choose`:** `Choose a
+size` — or `Choose a specification`, `Choose a maker`, `Choose a part #` —
+under each level not yet chosen, as Add items says it.
 
 **A quotation already on the draft and one picked in this session read
 differently, and that is the only screen in the app where both kinds of file link
@@ -288,27 +289,25 @@ ask which addresses a job already uses, and that answer is a union of two links 
 a second implementation of it would go wrong silently.
 
 **The merge note's wording is shared with the rule that performs the merge** —
-one sentence, authored beside the six-field key that decides what counts as
-identical. **The key's first field is the category since #355**, so two rows are
-the same item when they picked the same path, and a row that has not settled all
-four levels merges with nothing.
+one sentence, authored beside the key that decides what counts as identical.
+**The key's first field is the material since #723**, so two rows are the same
+item when they picked the same material, and a row naming none merges with
+nothing.
 
-**There is no request path for a category the tree does not have.** The site asks
-the office and the path is added to the catalog directly, so this screen offers no
-`can't find it?` control and nothing here builds one. A screen for adding a path
-is its own issue.
+**There is no request path for a material the catalog does not have.** The site
+asks the office, and adding a material is #724's, so this screen offers no
+`can't find it?` control and nothing here builds one.
 
-**The composed path is the one string a signer and the vendor both read, and
-since #367 both screens pick it the same way.** Edit and continue carries this
-picker, not a copy of it: the levels, the words, the clearing of deeper levels and
-the composed path are one implementation, so a change to the control here changes
-it there. What differs is the rule around it — that screen lets an untouched
-category-less row through, and this one lets nothing be submitted without all four
-levels.
+**The material is the one string a signer and the vendor both read, and both
+screens pick it the same way.** Edit and continue carries this picker, not a copy
+of it: the dialog, its words and the line it draws are one implementation, so a
+change to the control here changes it there. What differs is the rule around it —
+that screen lets a row from before #723 through as it was, and this one lets
+nothing be submitted without a material.
 
 **The items table is the shape the request detail and the purchase order detail
-both show.** A reader fills in Item / Size / Maker / Unit / Qty / Unit Price here, reads
-them back on the detail, and sees them frozen on the order.
+both show.** A reader picks the material and fills in Qty / Unit Price here, reads
+Item / Unit / Qty / Unit Price back on the detail, and sees them frozen on the order.
 
 **`Approval` and `Agreement` are two names for two things**, and the signing
 chain on the request detail prints the chosen one in each step's accessible name
@@ -325,8 +324,9 @@ drafts are unsaved local state would contradict where they actually live.
 retroactive request, opened by `Raise retroactive request` on an invoice's page.**
 It carries the invoice's vendor and job, the invoice's own file as its quotation,
 and one request item per invoice item still waiting, each asking for all that
-invoice item charges beyond a PO at the price the vendor charged — its category
-already picked when the material is on an order, picked here when it is not. The
+invoice item charges beyond a PO at the price the vendor charged — its material
+already picked when it is on an order and in the catalog, picked here when it is
+not. The
 signers are what only the requester knows. It lands here through the ordinary
 draft-resume path, so this form is what finishes it. A reader who arrives that way
 did not fill in what is already there, and the form should not read as though they

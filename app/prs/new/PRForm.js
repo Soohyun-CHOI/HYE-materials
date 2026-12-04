@@ -9,9 +9,10 @@ import FileViewer from "@/app/components/FileViewer";
 import { FILE_AXIS } from "@/lib/fileLinks";
 import { createPRAction, saveDraftAction, deleteDraftAction } from "./actions";
 import { PR_ITEM_MERGE_COPY, describeMerge } from "@/lib/prItemMerge";
-import CategoryPicker from "@/app/components/CategoryPicker";
+import MaterialPicker from "@/app/components/MaterialPicker";
+import { itemLabel } from "@/lib/materialIdentity";
+import { MATERIAL_PICK_COPY } from "@/lib/materialPick";
 import SignerList from "./SignerList";
-import { CANONICAL_UNITS } from "@/lib/units";
 import { DAY_FORMAT, formatUSD } from "@/lib/format";
 // #374 — this form is a Client Component and its three moments were already
 // resolving against the reader on the CLIENT, and against the server in the
@@ -40,15 +41,19 @@ import { RETROACTIVE_COPY } from "@/lib/retroactiveRequest";
 // quotationIndex: null until the Requester picks one (issue #67) — only
 // meaningful once 2+ Quotations exist; ignored (and auto-resolved server-
 // side to the sole Quotation, if any) when there's 0 or 1.
-// categoryCodes: the four level codes, outermost first, blank until picked
-// (#355). It replaced the typed itemName — `itemName` survives on the row only
-// to carry what a pre-catalog Draft had, and is never edited here.
+// materialRecordId: the catalog's material the row is, "" until picked (#723), and
+// materialName the line it is drawn with. The unit is the material's, set as it is
+// picked — or the invoice item's on a retroactive request's row, which keeps it.
+// What the row is called and measured in is read again from the material when the
+// request is saved (`app/prs/new/actions.js`), so neither is taken from here.
+// itemName, size and maker are the row's stored copies while it names no material — a
+// Draft row saved before the catalog, or a retroactive request's row covering an invoice
+// item on no order, typed from the vendor's invoice — never edited here and sent back as
+// they came, since a save replaces every row and would otherwise write the row nameless.
+// Picking a material replaces them on the save.
 const EMPTY_ITEM = {
-    categoryCodes: ["", "", "", ""],
-    // Whether this row OPENED with a category picked (#367) — so clearing the
-    // first level can be told from a row that never had one. Display only: the
-    // save paths read the stored record rather than anything the browser sends.
-    hadCategory: false,
+    materialRecordId: "",
+    materialName: "",
     itemName: "",
     size: "",
     maker: "",
@@ -71,12 +76,10 @@ const fieldClass =
 // Maps a loadPRDraft() result (#72 reload contract) into PRForm's client
 // state shape. Shared by the #73 "Resume" button and the #74 open-a-draft
 // path so both hydrate identically.
-function formStateFromDraft(d, categories) {
-    // #355 — a stored item carries a `Category` record id and the form works in
-    // level codes, so the tree the page already fetched is what joins them. A
-    // row whose link is gone (a path deleted in Airtable) resolves to nothing
-    // and opens unpicked, which is the same state a pre-catalog row opens in.
-    const codesByRecordId = new Map((categories || []).map((c) => [c.recordId, c.codes]));
+function formStateFromDraft(d) {
+    // #723 — a stored item names its material by its link and its line by its frozen
+    // `Item Name`, which is the material's name, so a row opens picked with no read. A
+    // row naming none opens unpicked, holding the copies it was stored with.
     return {
         jobId: d.jobId || "",
         vendorId: d.vendorId || "",
@@ -88,12 +91,11 @@ function formStateFromDraft(d, categories) {
         notes: d.notes || "",
         items: d.items.length
             ? d.items.map((it) => ({
-                  categoryCodes:
-                      codesByRecordId.get(it.categoryRecordId)?.slice() ?? ["", "", "", ""],
-                  hadCategory: Boolean(codesByRecordId.get(it.categoryRecordId)),
-                  itemName: it.itemName || "",
-                  size: it.size || "",
-                  maker: it.maker || "",
+                  materialRecordId: it.materialRecordId || "",
+                  materialName: it.materialRecordId ? it.itemName || "" : "",
+                  itemName: it.materialRecordId ? "" : it.itemName || "",
+                  size: it.materialRecordId ? "" : it.size || "",
+                  maker: it.materialRecordId ? "" : it.maker || "",
                   unit: it.unit || "",
                   qty: it.qty === "" || it.qty == null ? "" : String(it.qty),
                   unitPrice: it.unitPrice === "" || it.unitPrice == null ? "" : String(it.unitPrice),
@@ -152,9 +154,6 @@ export default function PRForm({
     noOpenJobNotice = null,
     vendors,
     users,
-    // The whole category tree, fetched once by the page (#355). See
-    // `getCategoryTree` for why it is one read rather than one per level.
-    categories = [],
     // #385 — every address on the base, fetched once by the page. The picker's
     // two groups and the duplicate-free list both come out of this.
     addresses = [],
@@ -193,7 +192,7 @@ export default function PRForm({
     // the form straight from it. Initializing state from this avoids a
     // blank-then-fill flash and needs no resume prompt (the user already
     // chose it). The #73 "Resume" button applies the same mapping on click.
-    const seed = autoResume && initialDraft ? formStateFromDraft(initialDraft, categories) : null;
+    const seed = autoResume && initialDraft ? formStateFromDraft(initialDraft) : null;
 
     // Issue #72 — draft identity: both Save Draft and Submit re-target this
     // same record (Submit promoting Draft -> In Review) rather than creating
@@ -330,7 +329,7 @@ export default function PRForm({
     }
 
     function resumeDraft() {
-        const s = formStateFromDraft(initialDraft, categories);
+        const s = formStateFromDraft(initialDraft);
         setJobId(s.jobId);
         setVendorId(s.vendorId);
         // #385 — the same derivation the seed makes, against the job this draft
@@ -494,6 +493,18 @@ export default function PRForm({
     function updateItem(index, field, value) {
         setItems((prev) =>
             prev.map((item, i) => (i === index ? { ...item, [field]: value } : item))
+        );
+    }
+
+    // #723 — a material picked names the row and, but on a retroactive request's row,
+    // measures it: that row asks for what an invoice charged, in the unit it charged.
+    function pickMaterial(index, material, keepsUnit) {
+        setItems((prev) =>
+            prev.map((item, i) =>
+                i === index
+                    ? { ...item, materialRecordId: material.id, materialName: material.materialName, unit: keepsUnit ? item.unit : material.unit }
+                    : item
+            )
         );
     }
 
@@ -1050,46 +1061,28 @@ export default function PRForm({
                     {items.map((item, i) => {
                         const amount = (parseFloat(item.qty) || 0) * (parseFloat(item.unitPrice) || 0);
                         const covers = isRetroactive ? retroactive.covers?.[item.invoiceItemRecordId] : null;
+                        const storedName = item.materialRecordId ? "" : itemLabel(item);
                         return (
                             <div key={i} className="rounded border border-zinc-300 p-3">
-                                {/* #355's four levels, shared with the signer's
-                                    edit form since #367 — see
-                                    app/components/CategoryPicker.js for why the
-                                    JSX moved rather than being copied. */}
-                                <CategoryPicker
-                                    categories={categories}
-                                    codes={item.categoryCodes}
-                                    itemName={item.itemName}
-                                    hadCategory={item.hadCategory}
-                                    fromInvoice={Boolean(covers)}
-                                    onChange={(codes) => updateItem(i, "categoryCodes", codes)}
+                                {/* #723 — the catalog's material, picked as Add items picks a
+                                    kind (app/components/MaterialPicker.js), shared with the
+                                    signer's edit form as the HQ tree's four lists were (#367). */}
+                                <MaterialPicker
+                                    value={item.materialRecordId ? { id: item.materialRecordId, materialName: item.materialName } : null}
+                                    onChange={(material) => pickMaterial(i, material, Boolean(covers))}
+                                    label={`item ${i + 1}`}
                                 />
+                                {/* What a row naming no material was stored as, and why it has
+                                    none — CategoryPicker's two lines until #723. */}
+                                {storedName && (
+                                    <p className="mt-2 text-sm text-amber-800">
+                                        {covers ? MATERIAL_PICK_COPY.fromInvoice : MATERIAL_PICK_COPY.fromBeforeTheCatalog} {storedName}
+                                    </p>
+                                )}
                                 <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                                    <input
-                                        placeholder="Size"
-                                        value={item.size}
-                                        onChange={(e) => updateItem(i, "size", e.target.value)}
-                                        className={inputClass}
-                                    />
-                                    <input
-                                        placeholder="Maker"
-                                        value={item.maker}
-                                        onChange={(e) => updateItem(i, "maker", e.target.value)}
-                                        className={inputClass}
-                                    />
-                                    <select
-                                        value={item.unit}
-                                        onChange={(e) => updateItem(i, "unit", e.target.value)}
-                                        disabled={Boolean(covers)}
-                                        className={`${inputClass} disabled:opacity-50`}
-                                    >
-                                        <option value="">Unit</option>
-                                        {CANONICAL_UNITS.map((u) => (
-                                            <option key={u} value={u}>
-                                                {u}
-                                            </option>
-                                        ))}
-                                    </select>
+                                    {/* The unit is the material's (#723), or the invoice item's on a
+                                        retroactive request's row, and no row types one. */}
+                                    <input value={item.unit} placeholder="Unit" readOnly disabled className={`${inputClass} disabled:opacity-50`} />
                                     <input
                                         type="number"
                                         placeholder="Qty"

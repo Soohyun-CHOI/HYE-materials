@@ -15,7 +15,7 @@
 //      the job's orders are read. Mutant: the list's mark asked of the items alone, or the link's
 //      refusal after the orders' read.
 //   3. WHAT IT WRITES AND READS. The action takes no vendor and no PO for one and plans nothing, so
-//      it reads no order; each row is picked from the requests to GC or named through the catalog
+//      it reads no order; each row is picked from the requests to GC or from the catalog
 //      (#709), and one that is neither is refused; it names one of the job's GCs through `chosenGc`,
 //      after the job is read;
 //      `createDelivery` writes the GC and refuses a vendor or a PO beside it. Mutant: the action
@@ -25,13 +25,12 @@
 //      `Vendor` cell and line carry the GC's name (#699) — the word where none is read — the list
 //      filters by the word, and a material's activity says it with the GC's name. Mutant: a screen
 //      deciding by an empty vendor.
-//   5. ONE SEQUENCE NAMES A MATERIAL THROUGH THE CATALOG (#694's consolidation): the delivery action,
-//      `lib/gcMaterialCode.server.js:materialsForGcCodes` — which a request to GC goes through since
-//      #699 — and `lib/gcRequest.server.js:gcFurnishedItems`, a GC-furnished delivery's since #709,
-//      each call `materialsNamedInCatalog`, and
-//      neither calls the four functions it is made of; it finds the categories once, then refuses or
-//      finds-or-makes item by item, in that order. Mutant: a caller composing it again, or the helper
-//      making a material before it knows the category.
+//   5. NO SCREEN MAKES A MATERIAL (#723). From #694 to #723 one sequence named a material through
+//      the HQ tree, finding or making it, for the delivery action,
+//      `lib/gcMaterialCode.server.js:materialsForGcCodes` and `lib/gcRequest.server.js:gcFurnishedItems`;
+//      each picks a catalog material since and reads the one it is handed, and nothing under `app/`
+//      or `lib/` writes a `Materials` row (#724 adds them). Mutant: a writer making a material
+//      again, or one taking a material it has not read.
 //
 // WHAT IT CANNOT SEE: anything the base holds or a page draws — whether the GC is written, whether a
 // request's received figure moves on the page, what the form shows. Those were walked in a browser on
@@ -193,10 +192,9 @@ export function run({ check, assert, log }) {
     );
     check("  in words that name it", `${GC_FURNISHED_COPY.furnishedBy("Test GC")} | ${GC_FURNISHED_COPY.furnishedBy("")}`, "GC-furnished by Test GC | GC-furnished");
 
-    // ── 5: one sequence names a material through the catalog ──────────────────
+    // ── 5: no screen makes a material (#723) ──────────────────────────────────
     log("");
-    log("one sequence names a material through the catalog:");
-    const PARTS = ["getCategoriesByLeafCode", "categoryItemFields", "materialIdentityParts", "upsertMaterial"];
+    log("no screen makes a material — each reads the one it is handed (#723):");
     for (const [rel, fn] of [
         ["app/deliveries/new/actions.js", "createDeliveryAction"],
         ["lib/gcMaterialCode.server.js", "materialsForGcCodes"],
@@ -204,23 +202,19 @@ export function run({ check, assert, log }) {
     ]) {
         const { ast } = parseFile(rel);
         const node = resolveFunction(ast, fn);
-        check(`${rel}:${fn} calls the helper`, callsTo(node ?? {}, "materialsNamedInCatalog").length, 1);
-        check(`  and none of the four it is made of`, PARTS.filter((name) => callsTo(ast, name).length > 0).join(" "), "");
+        check(`${rel}:${fn} reads the materials it is handed`, callsTo(node ?? {}, "getMaterialsByRecordIds").length > 0, true);
+        check("  and makes none", ["upsertMaterial", "materialsNamedInCatalog"].filter((name) => callsTo(ast, name).length > 0).join(" "), "");
     }
-    const helper = body("lib/materialIdentity.server.js", "materialsNamedInCatalog");
-    check(
-        "the helper finds the categories once, then per item refuses a code naming none before it finds or makes",
-        order(helper, "getCategoriesByLeafCode(", "for (const item of items)", "if (!category) return { missing: item.categoryCode };", "categoryItemFields(category)", "upsertMaterial("),
-        true
-    );
-    check("  and makes two items of one identity once", /if \(materials\.has\(key\)\) continue;/.test(helper), true);
+    const MATERIAL_WRITE = /base\(TABLES\.MATERIALS\)\s*\.\s*(?:create|update|replace|destroy)\(/;
+    check("nothing under app/ or lib/ writes a Materials row", files.filter((rel) => MATERIAL_WRITE.test(text(rel))).join(" "), "");
 
     // ── anti-vacuity ─────────────────────────────────────────────────────────
     log("");
     log("anti-vacuity — this check is seen to be able to fail:");
     assert("the walk reads every app and lib file", files.length > 300 && files.includes(MAPPER) && files.includes(READER));
     assert("a read of the key is seen where one is", keyReads(READER).includes("deliveryGc"));
-    assert("the bodies it reads were found", [link, action, create, helper].every((b) => b.length > 100));
+    assert("the bodies it reads were found", [link, action, create].every((b) => b.length > 100));
+    assert("a write to Materials is seen where one is", MATERIAL_WRITE.test("await base(TABLES.MATERIALS)\n    .create({ Size: \"2\" })"));
     assert("the ordering reader is seen to say no", order("b a", "a", "b") === false);
 }
 

@@ -59,6 +59,7 @@ import {
     SHIPPING_FEE_PRECISION_COPY,
 } from "../../lib/variance.js";
 import { printProvenance } from "./_provenance.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
 
 printProvenance({ title: "verify-item-precision-308 — a request figure the order cannot carry" });
 
@@ -219,22 +220,22 @@ try {
         incomplete = true;
     }
 
-    const [jobs, vendors, addresses, categories] = await Promise.all([
+    // #723 — a submitted row names a catalog material by record id, and the action
+    // copies its name and unit. The first verify material, which no seed orders.
+    const [jobs, vendors, addresses, [material]] = await Promise.all([
         base(TABLES.JOBS).select({ filterByFormula: "{Closed Date} = BLANK()", maxRecords: 1 }).all(),
         base(TABLES.VENDORS).select({ maxRecords: 1 }).all(),
         base(TABLES.ADDRESSES).select({ maxRecords: 1 }).all(),
-        base(TABLES.MATERIAL_CATEGORIES).select({ maxRecords: 1 }).all(),
+        resolveVerifyMaterials(),
     ]);
     const jobId = jobs[0]?.id;
     const vendorId = vendors[0]?.id;
     const addressId = addresses[0]?.id;
-    const leafCode = categories[0]?.get("Level 4 Code");
-    const codes = [1, 2, 3, 4].map((n) => categories[0]?.get(`Level ${n} Code`));
-    ok("the base has an open job, a vendor, an address and a category", Boolean(jobId && vendorId && addressId && leafCode));
+    ok("the base has an open job, a vendor, an address and a catalog material", Boolean(jobId && vendorId && addressId && material?.id));
 
     const itemRow = (qty, unitPrice) =>
         JSON.stringify([
-            { categoryCodes: codes, size: "2\"", unit: "EA", qty: String(qty), unitPrice: String(unitPrice), remark: TAG },
+            { materialRecordId: material.id, qty: String(qty), unitPrice: String(unitPrice), remark: TAG },
         ]);
 
     // --- B -----------------------------------------------------------------

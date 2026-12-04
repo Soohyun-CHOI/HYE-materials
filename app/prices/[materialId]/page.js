@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/authz";
 import { getMaterialPurchaseHistory } from "@/lib/materialPriceView.server";
-import { statusTag } from "@/lib/materialPriceView";
+import { materialHeading, statusTag } from "@/lib/materialPriceView";
 import { countsAsOrdered } from "@/lib/poItemQty";
 import { formatUSD } from "@/lib/format";
 import { LIST_TABLE_CLASS } from "@/app/components/listTableWidth";
@@ -55,11 +55,12 @@ async function renderMaterialHistoryPage({ params }) {
     }
 
     const { material, rows } = history;
-    const subtitle = [material.size, material.maker, material.unit].filter(Boolean).join(" · ");
+    const { heading, facts } = materialHeading(material);
+    const subtitle = facts.join(" · ");
 
     return (
         <UndrawnPage measure="list">
-            <h1 className="text-2xl font-semibold">{material.itemName}</h1>
+            <h1 className="text-2xl font-semibold">{heading}</h1>
             {subtitle && <p className="mt-1 text-sm text-zinc-500">{subtitle}</p>}
 
             <h2 className="mt-6 text-lg font-medium">Purchase history</h2>

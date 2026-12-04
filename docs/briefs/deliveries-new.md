@@ -28,7 +28,7 @@ are the design's (Materials 2a).
 **Material the GC furnishes under the contract is a GC-furnished delivery (#694)** — no
 vendor and no order. It names one of the job's GCs (#699), and each item is picked from
 what the job requested from that GC and has not yet received in full, or, for material
-nobody requested, named through the catalog (#709); no GC number is typed. It counts as
+nobody requested, picked from the catalog (#709, #723); no GC number is typed. It counts as
 stock at the address it was delivered to and fills the job's requests to the same GC
 made by its received date, oldest first; it waits on nobody, so none of #277's sentences
 is said of it.
@@ -75,13 +75,13 @@ vendor sent is two deliveries, and so is a truck bringing two GCs' material.
   be read. Only the named GC's requests are offered, and a GC picked again starts the
   rows again. **No number is typed**: the item copies the number its requests carry,
   and a material nobody requested keeps none.
-- **`Record without a request to GC`**, under each such row, turns it into one named
-  through the catalog's four levels, size, maker and unit, as `Record without an order`
-  does — for material nobody requested from the GC. Where nothing requested from the GC
-  is waiting, every row is that kind from the start and the line above the rows says
-  `Nothing requested from {GC} on {job} is waiting to be received. Each item is recorded
-  without a request to GC.` The catalog is read only once such a row appears. Rows of
-  one material are one item, however each was picked.
+- **`Record without a request to GC`**, under each such row, turns it into one that
+  picks its material from the catalog, as `Record without an order` does — for material
+  nobody requested from the GC. Where nothing requested from the GC is waiting, every row
+  is that kind from the start and the line above the rows says `Nothing requested from
+  {GC} on {job} is waiting to be received. Each item is recorded without a request to
+  GC.` The catalog is read only once a picker is opened. Rows of one material are one
+  item, however each was picked.
 - **Under a material's first row, the requests it fills**, by the fill the inventory
   runs with this delivery added: each request it takes from, `Requested {date}` with
   `· GC request #{code}` where it has one, and the quantity; then `Without a request to
@@ -115,17 +115,19 @@ disabled until a vendor is chosen; once every material the vendor's orders list 
 on a row, a new row is one recorded with no order.
 
 **action — `Record without an order` (#277),** under each row that picks from the
-vendor's orders, turning that row into one that names its material through the
-catalog: the request form's four category levels, then `Size`, `Maker`, `Unit` and
-`Qty`. Where the vendor's orders on the job list nothing, every row is that kind from
-the start. The catalog and every material's identity are read when the first such row
-appears, never as the page loads — 10 operations, the catalog's 777 rows being 8 — so
-a delivery recorded against its orders costs what it did. An item recorded with no
-order needs a unit, since an ordered item with none has no material to link to.
+vendor's orders, turning that row into one that picks its material from the catalog
+with the request form's picker (#723) — `Choose material`, then the material's name
+with `Change` beside it — its `Unit`, the material's and not typed, and `Qty`.
+Where the vendor's orders on the job list nothing, every row is that kind from the
+start. The catalog is read when a picker is first opened, never as the page loads, so a
+delivery recorded against its orders costs what it did. Until #723 the row named its
+material through the HQ tree's four levels and typed its size, maker and unit, and
+`Every item needs a unit.` refused one with none.
 
 **An option names the material** by its item name and size, the maker after a
-comma where its order named one, and the unit in parentheses — two makers' versions
-of one item are two options.
+comma where its order named one, and the unit in parentheses — an order made since
+#723 naming its material whole, the catalog's `Material Name`, which says the size and
+the maker itself — so two makers' versions of one item are two options.
 
 **Each option in the material dropdown carries its own remaining quantity** —
 `N undelivered`, or `fully delivered` when there is none left. So the choice is
@@ -226,12 +228,14 @@ to {address}.` — the words the delivery's page says afterwards.
 under it in amber, `No order on {job} has {item}. It goes into stock and shows in
 Deliveries for the office to check`. **Its first sentence is said only where it is
 true**: where an order on the job, from any vendor, holds the same material, the row
-says the second sentence alone. Whether one does is judged on the material's identity
-— category, size, maker and unit — which the catalog read hands the form for every
-material, so the form and the material the save finds or makes cannot disagree.
+says the second sentence alone. Whether one does is judged on the material itself, the
+one picked against the ones the job's ordered items link, which the page already
+reads — so the form and the material the save records cannot disagree.
 
-**When the catalog cannot be read:** `The catalog could not be read. Reload the page
-to try again.` in red under the row's category.
+**While the catalog is loading, and if it does not load:** the picker's dialog says
+`Loading the catalog…`, then `The catalog didn't load. Close this and try again.`,
+as on `/prs/new`. `The catalog could not be read. Reload the page to try again.`, in
+red under the row's category, said it until #723.
 
 **When nothing on the job orders that item from that vendor:** the refusal
 `Nothing on this job orders this item from this vendor, so there is no order to

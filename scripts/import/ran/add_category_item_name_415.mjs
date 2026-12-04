@@ -20,12 +20,12 @@
 // THE NAMES ARE NOT COMPUTED AND CANNOT BE. `Category Label` is composed from the
 // four level columns by one rule, which is why a category added by hand gets a
 // label for free; these names come from eight templates HQ writes them with, so
-// the CSV is the source and this field is stored text. `lib/materialCategory.js:
+// the CSV is the source and this field is stored text. `_hq_tree.mjs:
 // CATEGORY_ITEM_NAME` carries that reasoning and the `Template` column's.
 //
 // `Category Label` IS NOT TOUCHED. It stays a formula: it is what a hand-added
 // path still computes for free, and what `verify-material-categories-354.mjs`
-// compares its own implementation against.
+// compared its own implementation against until #723 retired the tree.
 //
 // MATCHED ON `Level 4 Code`, and the match is checked before it is used. The leaf
 // code is unique across the 777 and the base and the CSV hold the same set — this
@@ -54,7 +54,7 @@
 //   node --env-file=.env.local scripts/import/ran/add_category_item_name_415.mjs
 //   node --env-file=.env.local scripts/import/ran/add_category_item_name_415.mjs --revert <ledger.jsonl>
 //
-// No loader flag: this file and `lib/materialCategory.js` both import only
+// No loader flag: this file and `_hq_tree.mjs` both import only
 // built-ins, so plain Node ESM resolves them.
 //
 // Airtable PAT scopes: schema.bases:read, schema.bases:write, data.records:read,
@@ -71,7 +71,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { CATEGORY_ITEM_NAME, CATEGORY_LEAF_CODE } from "../../../lib/materialCategory.js";
+import { CATEGORY_ITEM_NAME, CATEGORY_LEAF_CODE, HQ_TREE_TABLE } from "./_hq_tree.mjs";
 import { resolveAirtableBase } from "../../../lib/airtableBase.js";
 
 /** The base this run reaches (#534), resolved at the top of main(): the test base unless the run names the live one. */
@@ -83,7 +83,8 @@ const CSV_PATH = join(HERE, "..", "sources", "material_categories.csv");
 const META_ROOT = "https://api.airtable.com/v0/meta";
 const DATA_ROOT = "https://api.airtable.com/v0";
 
-const TABLE = "Material Categories";
+// #722 renamed the table this filled, and #723 retired it (`_hq_tree.mjs`).
+const TABLE = HQ_TREE_TABLE;
 const ROWS = 777;
 
 /**
@@ -164,7 +165,7 @@ async function writeBatches(tableId, updates) {
  * THE NAIVE SPLIT IS WRONG HERE AND IT IS MEASURED. 28 of the names carry a comma
  * or a slash, and `Item Name` is the FIRST column, so a `split(",")` reads every
  * level column off by however many commas the name before it contains.
- * `offline/material-categories.mjs` exports the same parser for the same reason;
+ * `offline/material-categories.mjs` exported the same parser, until #723, for the same reason;
  * this file cannot import it — that module resolves the repo root from its own
  * location under `scripts/tests/offline/` — so the two are the same twelve lines
  * twice, which is the cost of the tier boundary rather than a duplicated rule.

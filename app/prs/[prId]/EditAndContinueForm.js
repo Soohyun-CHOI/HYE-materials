@@ -8,11 +8,11 @@
  * carries no `selected` ATTRIBUTE, so `form.reset()` has nothing to fall back
  * to and lands on the first option. Measured rather than reasoned about — with a
  * `data-probe` attribute rendered beside `value`, React had rendered `value="01"`
- * on the first category level while the DOM read `""` and `selectedIndex` 0. **It
- * is not this form's doing and not the category picker's:** the `Unit` select
- * here does it too, and it predates #367 by a year of issues, as do the Job,
- * Vendor and Unit controls on `app/prs/new/PRForm.js`, which binds
- * its actions the same way. **Nothing is written wrongly, which is why it is
+ * on the first level of the category picker this form held from #367 to #723 while
+ * the DOM read `""` and `selectedIndex` 0. **It is not this form's doing and was
+ * not that picker's:** the `Unit` select it held until #723 did it too, and it
+ * predates #367 by a year of issues, as do the Job and Vendor controls on
+ * `app/prs/new/PRForm.js`, which binds its actions the same way. **Nothing is written wrongly, which is why it is
  * recorded rather than fixed:** the submission carries this component's state
  * through `itemsJson`, not the DOM's, so a second press of Save sends the values
  * the reader picked even while the controls look empty — what the refusal costs
@@ -20,11 +20,11 @@
  * until #639: it sent two of its choices from their selects, so a second
  * press right after a refusal could send neither, and both go from state through
  * hidden inputs since. #367 made that path ordinary by
- * adding a refusal a signer can reach by half-picking a category, which is why
- * the paragraph rides on that branch. **If it is fixed, the fix belongs where the
- * action is bound to the form — here and in `PRForm.js` — and not inside
- * `app/components/CategoryPicker.js`**, which renders one row's control and can
- * see neither the action nor the reset. **A form that keeps its fields through a
+ * adding a refusal a signer could reach by half-picking a category; since #723 a
+ * material is picked whole, in a dialog holding no `<select>`, and the quotation
+ * is what is left here to reset. **If it is fixed, the fix belongs where the
+ * action is bound to the form — here and in `PRForm.js`** — and not inside a
+ * control that renders one row and can see neither the action nor the reset. **A form that keeps its fields through a
  * refusal exists since #449**: the asset registration — a dialog since #456,
  * `app/(assets)/asset-categories/RegistrationDialog.js` — submits through a handler of its own,
  * inside a transition, which React follows with no reset. What was read in react-dom
@@ -36,8 +36,8 @@ import { useActionState, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import { refuseOversizeUpload } from "@/lib/uploadLimit";
 import { editAndContinueAction } from "./actions";
-import { CANONICAL_UNITS } from "@/lib/units";
-import CategoryPicker from "@/app/components/CategoryPicker";
+import MaterialPicker from "@/app/components/MaterialPicker";
+import { itemLabel } from "@/lib/materialIdentity";
 
 const inputClass = "rounded border border-zinc-300 px-2 py-1";
 const EMPTY_NEW_QUOTATION = { file: { status: "idle" }, vendorQuotationCode: "" };
@@ -47,10 +47,6 @@ export default function EditAndContinueForm({
     items,
     quotations,
     shippingFee,
-    // The whole category tree, fetched by the page only when it is this
-    // reader's turn (#367). See app/prs/[prId]/page.js for why the read is
-    // gated there rather than joining the render's other levels.
-    categories = [],
     onCancel,
 }) {
     const [state, formAction, pending] = useActionState(editAndContinueAction, null);
@@ -62,32 +58,26 @@ export default function EditAndContinueForm({
     // auto-linked to it at creation time (issue #67's first-quotation
     // path), so this reflects real state, not a UI-invented default;
     // going from 1 Quotation to 2 here must never silently change it.
-    // #367 — a stored item carries a `Category` record id and the picker works
-    // in level codes, so the tree the page already fetched is what joins them.
-    // Exactly `PRForm.js:formStateFromDraft`'s mapping, for the same reason: a
-    // row whose link is gone resolves to nothing and opens unpicked.
-    //
-    // LAZY, because the tree is 777 entries and this component re-renders on
-    // every keystroke. The map is wanted once, when the rows are seeded.
-    const [rows, setRows] = useState(() => {
-        const codesByRecordId = new Map((categories || []).map((c) => [c.recordId, c.codes]));
-        return items.map((it) => ({
+    // #723 — a stored item names its material by its link and its line by its
+    // frozen `Item Name`, which is the material's name, so a row opens picked with
+    // no read. A row from before the catalog links none and opens on the line it
+    // was raised with, so the item is still stated (#318); left unpicked, the
+    // action leaves it as it is.
+    const [rows, setRows] = useState(() =>
+        items.map((it) => ({
             id: it.id,
-            categoryCodes: codesByRecordId.get(it.category?.[0])?.slice() ?? ["", "", "", ""],
-            // Whether this row opened with a category. Display only — the action
-            // reads the stored record, never this, to tell a cleared category
-            // from one that was never there.
-            hadCategory: Boolean(codesByRecordId.get(it.category?.[0])),
-            itemName: it.itemName || "",
-            size: it.size || "",
-            maker: it.maker || "",
+            materialRecordId: it.material?.[0] || "",
+            materialName: itemLabel(it),
+            // A retroactive request's row (#674) keeps the unit its invoice item
+            // charged in, whatever material it is given.
+            keepsUnit: Boolean(it.invoiceItem?.[0]),
             unit: it.unit || "",
             qty: it.qty ?? "",
             unitPrice: it.unitPrice ?? "",
             remark: it.remark || "",
             quotationChoice: it.quotation?.[0] ? `existing:${it.quotation[0]}` : "",
-        }));
-    });
+        }))
+    );
     // New Quotations being added in this edit session — same shape/upload
     // flow as the creation form's list (see app/prs/new/PRForm.js).
     const [newQuotations, setNewQuotations] = useState([]);
@@ -99,6 +89,18 @@ export default function EditAndContinueForm({
 
     function updateRow(index, field, value) {
         setRows((prev) => prev.map((r, i) => (i === index ? { ...r, [field]: value } : r)));
+    }
+
+    // #723 — what the row shows once a material is picked. The action reads the
+    // material again by id and takes neither the name nor the unit from here.
+    function pickMaterial(index, material) {
+        setRows((prev) =>
+            prev.map((r, i) =>
+                i === index
+                    ? { ...r, materialRecordId: material.id, materialName: material.materialName, unit: r.keepsUnit ? r.unit : material.unit }
+                    : r
+            )
+        );
     }
 
     function addQuotation() {
@@ -186,69 +188,28 @@ export default function EditAndContinueForm({
 
             <div className="space-y-2">
                 {rows.map((row, i) => {
-                    // Issue #86 — if this row's current Unit (loaded from
-                    // an existing PR Item) isn't one of the canonical
-                    // choices, keep it selectable rather than silently
-                    // dropping/blanking it on render; the Requester has to
-                    // deliberately pick something else to change it.
-                    const unitOptions =
-                        row.unit && !CANONICAL_UNITS.includes(row.unit)
-                            ? [row.unit, ...CANONICAL_UNITS]
-                            : CANONICAL_UNITS;
                     return (
                     <div key={row.id} className="space-y-2 border-b border-zinc-200 pb-2">
                         {/*
-                          * #355 LOCKED THE NAME AND #367 GAVE BACK THE ITEM.
-                          * `Item Name` is composed from the item's `Category`,
-                          * so offering it as free text here let a signer say
-                          * something the category does not — silently, since
-                          * #356 keys the material on the category and the name
-                          * is what the vendor reads on the purchase order. The
-                          * lock closed that and took a signer's ability to
-                          * change what is being bought with it, leaving a
-                          * return to the requester as the only answer to a
-                          * wrong item. The four levels are that ability back,
-                          * and the same control the requester used: the name
-                          * follows the category rather than being typed beside
-                          * it, so the two cannot disagree by construction.
+                          * #723 — WHAT IS BEING BOUGHT IS A SIGNER'S TO CHANGE, as #367
+                          * gave it back, and through the control the requester used:
+                          * the catalog's material, picked whole, its name and unit
+                          * following it rather than typed beside it, so the line the
+                          * order prints cannot disagree with the material it links.
                           *
-                          * A READ STATE IS NEVER REPLACED BY THE CONTROL THAT
-                          * EDITS IT (#318) still holds, one line down: the
-                          * composed path under the pickers is the name, stated
-                          * whether or not the signer touches a level.
+                          * A READ STATE IS NEVER REPLACED BY THE CONTROL THAT EDITS IT
+                          * (#318): the material's name stands beside the opener whether
+                          * or not the signer opens it.
                           */}
-                        <CategoryPicker
-                            categories={categories}
-                            codes={row.categoryCodes}
-                            itemName={row.itemName}
-                            hadCategory={row.hadCategory}
-                            onChange={(codes) => updateRow(i, "categoryCodes", codes)}
+                        <MaterialPicker
+                            value={row.materialName ? { id: row.materialRecordId, materialName: row.materialName } : null}
+                            onChange={(material) => pickMaterial(i, material)}
+                            label={`item ${i + 1}`}
                         />
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                            <input
-                                value={row.size}
-                                onChange={(e) => updateRow(i, "size", e.target.value)}
-                                placeholder="Size"
-                                className={inputClass}
-                            />
-                            <input
-                                value={row.maker}
-                                onChange={(e) => updateRow(i, "maker", e.target.value)}
-                                placeholder="Maker"
-                                className={inputClass}
-                            />
-                            <select
-                                value={row.unit}
-                                onChange={(e) => updateRow(i, "unit", e.target.value)}
-                                className={inputClass}
-                            >
-                                <option value="">Unit</option>
-                                {unitOptions.map((u) => (
-                                    <option key={u} value={u}>
-                                        {u}
-                                    </option>
-                                ))}
-                            </select>
+                            {/* The unit is the material's, or the invoice item's on a
+                                retroactive request's row, and no row types one. */}
+                            <input value={row.unit} placeholder="Unit" readOnly disabled className={`${inputClass} disabled:opacity-50`} />
                             <input
                                 type="number"
                                 value={row.qty}

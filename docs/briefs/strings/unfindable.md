@@ -316,10 +316,10 @@ extractor cannot produce on the five screens that had a full hand inventory went
 off `/prs/new`, `/pos` and `/prs` before they were ever written down.
 
 **THE THIRTEENTH, MET BY #368 AND CLOSED BY #655: A KEY WHOSE VALUE IS ANOTHER
-CONSTANT'S.** `CATEGORY_CREATION_COPY.awaitingParent` **is**
-`CATEGORY_PICKER_COPY.awaitingParent`, so the level labels the office reads and the
-ones a requester reads cannot drift, and `ASSET_LIST_COPY.goToTools` **is**
-`ASSET_COPY.goToTools`. The extractor credits a screen with the constants its files
+CONSTANT'S.** `CATEGORY_CREATION_COPY.awaitingParent` **was**
+`CATEGORY_PICKER_COPY.awaitingParent`, so the level labels the office read and the
+ones a requester read could not drift, until #723 removed both with the HQ tree, and
+`ASSET_LIST_COPY.goToTools` **is** `ASSET_COPY.goToTools`. The extractor credits a screen with the constants its files
 name, and a member expression holds no literal, so `/admin/categories/new` listed none
 of its two parent controls' words and `/[...address]` no way to the list. It stood
 open on cost: reading the other constant whole would have put its other strings on a

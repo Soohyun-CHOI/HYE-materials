@@ -20,24 +20,26 @@
 // Run from the repo root:
 //   node --env-file=.env.local --experimental-loader ./scripts/esm-ext-loader.mjs scripts/tests/verify-material-price-19.mjs
 //
-// Fixtures: 3 PRs + PR Items, 3 POs + PO Items, and the Materials / Material
-// Prices rows #18's cache writes for them — all deleted in this same run through
+// Fixtures: 3 PRs + PR Items, 3 POs + PO Items, and the Material Prices rows
+// #18's cache writes for them — all deleted in this same run through
 // scripts/tests/_fixtures.mjs (#171). Creates nothing in Vercel Blob. Reuses
-// (never modifies, never deletes) two Vendors, one Job, and the authz-fixture
-// user.
+// (never modifies, never deletes) two Vendors, one Job, the authz-fixture user
+// and two catalog materials (#723).
 //
 // Exit codes: 0 all clear, 1 something failed OR this run left rows on the base,
 // 2 clean but incomplete.
 
 import { searchMaterialPrices, getMaterialPurchaseHistory } from "../../lib/materialPriceView.server.js";
 import { countsAsOrdered, lowestPriceRowIds, qtyDiffersAcross } from "../../lib/materialPriceView.js";
-import { getMaterialByKey } from "../../lib/airtable/materials.js";
+import { getPricesForMaterials } from "../../lib/airtable/materialPrices.js";
+import { materialCopy } from "../../lib/materialIdentity.js";
 import { createPR, updatePR, getPRByRecordId } from "../../lib/airtable/purchaseRequests.js";
 import { createItem } from "../../lib/airtable/prItems.js";
-import { resolveVerifyCategories } from "./_categories.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
 import { updatePO } from "../../lib/airtable/purchaseOrders.js";
 import { generatePOForApprovedPR } from "../../lib/poGeneration.js";
 import { getActiveUsers, getUserByEmail } from "../../lib/airtable/users.js";
+import { ID_KINDS, idPattern } from "../../lib/idSequence.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
 import { getAllJobs } from "../../lib/airtable/jobs.js";
 import { base, TABLES } from "../../lib/airtable/client.js";
@@ -143,11 +145,22 @@ const fixtures = createFixtures({
         // link for as long as the loop takes. No tagField — a PO is written by
         // generatePOForApprovedPR and this script sets no text field on it, so its
         // residue check is a tracked-id re-read.
+        //
+        // THE PRICE ROWS ARE ITS CHILDREN (#723). Generation writes one per
+        // material and vendor as a side effect (#18) and points its `Latest PO` at
+        // the order it came from, so every one this run wrote hangs off one of this
+        // run's orders by the time teardown reads them — vendor A's off the
+        // withdrawn third, which generation reached last. The materials they price
+        // are catalog rows, which no run makes or deletes, so there is no Materials
+        // bucket and nothing is found by tag.
         {
             name: "pos",
             table: TABLES.PURCHASE_ORDERS,
             label: "PO",
-            children: [{ link: "PO Items", table: TABLES.PO_ITEMS, label: "PO Item" }],
+            children: [
+                { link: "PO Items", table: TABLES.PO_ITEMS, label: "PO Item" },
+                { link: "Material Prices", table: TABLES.MATERIAL_PRICES, label: "Material Price" },
+            ],
         },
         // Tagged, under the rule's second clause (#171): makePO below calls
         // createPR, so the tag is one argument away and declining it would give up
@@ -160,37 +173,23 @@ const fixtures = createFixtures({
             tagField: "Notes",
             children: [{ link: "PR Items", table: TABLES.PR_ITEMS, label: "PR Item" }],
         },
-        // FOUND BY TAG, NOT TRACKED. Every row here is written by PO generation as
-        // a side effect (#18), and this script's only way of tracking them was to
-        // look each one up afterwards — `getMaterialByKey(...)` guarded by
-        // `if (material)`, twice, plus a loop that read each Material's price link
-        // purely as bookkeeping. A lookup that came back empty left the row created
-        // and untracked. The tag reaches both materials through `Item Name`, and
-        // the prices hang off the Material's own link field rather than a text
-        // match on `Price Label` — a formula over two links that need not begin
-        // with the tag. Children-before-parents then gives the prices-before-
-        // materials order this script's old comment had to ask for by hand.
-        {
-            name: "materials",
-            table: TABLES.MATERIALS,
-            label: "Material",
-            tagField: "Item Name",
-            discoverByTag: true,
-            // A completed run always writes at least one of these, so 0 means the
-            // tag stopped reaching them rather than that none were created (#171).
-            expectAtLeast: 1,
-            children: [{ link: "Material Prices", table: TABLES.MATERIAL_PRICES, label: "Material Price" }],
-        },
     ],
 });
 const TAG = fixtures.TAG;
-// #356 — two categories, because this fixture's whole point is two materials
-// side by side on the screen. The narrow query names the run tag and a word from
-// the SIZE, which is the only part of `Material Label` a fixture can still
-// choose: `ball valve` used to be in the name and the name is the catalog's now.
-// `2in` separates it from the gasket, whose size carries the tag as well.
-const [CATEGORY, EXTRA_CATEGORY] = await resolveVerifyCategories();
-const NARROW_QUERY = `${TAG} 2in`;
+// #723 — two catalog materials, because this fixture's whole point is two
+// materials side by side on the screen, and the run tag reaches neither: a catalog
+// row's `Material Label` is its `Material Name`. So the NARROW query is the first
+// one's whole name, whose part number no other catalog row carries, and the WIDE
+// one is the part-number tail the two share — which one more catalog row has, so
+// the wide search finds both and at most a third, whatever this base has priced.
+const VERIFY_MATERIALS = await resolveVerifyMaterials();
+const MATERIAL = VERIFY_MATERIALS[1];
+const EXTRA_MATERIAL = VERIFY_MATERIALS[3];
+const NARROW_QUERY = MATERIAL.materialName;
+const WIDE_QUERY = "4-S316)";
+if (![MATERIAL, EXTRA_MATERIAL].every((m) => m.materialName.includes(WIDE_QUERY))) {
+    throw new Error(`verify-material-price-19: both materials must carry "${WIDE_QUERY}" in their names`);
+}
 const track = fixtures.track;
 
 // ---------------------------------------------------------------------------
@@ -241,19 +240,10 @@ if (incomplete) {
     );
     assert("the requester is someone else", admin.id !== fixtureUser.id);
 
-    const NAME = `${TAG} Ball Valve`;
-    // #356 — THE SEARCHABLE WORDS MOVED FROM THE NAME TO THE SIZE, which is what
-    // this script has to follow. `Material Label` is `Item Name_Size_Maker_Unit`
-    // (#629) and `Item Name` is a LOOKUP of the category's own name now (#416), so
-    // the run tag reaches the label through `Size` — a writable free-text field
-    // identity still has, beside the optional `Maker`. That also makes it what `discoverByTag` cleans up on, so the
-    // fixture size carries the tag whether or not a query ever uses it. Whether
-    // the SCREEN's matching should still be token-over-the-label was #357's, and
-    // the answer was yes: the rule is unchanged, the path separator is no longer
-    // a token, and the cap rose to hold a whole pasted label.
-    const SIZE = `${TAG} 2in`;
-    const EXTRA_SIZE = `${TAG} gasket`;
-    const KEY = { categoryCode: CATEGORY.codes[3], size: SIZE, unit: "EA" };
+    // Whether the SCREEN's matching should still be token-over-the-label was
+    // #357's, and the answer was yes: the rule is unchanged, the path separator is
+    // no longer a token, and the cap rose to hold a whole pasted label — which is
+    // what the narrow query above is.
 
     async function makePO({ vendorId, qty, unitPrice, extraItem }) {
         const pr = await createPR({
@@ -263,8 +253,7 @@ if (incomplete) {
         track("prs", pr.id);
         await createItem({
             prRecordId: pr.id, prId: pr.prId, remark: "",
-            itemName: NAME, categoryRecordId: CATEGORY.recordId,
-            size: SIZE, unit: "EA", qty, unitPrice,
+            ...materialCopy(MATERIAL), qty, unitPrice,
         });
         if (extraItem) {
             await createItem({ prRecordId: pr.id, prId: pr.prId, remark: "", ...extraItem });
@@ -283,26 +272,22 @@ if (incomplete) {
         vendorId: vendorB.id,
         qty: 10,
         unitPrice: 30,
-        // A SECOND material on the same order, and its own category since #356:
-        // identity is Category + Size + Maker + Unit, so sharing the run's one category
-        // and differing only in size would still make two rows — but this one
-        // exists to be a genuinely different item on the screen, and a second
-        // category is what that means now.
-        extraItem: {
-            itemName: `${TAG} Gasket`,
-            categoryRecordId: EXTRA_CATEGORY.recordId,
-            size: EXTRA_SIZE, unit: "PCS", qty: 5, unitPrice: 2,
-        },
+        // A SECOND material on the same order, there to be a genuinely different
+        // item on the screen — a second row of the catalog since #723.
+        extraItem: { ...materialCopy(EXTRA_MATERIAL), qty: 5, unitPrice: 2 },
     });
     // A third PO for the same material, then withdrawn: its ordered item must appear in
     // the history, marked, and must not count as ordered.
     const genC = await makePO({ vendorId: vendorA.id, qty: 999, unitPrice: 99 });
     await updatePO(genC.poRecordId, { status: "Withdrawn", withdrawnAt: new Date().toISOString() });
 
-    const material = await getMaterialByKey(KEY);
-    assert("the material identity row exists", Boolean(material));
+    // The material is the catalog's own row (#723), so nothing is looked up by key;
+    // what generation must have done is price it, once for each vendor.
+    const material = MATERIAL;
+    const priced = await getPricesForMaterials([material.id]);
+    check("generation priced the material for both vendors", priced.length, 2);
 
-    if (material) {
+    if (priced.length > 0) {
         // -------------------------------------------------------------------
         console.log("\nPart B — search as an Admin (identifiers expected)");
         const adminSearch = await searchMaterialPrices({ user: admin, query: NARROW_QUERY });
@@ -358,13 +343,18 @@ if (incomplete) {
             "including at least everything the narrow search found",
             browse.materials.length >= adminSearch.materials.length
         );
-        assert(
-            "and this fixture's material is among them",
-            browse.materials.some((g) => g.material.id === material.id)
-        );
         // Alphabetical by Material Label, sorted server-side so the cap takes a
         // stable first N rather than an arbitrary one.
         const labels = browse.materials.map((g) => g.material.materialLabel ?? "");
+        // LISTED, OR PAST THE CUT. A catalog row's label is its name (#723), which
+        // sorts where it sorts, and a browse of a base with more than a page of
+        // materials stops at the page: what holds either way is that the fixture is
+        // not missing from a place the alphabet puts it.
+        assert(
+            "and this fixture's material is among them, or sorts past the cut",
+            browse.materials.some((g) => g.material.id === material.id) ||
+                (browse.truncated && material.materialName.localeCompare(labels.at(-1) ?? "") > 0)
+        );
         check(
             "browse order is alphabetical by Material Label",
             labels.join("|"),
@@ -392,9 +382,9 @@ if (incomplete) {
         const serialized = JSON.stringify(fixtureSearch);
         assert(
             "and no PO ID appears anywhere in the returned payload",
-            !/HYE-PO-\d{8}-\d{2}/.test(serialized)
+            !idPattern(ID_KINDS.PO).test(serialized)
         );
-        assert("nor any PR ID", !/HYE-PR-\d{6}-\d{2}/.test(serialized));
+        assert("nor any PR ID", !idPattern(ID_KINDS.PR).test(serialized));
 
         // -------------------------------------------------------------------
         console.log("\nPart D — purchase history");
@@ -418,7 +408,7 @@ if (incomplete) {
         assert("but no identifiers on any line", fixtureHistory.rows.every((r) => r.identifiers === null));
         assert(
             "and no PO ID anywhere in that payload either",
-            !/HYE-PO-\d{8}-\d{2}/.test(JSON.stringify(fixtureHistory))
+            !idPattern(ID_KINDS.PO).test(JSON.stringify(fixtureHistory))
         );
 
         // A bad record id reads as not-found rather than throwing.
@@ -427,9 +417,9 @@ if (incomplete) {
         // -------------------------------------------------------------------
         console.log("\nPart E — the query budget does not grow with the rows");
         // One material vs two: if anything were per-row, the second would cost
-        // more queries. TAG matches both fixtures' materials.
+        // more queries. WIDE_QUERY matches both fixtures' materials.
         const one = await countOps(() => searchMaterialPrices({ user: admin, query: NARROW_QUERY }));
-        const two = await countOps(() => searchMaterialPrices({ user: admin, query: TAG }));
+        const two = await countOps(() => searchMaterialPrices({ user: admin, query: WIDE_QUERY }));
         const oneRows = one.result.materials.reduce((n, g) => n + g.rows.length, 0);
         const twoRows = two.result.materials.reduce((n, g) => n + g.rows.length, 0);
         console.log(`  ${one.result.materials.length} material / ${oneRows} vendor rows: ${one.total} ops (${one.select} select, ${one.find} find)`);

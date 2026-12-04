@@ -40,18 +40,19 @@
 //   node --env-file=.env.local --experimental-loader ./scripts/esm-ext-loader.mjs scripts/tests/verify-deliveries-162.mjs
 //
 // Fixtures: creates PRs + PR Items, POs + PO Items (through the real approve-and-
-// generate flow), the Materials + Material Prices rows that flow writes as a side
-// effect, and Deliveries + Delivery Items. Deletes ALL of them in this same run —
-// including the item-axis rows, which are TAG-prefixed and referenced by nothing
-// outside the run, so leaving them would put fixture items on the /materials
-// screen for good. Creates nothing in Vercel Blob. Reuses (never modifies, never
-// deletes) one active User, two Vendors and one Job.
+// generate flow), the Material Prices rows that flow writes as a side effect, and
+// Deliveries + Delivery Items. Deletes ALL of them in this same run — the price
+// rows too, as children of the order their `Latest PO` names, since a priced
+// material is listed on /prices for good. Creates nothing in Vercel Blob. Reuses
+// (never modifies, never deletes) one active User, two Vendors, one Job and three
+// catalog materials (#723), which no run makes or deletes.
 //
 // Exit codes: 0 all clear, 1 something failed, 2 clean but incomplete.
 
 import { createPR, updatePR, getPRByRecordId } from "../../lib/airtable/purchaseRequests.js";
 import { createItem } from "../../lib/airtable/prItems.js";
-import { resolveVerifyCategories } from "./_categories.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
+import { materialCopy } from "../../lib/materialIdentity.js";
 import { generatePOForApprovedPR } from "../../lib/poGeneration.js";
 import { updatePO, PO_WITHDRAWN_STATUS } from "../../lib/airtable/purchaseOrders.js";
 import { getPOItemsByRecordIds, getDeliveredQtyForPOItem } from "../../lib/airtable/poItems.js";
@@ -124,9 +125,11 @@ const provenance = printProvenance({ title: "verify-deliveries-162 — recording
 const fixtures = createFixtures({
     tag: "V162",
     buckets: [
-        // Frozen `Item Name` copied from the tagged ordered item, so the tag reaches
-        // every row.
-        { name: "deliveryItems", table: TABLES.DELIVERY_ITEMS, label: "Delivery Item", tagField: "Item Name" },
+        // No tagField since #723: a delivery item copies its ordered item's words,
+        // which are a catalog material's and carry no run tag. Tracked, so a
+        // tracked-id re-read is the residue check, and the deliveries below reach
+        // each through their own link as well.
+        { name: "deliveryItems", table: TABLES.DELIVERY_ITEMS, label: "Delivery Item" },
         {
             name: "deliveries",
             table: TABLES.DELIVERIES,
@@ -136,11 +139,17 @@ const fixtures = createFixtures({
         },
         // No tagField: written by generatePOForApprovedPR, and this script sets no
         // text field on it. Tracked, so a tracked-id re-read is the residue check.
+        // Its price rows are children too: generation upserts one per material and
+        // vendor and points its `Latest PO` at the order (#18), so each hangs off the
+        // last of this run's orders to price it (#723).
         {
             name: "pos",
             table: TABLES.PURCHASE_ORDERS,
             label: "PO",
-            children: [{ link: "PO Items", table: TABLES.PO_ITEMS, label: "PO Item" }],
+            children: [
+                { link: "PO Items", table: TABLES.PO_ITEMS, label: "PO Item" },
+                { link: "Material Prices", table: TABLES.MATERIAL_PRICES, label: "Material Price" },
+            ],
         },
         // TAGGED, and it is the counterpart to the bucket above rather than the
         // same case: `makeOrder` creates these PRs, so nothing stops the tag from
@@ -155,57 +164,33 @@ const fixtures = createFixtures({
             tagField: "Notes",
             children: [{ link: "PR Items", table: TABLES.PR_ITEMS, label: "PR Item" }],
         },
-        // The item-axis rows PO generation writes as a side effect (#18), which
-        // this script used to track by looking each one up right after generating
-        // the PO — `getMaterialByKey(...).catch(() => null)` guarded by
-        // `if (material)`, so a lookup that came back empty left the row created
-        // and untracked, i.e. leaked silently. Finding them by tag does not depend
-        // on that lookup working. Prices hang off the Material's own link field
-        // rather than a text match on `Price Label`, as decided for 166, and
-        // children-before-parents then gives the prices-before-materials order
-        // this script's old comment had to ask for by hand.
-        {
-            name: "materials",
-            table: TABLES.MATERIALS,
-            label: "Material",
-            // #356 — `Item Name` is a LOOKUP through `Category` now, so a run
-            // cannot put its tag there and this discovery would find nothing.
-            // The paragraph above is about a lookup that came back empty leaving
-            // a row untracked; this would do it to EVERY row, and
-            // `expectAtLeast` below is what would say so. `Size` is a writable
-            // free-text field identity still has, beside the optional `Maker` (#629).
-            tagField: "Size",
-            discoverByTag: true,
-            // A completed run always writes at least one of these, so 0 means the
-            // tag stopped reaching them rather than that none were created (#171).
-            expectAtLeast: 1,
-            children: [{ link: "Material Prices", table: TABLES.MATERIAL_PRICES, label: "Material Price" }],
-        },
     ],
 });
 const TAG = fixtures.TAG;
-// #356 — one category for the whole run; the TAG-prefixed size is what keeps
-// the scenarios on separate materials. See makeOrder below.
-const CATEGORY = (await resolveVerifyCategories())[0];
+// #723 — three catalog materials, one per scenario that needs its own: the pipe
+// for Parts A to D, the valve Part E withdraws, the bolt Part G delivers beside
+// the pipe. Verify materials, which no seed orders, so the only ordered items
+// naming them on this job are this run's.
+const VERIFY_MATERIALS = await resolveVerifyMaterials();
+const PIPE = VERIFY_MATERIALS[4];
+const VALVE = VERIFY_MATERIALS[5];
+const BOLT = VERIFY_MATERIALS[6];
 const track = fixtures.track;
+// The orders this run generated. A candidate is this run's by its order rather than
+// by its words, which since #723 are the catalog's and no longer carry the tag.
+const ourOrders = new Set();
+const ourItemsOf = (orderedItems, material = null) =>
+    orderedItems.filter((l) => ourOrders.has(l.poRecordId) && (!material || l.materialRecordId === material.id));
 
 /**
- * Create one PR + one item, approve it, generate its PO.
+ * Create one PR + one item naming a catalog material, approve it, generate its PO.
  *
- * Generating a PO also refreshes the item axis (#18), so this creates a Materials
- * identity row and a Material Prices row as a SIDE EFFECT. They are this script's
- * fixtures like any other — a TAG-prefixed material nothing else points at would
- * otherwise sit on the /materials screen for good — and they are found at cleanup
- * by the tag rather than tracked here (#171).
- *
- * WHAT THAT REPLACED, because the difference is the point: this used to look each
- * one up right after generating the PO, `getMaterialByKey(...).catch(() => null)`
- * guarded by `if (material)`, and track whatever came back. A lookup that returned
- * nothing therefore left the row created and untracked — leaked, with nothing
- * saying so. Finding them by tag does not depend on that lookup working, and the
- * census then reports how many it found either way.
+ * Generating a PO also refreshes the item axis (#18), so this writes a Material
+ * Prices row as a SIDE EFFECT. It is this script's fixture like any other, and it
+ * goes at cleanup as a child of the order its `Latest PO` names (#723) — the
+ * material it prices is a catalog row, which no run makes or deletes.
  */
-async function makeOrder({ requester, vendor, job, itemName, size, unit, qty, unitPrice }) {
+async function makeOrder({ requester, vendor, job, material, qty, unitPrice }) {
     const pr = await createPR({
         requesterId: requester.id,
         jobId: job.id,
@@ -213,25 +198,20 @@ async function makeOrder({ requester, vendor, job, itemName, size, unit, qty, un
         notes: `${TAG} fixture`,
     });
     track("prs", pr.id);
-    // #356 — one category for the run, so the SIZE is what separates two
-    // fixtures into two materials, and it carries the run tag because
-    // `discoverByTag` matches on it. Prefixing rather than replacing keeps every
-    // caller's own distinction: two `makeOrder` calls that passed the same
-    // itemName AND size still share a material, which Part A depends on.
+    // Two `makeOrder` calls naming the same material share it, which Part A
+    // depends on; the unit is the material's (#723).
     await createItem({
         prRecordId: pr.id,
         prId: pr.prId,
         remark: "",
-        itemName,
-        categoryRecordId: CATEGORY.recordId,
-        size: `${itemName} ${size}`.trim(),
-        unit,
+        ...materialCopy(material),
         qty,
         unitPrice,
     });
     await updatePR(pr.id, { status: "Approved" });
     const gen = await generatePOForApprovedPR(await getPRByRecordId(pr.id));
     track("pos", gen.poRecordId);
+    ourOrders.add(gen.poRecordId);
 
     return gen.poRecordId;
 }
@@ -309,18 +289,17 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     // candidates below takes the job afresh: `job` was read before the orders it is to find.
     const freshJob = () => getJobByRecordId(job.id);
 
-    const itemName = `${TAG} Pipe`;
     const po1 = await makeOrder({
         requester, vendor: vendorA, job,
-        itemName, size: '2"', unit: "EA", qty: 10, unitPrice: 30,
+        material: PIPE, qty: 10, unitPrice: 30,
     });
     await makeOrder({
         requester, vendor: vendorA, job,
-        itemName, size: '2"', unit: "EA", qty: 10, unitPrice: 32,
+        material: PIPE, qty: 10, unitPrice: 32,
     });
 
     const candidates = await getDeliveryCandidates([await freshJob()]);
-    const ourItems = candidates.orderedItems.filter((l) => l.itemName === itemName);
+    const ourItems = ourItemsOf(candidates.orderedItems);
     assert("every candidate ordered item is attributed to a Job", candidates.orderedItems.every((l) => l.jobRecordId));
     assert("and to this one", candidates.orderedItems.every((l) => l.jobRecordId === job.id));
 
@@ -335,7 +314,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     );
     assert(
         "and includes this job's ordered items",
-        many.orderedItems.filter((l) => l.itemName === itemName).length === ourItems.length
+        ourItemsOf(many.orderedItems).length === ourItems.length
     );
     check(
         "an empty job list yields nothing rather than throwing",
@@ -343,7 +322,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
         0
     );
     check("both new ordered items are candidates on this job", ourItems.length, 2);
-    assert("each carries a Material link (#18 wrote it at PO generation)", ourItems.every((l) => l.materialRecordId));
+    assert("each links the material its request item named (#723)", ourItems.every((l) => l.materialRecordId === PIPE.id));
     const materialRecordId = ourItems[0].materialRecordId;
     assert("both ordered items share one material identity", ourItems.every((l) => l.materialRecordId === materialRecordId));
     assert("each carries its PO's vendor", ourItems.every((l) => l.vendorRecordId === vendorA.id));
@@ -409,7 +388,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     // -----------------------------------------------------------------------
     console.log("\nPart C — one quantity spanning two POs becomes two rows:");
     const fresh = await getDeliveryCandidates([await freshJob()]);
-    const freshItems = fresh.orderedItems.filter((l) => l.itemName === itemName);
+    const freshItems = ourItemsOf(fresh.orderedItems, PIPE);
     const plan = planDelivery({
         addressRecordId: deliveryAt,
         orderedItems: freshItems,
@@ -449,7 +428,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     const afterSplit = await getDeliveryCandidates([await freshJob()]);
     const overPlan = planDelivery({
         addressRecordId: deliveryAt,
-        orderedItems: afterSplit.orderedItems.filter((l) => l.itemName === itemName),
+        orderedItems: ourItemsOf(afterSplit.orderedItems, PIPE),
         vendorRecordId: vendorA.id,
         materialRecordId,
         qty: 12,
@@ -482,9 +461,9 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
             deliveryRecordId: delivery3.id, deliveryId: delivery3.deliveryId,
             poItemRecordId: row.orderedItem.id, materialRecordId,
             // The frozen reference copies come from the ordered item, which is
-            // where the production path takes them and the only way they agree
-            // with the size #356 made part of the key.
-            itemName, size: row.orderedItem.size, unit: "EA",
+            // where the production path takes them: a candidate carries them as
+            // `orderedItemText` reads them off it (#723).
+            itemName: row.orderedItem.itemName, size: row.orderedItem.size, unit: row.orderedItem.unit,
             qty: row.qty, overDelivered: row.over,
         });
         track("deliveryItems", di.id);
@@ -533,10 +512,10 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     console.log("\nPart E — a withdrawn PO's ordered item stops being a candidate:");
     const po3 = await makeOrder({
         requester, vendor: vendorB, job,
-        itemName: `${TAG} Valve`, size: "", unit: "PCS", qty: 8, unitPrice: 12,
+        material: VALVE, qty: 8, unitPrice: 12,
     });
     const beforeWithdraw = await getDeliveryCandidates([await freshJob()]);
-    const valveBefore = beforeWithdraw.orderedItems.filter((l) => l.itemName === `${TAG} Valve`);
+    const valveBefore = ourItemsOf(beforeWithdraw.orderedItems, VALVE);
     check("the new order's ordered item is a candidate while live", valveBefore.length, 1);
 
     await updatePO(po3, { status: PO_WITHDRAWN_STATUS, withdrawnAt: new Date().toISOString() });
@@ -549,7 +528,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     const afterWithdraw = await getDeliveryCandidates([await freshJob()]);
     const valvePlan = planDelivery({
         addressRecordId: deliveryAt,
-        orderedItems: afterWithdraw.orderedItems.filter((l) => l.itemName === `${TAG} Valve`),
+        orderedItems: ourItemsOf(afterWithdraw.orderedItems, VALVE),
         vendorRecordId: vendorB.id,
         materialRecordId: valveBefore[0].materialRecordId,
         qty: 3,
@@ -567,7 +546,7 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     // And it drops out of the item dropdown for that vendor — the same judgment,
     // reached independently, which is why the two now refuse the same set.
     const valveOptions = buildItemOptions(afterWithdraw.orderedItems, vendorB.id).filter(
-        (o) => o.itemName === `${TAG} Valve`
+        (o) => o.materialRecordId === VALVE.id
     );
     check("and out of the item dropdown", valveOptions.length, 0);
 
@@ -608,19 +587,21 @@ if (incomplete && incomplete.startsWith("the Deliveries")) {
     // The production shape since the form grew repeating item rows: two materials
     // on one packing list, planned independently because they never compete for
     // the same ordered item, then read back and collapsed to items again.
-    const multiItemName = `${TAG} Bolt`;
-    await makeOrder({
+    const boltPO = await makeOrder({
         requester, vendor: vendorA, job,
-        itemName: multiItemName, size: "M12", unit: "EA", qty: 50, unitPrice: 1.2,
+        material: BOLT, qty: 50, unitPrice: 1.2,
     });
     const forMulti = await getDeliveryCandidates([await freshJob()]);
-    const pipeItems = forMulti.orderedItems.filter((l) => l.itemName === itemName);
-    const boltItems = forMulti.orderedItems.filter((l) => l.itemName === multiItemName);
+    const pipeItems = ourItemsOf(forMulti.orderedItems, PIPE);
+    const boltItems = forMulti.orderedItems.filter((l) => l.poRecordId === boltPO);
     check("the second material has its own candidate ordered item", boltItems.length, 1);
+    check("  and it links the bolt's material, not the pipe's", boltItems[0]?.materialRecordId, BOLT.id);
 
-    const pipeMaterialId = pipeItems[0].materialRecordId;
-    const boltMaterialId = boltItems[0].materialRecordId;
-    assert("the two materials are distinct identities", pipeMaterialId !== boltMaterialId);
+    const pipeMaterialId = PIPE.id;
+    const boltMaterialId = BOLT.id;
+    // What a delivery item of each copies, and so what the rows below read back.
+    const itemName = pipeItems[0].itemName;
+    const multiItemName = boltItems[0].itemName;
 
     const multiDelivery = await createDelivery({
         jobRecordId: job.id,

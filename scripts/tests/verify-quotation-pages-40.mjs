@@ -30,8 +30,8 @@
 // image page is asked where that band landed: a picture drawn on its side puts it on
 // the left or the right.
 //
-// WHAT IT REUSES: one vendor, one job and one requester, each of which gains a
-// reverse-link and nothing else. Everything else it makes it deletes, and the one
+// WHAT IT REUSES: one vendor, one job, one requester and one catalog material (#723),
+// each of which gains a reverse-link and nothing else. Everything else it makes it deletes, and the one
 // Blob object it does not own — each order document, uploaded by the app — is looked
 // for afterwards by name, since the app's own cleanup is what should remove it.
 //
@@ -60,7 +60,8 @@ import { generatePOForApprovedPR } from "../../lib/poGeneration.js";
 import { confirmIngestThenDelete } from "../../lib/blobIngest.js";
 import { PO_QUOTATIONS_COPY } from "../../lib/poQuotations.js";
 import { MAX_SEND_DOCUMENT_BYTES, SEND_COPY, SEND_REFUSAL } from "../../lib/poSend.js";
-import { resolveVerifyCategories } from "./_categories.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
+import { materialCopy } from "../../lib/materialIdentity.js";
 import { createFixtures } from "./_fixtures.mjs";
 import { DEFAULT_BASE_URL, callServerAction, serverActionId, sessionCookieFor } from "./_liveApp.mjs";
 import { printProvenance } from "./_provenance.mjs";
@@ -101,11 +102,17 @@ const fixtures = createFixtures({
         { name: "quotations", table: TABLES.QUOTATIONS, label: "Quotation", tagField: "Vendor Quotation Code" },
         // No tagField: written by generatePOForApprovedPR, and nothing this script
         // sets on it is text. Tracked, so a tracked-id re-read is the residue check.
+        // Its price rows are children too: generation upserts one per material and
+        // vendor and points its `Latest PO` here, and the catalog row they price is
+        // never a run's to delete (#723).
         {
             name: "pos",
             table: TABLES.PURCHASE_ORDERS,
             label: "PO",
-            children: [{ link: "PO Items", table: TABLES.PO_ITEMS, label: "PO Item" }],
+            children: [
+                { link: "PO Items", table: TABLES.PO_ITEMS, label: "PO Item" },
+                { link: "Material Prices", table: TABLES.MATERIAL_PRICES, label: "Material Price" },
+            ],
         },
         {
             name: "prs",
@@ -114,23 +121,13 @@ const fixtures = createFixtures({
             tagField: "Notes",
             children: [{ link: "PR Items", table: TABLES.PR_ITEMS, label: "PR Item" }],
         },
-        // FOUND BY TAG — PO generation writes these as a side effect (#18), and the tag
-        // rides on `Size` since `Item Name` became a lookup (#356).
-        {
-            name: "materials",
-            table: TABLES.MATERIALS,
-            label: "Material",
-            tagField: "Size",
-            discoverByTag: true,
-            expectAtLeast: 1,
-            children: [{ link: "Material Prices", table: TABLES.MATERIAL_PRICES, label: "Material Price" }],
-        },
     ],
 });
 const TAG = fixtures.TAG;
 const track = fixtures.track;
-const [CATEGORY] = await resolveVerifyCategories();
-const FIXTURE_SIZE = `${TAG} 1"`;
+// #723 — every request item names a catalog material, and this one is a verify
+// material no seed orders, so the price row generation writes for it is this run's.
+const [MATERIAL] = await resolveVerifyMaterials();
 
 // ── the quotation files ─────────────────────────────────────────────────────
 
@@ -259,10 +256,7 @@ async function makeOrder({ key, notes, files, reverseLinks = false, requester, j
     await createItem({
         prRecordId: pr.id,
         prId: pr.prId,
-        itemName: CATEGORY.label,
-        categoryRecordId: CATEGORY.recordId,
-        size: FIXTURE_SIZE,
-        unit: "EA",
+        ...materialCopy(MATERIAL),
         qty: 3,
         unitPrice: 12,
         remark: "",

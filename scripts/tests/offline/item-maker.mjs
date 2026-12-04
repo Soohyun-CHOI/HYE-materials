@@ -14,11 +14,14 @@
 // something else:
 //   1. An object literal or pattern with a `size` key has a `maker` key, and one with
 //      a `Size` key — a record write — a `Maker` key.
-//   2. A file reading `record.get("Size")` reads the maker as often: `record.get("Maker")`,
+//   2. A file reading `record.get("Size")` — or since #723 `record.get(F.size)`, the catalog's
+//      field named through `lib/materialCatalog.js:MATERIAL_CATALOG_FIELDS` — reads the maker as
+//      often: `record.get("Maker")`,
 //      or since #714 `makerNameOf(...)`, where `Maker` is a link to `Makers` and its name a
 //      lookup beside it (`lib/maker.js`) — `.get("Maker")` reads a material's as record ids.
 //   3. An array holding an item's `.size` holds its `.maker` — the subtitle a price
-//      screen joins, the fallback key a delivery groups on.
+//      screen joins, the fallback key a delivery groups on — or, in a list of fields to read,
+//      the maker's lookup `MAKER_NAME_FIELD` (#723).
 //   4. A screen with a `Size` column head, a `Size` placeholder, the order
 //      document's `SIZE` or a JSX expression reading a `.size` has as many for the
 //      maker.
@@ -73,7 +76,9 @@ function fieldReads(ast) {
         if (node.type !== "CallExpression") return;
         if (node.callee?.type === "Identifier" && node.callee.name === "makerNameOf") reads.Maker++;
         if (node.callee?.property?.name !== "get") return;
-        const name = node.arguments[0]?.value;
+        const arg = node.arguments[0];
+        // A field named through a constant's `size` key is the size's (#723).
+        const name = arg?.type === "MemberExpression" && arg.property?.name === "size" ? "Size" : arg?.value;
         if (name in reads) reads[name]++;
     });
     return reads;
@@ -97,7 +102,7 @@ function arraysMissingMaker(ast) {
         const elements = node.elements.filter((e) => e && e.type !== "ArrayExpression");
         if (!elements.some((e) => referencesMember(e, "size"))) return;
         seen++;
-        if (!elements.some((e) => referencesMember(e, "maker"))) missing++;
+        if (!elements.some((e) => referencesMember(e, "maker") || (e.type === "Identifier" && e.name === "MAKER_NAME_FIELD"))) missing++;
     });
     return { seen, missing };
 }
@@ -189,6 +194,11 @@ export function run({ check, assert, log }) {
         JSON.stringify(fieldReads(parseSource(`x = { size: r.get("Size"), maker: makerNameOf(r.fields), unit: r.get("Unit") };`, "<planted>").ast)),
         JSON.stringify({ Size: 1, Maker: 1 })
     );
+    check(
+        "  and counts a size read through the catalog's field constant (#723)",
+        JSON.stringify(fieldReads(parseSource(`x = { size: r.get(F.size), unit: r.get(F.unit) };`, "<planted>").ast)),
+        JSON.stringify({ Size: 1, Maker: 0 })
+    );
 
     log("");
     log("3. an array holding an item's size holds its maker:");
@@ -198,6 +208,11 @@ export function run({ check, assert, log }) {
         "  and the detector finds a planted one",
         arraysMissingMaker(parseSource(`const s = [m.size, m.unit].filter(Boolean).join(" · ");`, "<planted>").ast).missing,
         1
+    );
+    check(
+        "  and takes the maker's lookup in a list of fields for the maker, and no other name (#723)",
+        [`[F.size, MAKER_NAME_FIELD, F.unit]`, `[F.size, MAKER_FIELD, F.unit]`].map((src) => arraysMissingMaker(parseSource(src, "<planted>").ast).missing).join(" "),
+        "0 1"
     );
 
     log("");

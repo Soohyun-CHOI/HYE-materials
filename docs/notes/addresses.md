@@ -96,8 +96,8 @@ it the one `X Label` primary on this base that is not composed from other fields
 
 **THE CATALOG'S ARGUMENT DOES NOT REACH IT.** `Material Categories."Category
 Label"` is a formula because somebody adding one of 777 reference rows by hand
-would eventually type one wrong, and `lib/materialCategory.js` says **nothing here
-writes a label**. Addresses are created by the app from this issue on, so the
+would eventually type one wrong, and `lib/materialCategory.js` said **nothing here
+writes a label** until #723 retired the tree. Addresses are created by the app from this issue on, so the
 by-hand path that argument is about is the one this issue removes. The tables are
 also different kinds of thing: a catalog row is HQ's, loaded re-runnably from a
 committed CSV, and an address is a place somebody at this company decided to ship

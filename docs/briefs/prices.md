@@ -22,37 +22,36 @@ form undoes it.
 `What we last paid for an item, by vendor.`
 
 **action — a search box** with the placeholder `e.g. ball valve 2"`, and the
-hidden label `Search by item name, category, size, maker or unit` for screen readers.
+hidden label `Search by name, size, maker or part #` for screen readers.
 Search is token-based: the terms may be typed in any order and still find the same
 item, and the screen says so in a note beside the box, using two examples in code
 style — `ball valve 2"` and `2" ball valve`.
 
-**What the words reach is the catalog's vocabulary, not anybody's typing.** The
-item name is the category's own name, so the terms that find a row are HQ's terms
-plus the size, the maker and the unit. A word the tree does not use finds nothing however
-many purchase orders carry the material. The examples are chosen to be reachable
-and a check holds them to it.
+**What the words reach is the materials catalog's vocabulary, not anybody's
+typing** (#723). A row's `Material Name` carries its description, size,
+specification, maker and part number, so each of those finds it, and every word
+that finds a row is on the row's heading. A word the catalog does not use finds
+nothing however many purchase orders carry the material. The examples are chosen
+to be reachable and a check holds them to it.
 
-**The box also searches the category's path, which this screen never shows.** A
-name carries no word of its own branch on most rows, so a search for `stainless`
-would otherwise stop reaching the rows under it. The consequence a redesign has to
-know: a query can return a row displaying none of the typed words. **The label on
-the box is where that is said** — it names `category` for exactly this reason, and
-a redesign that shortens it takes the only explanation with it. Putting the path
-on the row is the other answer and is the design pass's to take.
+**What it lists:** the catalog rows a purchase order has priced, and the materials
+made before the catalog, each listed as it always was. The 3,955 rows the catalog
+loaded with stay off the list until an order names one.
 
-**evidence — one section per material.** A heading that is the item name as a link
-to its own screen, and under it in small gray text the size, maker and unit joined
-by a middle dot — or `No size, maker or unit recorded` when there are none. Two
-makers' versions of one item are two sections with the same heading, told apart by
-that line.
+**evidence — one section per material.** A heading that is the material's line as
+a link to its own screen, and under it in small gray text what the heading does
+not say, joined by a middle dot — or `No size, maker or unit recorded` when there
+is nothing. A catalog row is headed by its `Material Name` — `Ball Valve 2",
+CF8M, Kitz (B-200)` — which says its size, maker and part number, so its unit
+alone is under it; a material made before the catalog is headed by its item name,
+with its size, maker and unit under it. Two makers' versions of one item are two
+sections, told apart by the maker in the heading or under it.
 
-**That heading is the category's item name** — `Tube, SUS 304, AP` — up to 99
-characters and 30 at the median, repeated once per material down the page. The
-per-material screen carries the same string as its own heading. It was the whole
-category path until #416, up to 146 characters and aligned down the left because
-every material shared a first segment; the names do not align that way, so a
-redesign that leaned on the old shape is leaning on something that has gone.
+The per-material screen carries the same heading as its own. Until #723 every
+heading was an HQ category's item name — `Tube, SUS 304, AP` — and the line
+under it carried the size and the maker; a catalog row's name runs longer than
+those did, so a redesign that leaned on the old length is leaning on something
+that has gone.
 
 **evidence — a table per material, five columns.** Vendor, Unit price, Qty, Date,
 Order. Unit price comes **before** Qty here, which is the reverse of every items
@@ -88,8 +87,8 @@ and the whole list is below. Instead, one of two counts:
 **When a search matched more than the page shows:**
 `Add another word to narrow the search.` after the count. **This line is
 load-bearing rather than a nicety.** Matching is by substring, so a short word can
-reach far more rows than the reader meant — `tee` reaches every row whose branch is
-`Stainless Steel`, through the letters inside `Steel`. That was weighed against a
+reach far more rows than the reader meant — `tee` reaches every `Tee`,
+`Reducing Tee` and `Tee Cover` the catalog holds. That was weighed against a
 stricter rule and kept, on the grounds that another word always narrows and this
 sentence is where the reader is told so. A redesign may move it; it may not drop
 it.
@@ -98,25 +97,24 @@ it.
 and then **one of two sentences, which must not read alike** — this is the screen's
 sharpest distinction and the reason the miss costs a second query:
 
-- `The catalog has a category for those words;`
-  `no purchase order has put an item under it yet.`
+- `The catalog has a material matching those words,`
+  `but no purchase order has bought it yet.`
   The words were right and the price does not exist yet.
-- `No category in the catalog carries all of those words.`
-  `Try fewer words — a size or a maker is never part of a category.`
-  The reader is asking for something the tree does not name that way. **A size
-  always lands here**, since the tree names no dimension at all, **and so does a
-  maker**, which the tree does not name either — and so does a
-  query carrying no size, which is why the second half states a fact rather than
-  telling the reader to drop a word that may not be there.
+- `No material in the catalog matches all of those words.`
+  `Try fewer words.`
+  The reader is asking for something the catalog does not name that way. Until
+  #723 this asked the HQ tree for a category, which named no size and no maker,
+  so a size or a maker always landed here; a catalog row's name carries both, so
+  only a word the catalog does not use does now.
 
 Neither may read like the empty-index case below — nothing matched what was typed
 and nothing indexed at all are different facts, and the box is suppressed under a
 miss so they are never both on screen.
 
 **What Design still decides is the wording, not the split.** The two states are
-settled and a redesign may not collapse them; whether the first should name the
-reader's next action — asking the office to add a path to the catalog, which is how
-a path arrives — is open, and the app says nothing about it today.
+settled and a redesign may not collapse them; whether the second should name the
+reader's next action — asking the office to add the material to the catalog, which
+is how a material arrives (#724) — is open, and the app says nothing about it today.
 
 **Per row, when the reader may see it:** the order identifier in the `Order`
 column. A reader who cannot see the order behind a price still sees the price.

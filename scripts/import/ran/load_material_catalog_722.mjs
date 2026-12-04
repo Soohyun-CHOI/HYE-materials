@@ -413,7 +413,7 @@ async function main() {
     // Materials, by ID.
     const fileById = new Map(file.rows.map((r) => [r.materialId, r]));
     const heldById = new Map();
-    const loaded = await readRows(materials.id, [F.materialId, F.catalogCategory, F.description, F.size, F.specification, F.partNumber, MAKER_FIELD, F.unit, F.interchangeGroup], `NOT({${F.materialId}} = "")`);
+    const loaded = await readRows(materials.id, [F.materialId, F.category, F.description, F.size, F.specification, F.partNumber, MAKER_FIELD, F.unit, F.interchangeGroup], `NOT({${F.materialId}} = "")`);
     for (const r of loaded) {
         const id = normalizeItemText(r.fields[F.materialId]);
         if (heldById.has(id)) problems.push(`${MATERIALS} holds ${id} twice`);
@@ -426,7 +426,7 @@ async function main() {
         const differs = PARTS.filter((part) => normalizeItemText(first(r.fields[F[part]])) !== row[part]);
         const makerId = row.maker ? makerByKey.get(textMatchKey(row.maker))?.id : undefined;
         if ((r.fields[MAKER_FIELD] ?? [])[0] !== makerId) differs.push("maker");
-        if ((r.fields[F.catalogCategory] ?? [])[0] !== categoryByCode.get(row.categoryCode)?.id) differs.push("category");
+        if ((r.fields[F.category] ?? [])[0] !== categoryByCode.get(row.categoryCode)?.id) differs.push("category");
         if (differs.length > 0) problems.push(`${id}: the base holds another ${differs.join(", ")}`);
     }
     const materialsToMake = file.rows.filter((r) => !heldById.has(r.materialId));
@@ -511,7 +511,7 @@ async function main() {
                 fieldsOf: (row) => {
                     const fields = {
                         [F.materialId]: row.materialId,
-                        [F.catalogCategory]: [categoryByCode.get(row.categoryCode).id],
+                        [F.category]: [categoryByCode.get(row.categoryCode).id],
                         [F.unit]: row.unit,
                     };
                     for (const part of ["description", "size", "specification", "partNumber", "interchangeGroup"]) if (row[part]) fields[F[part]] = row[part];
@@ -544,7 +544,7 @@ async function main() {
     log("");
     log("re-read from the base:");
     const nameField = materials.fields.find((f) => f.name === MATERIAL_NAME_FIELD);
-    const back = await readRows(materials.id, [F.materialId, MATERIAL_NAME_FIELD, MAKER_NAME_FIELD, F.catalogCategory], `NOT({${F.materialId}} = "")`);
+    const back = await readRows(materials.id, [F.materialId, MATERIAL_NAME_FIELD, MAKER_NAME_FIELD, F.category], `NOT({${F.materialId}} = "")`);
     const wrong = [];
     const ids = new Set();
     for (const r of back) {
@@ -553,7 +553,7 @@ async function main() {
         const row = fileById.get(id);
         if (!row) wrong.push(`${id} is in the base and not the file`);
         else if (normalizeItemText(first(r.fields[MAKER_NAME_FIELD])) !== row.maker) wrong.push(`${id} reads another maker`);
-        else if ((r.fields[F.catalogCategory] ?? []).length !== 1) wrong.push(`${id} is filed under ${(r.fields[F.catalogCategory] ?? []).length} categories`);
+        else if ((r.fields[F.category] ?? []).length !== 1) wrong.push(`${id} is filed under ${(r.fields[F.category] ?? []).length} categories`);
         else if (nameField.type === "formula" && (r.fields[MATERIAL_NAME_FIELD] ?? "") !== row.name) wrong.push(`${id} is named otherwise than the file names it`);
     }
     const notLoaded = file.rows.filter((r) => !ids.has(r.materialId));

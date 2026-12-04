@@ -93,7 +93,8 @@ order** — the row never asks which order an item is on. The dropdown offers **
 entry per material at one ordered price across every slot's order**, so a material
 ordered on two orders at one price is one entry; entries with something still
 uninvoiced come first, and **each carries what is uninvoiced on all of it** — the
-item's name, its size, its maker after a comma where the order named one, and
+item's name, its size, its maker after a comma where the order named one — an order
+made since #723 naming its material whole, the catalog's `Material Name` — and
 `(Uninvoiced: N)`. **Where a material stands at two ordered prices, each of its
 entries also names its orders and its price** (`INVOICE_SPREAD_COPY.choice`), and
 that is the one case the office enters an item per order. No row's list is narrowed

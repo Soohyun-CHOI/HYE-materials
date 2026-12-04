@@ -75,11 +75,15 @@ const SERVICE = "lib/airtable/prEditLog.js";
 // `Maker` CAME IN #629 AS AN ADD, AFTER `Size`, with the palette walked again from it —
 // made by hand on each base before the label was, which is the order this copy exists
 // to enforce.
+//
+// `Material` REPLACED `Category`, `Size`, `Maker` AND `Unit` IN #723, AS AN ADD AND FOUR
+// DELETES. A signer's edit picks a catalog material whole, so the one thing it changes is
+// the material, and the unit is the material's. `Material` is made by hand on each base,
+// first in the list, before this deploys; the four are deleted by hand after it, once
+// nothing can write them — `Category` on the live base alone, since one row on the test
+// base holds it (`docs/notes/materials.md`).
 const EXPECTED_LABELS = [
-    "Category",
-    "Size",
-    "Maker",
-    "Unit",
+    "Material",
     "Qty",
     "Unit Price",
     "Remark",

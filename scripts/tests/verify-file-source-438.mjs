@@ -58,7 +58,7 @@ import { getPRByRecordId } from "../../lib/airtable/purchaseRequests.js";
 import { getUserByEmail } from "../../lib/airtable/users.js";
 import { isOurBlobUrl } from "../../lib/fileSource.js";
 import { QUOTATION_REUSE_COPY } from "../../lib/quotationReuse.js";
-import { VERIFY_CATEGORY_CODES } from "./_categories.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
 import { createFixtures } from "./_fixtures.mjs";
 import { DEFAULT_BASE_URL, callServerAction, serverActionId, sessionCookieFor } from "./_liveApp.mjs";
 import { printProvenance } from "./_provenance.mjs";
@@ -368,18 +368,19 @@ try {
     };
     for (const [name, id] of Object.entries(ids)) ok(`${name}'s id is found`, Boolean(id));
 
-    const leafCode = VERIFY_CATEGORY_CODES[0];
-    const itemsFor = (size) =>
-        JSON.stringify([
-            { categoryCodes: ["", "", "", leafCode], size, unit: "EA", qty: "1", unitPrice: "1", remark: "", quotationIndex: 0 },
-        ]);
+    // #723 — a form row names its catalog material by record id, and the action copies
+    // its name and unit; a Draft saved here is not ordered, so it writes no price row.
+    const [material] = await resolveVerifyMaterials();
+    const ITEMS_JSON = JSON.stringify([
+        { materialRecordId: material.id, qty: "1", unitPrice: "1", remark: "", quotationIndex: 0 },
+    ]);
     const requestFields = (overrides) => ({
         jobId: pr.job[0],
         vendorId: vendorRecordId,
         notes: `${TAG}-R`,
         shippingFee: "",
         deliveryAddressId: addressId,
-        itemsJson: itemsFor(""),
+        itemsJson: ITEMS_JSON,
         signersJson: JSON.stringify([{ userId: site.id, confirmationType: "Approval" }]),
         quotationsJson: "[]",
         existingDraftRecordId: "",
@@ -462,7 +463,7 @@ try {
         requestFields({
             notes: TAG,
             confirmed: "",
-            itemsJson: itemsFor(TAG),
+            itemsJson: ITEMS_JSON,
             ...overrides,
         });
     const saved = await post({

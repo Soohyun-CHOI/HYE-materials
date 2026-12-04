@@ -29,9 +29,9 @@
 // order, the sets would differ, and the seed would produce the exact opposite of the
 // case it exists to show. The split carries the invoice item's own price onto the half
 // it creates and takes the ordered item's name, size and unit from the corrective
-// order, whose `Material` #18's cache wrote during the same PO generation. Letting the
-// app do it is what guarantees the shape; writing the end state by hand would be
-// asserting it.
+// order, whose `Material` is the one the retroactive request copied off the ordered
+// item its invoice item charges (#723). Letting the app do it is what guarantees the
+// shape; writing the end state by hand would be asserting it.
 //
 // So the chain is `raiseRetroactiveRequest` (#674, which replaced #167's overage
 // request) → Approved → `generatePOForApprovedPR`, which attaches the invoice item
@@ -69,7 +69,7 @@
 // app cannot reach; nothing here fakes it.
 //
 // Creates only: nothing existing is updated or deleted, and no schema changes.
-// Re-runnable — skips on its own item axis.
+// Re-runnable — skips once a request item names its first material.
 //
 // Run from the repo root:
 //   node --env-file=.env.local --experimental-loader ./scripts/esm-ext-loader.mjs scripts/demo/seed_order_breakdown_237.mjs
@@ -88,32 +88,32 @@ import { createInvoice, getAllInvoices, getInvoiceByRecordId } from "../../lib/a
 import { createInvoiceItem, getItemsByInvoice } from "../../lib/airtable/invoiceItems.js";
 import { raiseRetroactiveRequest } from "../../lib/retroactiveRequest.server.js";
 import { confirmIngestThenDelete } from "../../lib/blobIngest.js";
-import { getMaterialByKey } from "../../lib/airtable/materials.js";
+import { orderedItemText } from "../../lib/materialIdentity.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
 import { getJobByCode } from "../../lib/airtable/jobs.js";
 import { userName } from "../../lib/userName.js";
 import {
-    SEED_CATEGORIES,
-    assertItemsHaveCategories,
-    materialKeyFor,
-    resolveSeedCategories,
-} from "./_seed_categories.mjs";
+    SEED_MATERIALS,
+    assertItemsHaveMaterials,
+    hasBeenOrdered,
+    itemForMaterial,
+    resolveSeedMaterials,
+} from "./_seed_materials.mjs";
 import { refusesLiveBase } from "./_testBaseOnly.mjs";
 
 if (refusesLiveBase({ script: "seed_order_breakdown_237" })) process.exit(1);
 
 const JOB_CODE = "26-DEMO-01";
 const VENDOR_NAME = "Lone Star Pipe & Supply";
-const SIZE = '2"';
-const UNIT = "EA";
 const PRICE = 12;
-// A CATEGORY RATHER THAN A TYPED NAME SINCE #358 — the `237-DEMO ` prefix went
-// with the name it prefixed, and the slice this seed draws from is what keeps
-// its three materials out of the other seeds' delivery candidates.
-const CATEGORIES = await resolveSeedCategories(SEED_CATEGORIES["seed_order_breakdown_237.mjs"]);
-const [FIRST_CODE, SECOND_CODE, THIRD_CODE] = SEED_CATEGORIES["seed_order_breakdown_237.mjs"];
-const FIRST_ITEM = CATEGORIES.get(FIRST_CODE).label;
+// A CATALOG MATERIAL RATHER THAN A TYPED NAME SINCE #723 — the `237-DEMO ` prefix
+// went with the name it prefixed (#358), and the slice this seed orders from is what
+// keeps its three materials out of the other seeds' delivery candidates. All three
+// are counted each, so every quantity below is a count.
+const IDS = SEED_MATERIALS["seed_order_breakdown_237.mjs"];
+const MATERIALS = await resolveSeedMaterials(IDS);
+const [FIRST, SECOND, THIRD] = IDS.map((id) => MATERIALS.get(id));
 const seededPRRecordIds = [];
 
 // Declared before the skip check because the guide reads it, and the skip path is
@@ -144,10 +144,9 @@ console.log(`job      ${JOB_CODE}`);
 console.log(`vendor   ${vendor.vendorName}`);
 console.log(`as       ${userName(requester)} <${requester.email}>`);
 
-const already = await getMaterialByKey(materialKeyFor(CATEGORIES.get(FIRST_CODE), { size: SIZE, unit: UNIT })).catch(() => null);
-if (already) {
-    console.log(`\nAlready seeded — "${FIRST_ITEM}" exists on the item axis. Nothing created.`);
-    console.log("Delete the 237-DEMO Materials rows by hand if you want a clean re-seed.");
+if (hasBeenOrdered(FIRST)) {
+    console.log(`\nAlready seeded — a request already orders "${FIRST.materialName}". Nothing created.`);
+    console.log("Delete the 237-DEMO requests and what they ordered by hand if you want a clean re-seed.");
     // The guide is the point of a re-run, so the skip path RESOLVES the ids rather
     // than printing placeholders: a guide that says `<A>` sends the reader to the
     // Airtable base to find what this file already knows how to look up.
@@ -192,12 +191,12 @@ function invoicePdfBytes(label) {
 
 /**
  * One order through the approve-and-generate path, not hand-created PO Items — PO
- * generation is what writes each ordered item's `Material` link (#18), and both the
- * fold and the retroactive attach step match on that link and never on `Item Name` text.
+ * generation is what carries each request item's material onto its ordered item as the
+ * `Material` link (#723), and both the fold and the retroactive attach step match on
+ * that link and never on `Item Name` text.
  */
-async function makeOrder({ leafCode, qty }) {
-    const category = CATEGORIES.get(leafCode);
-    const itemName = category.label;
+async function makeOrder({ material, qty }) {
+    const itemName = material.materialName;
     const pr = await createPR({
         requesterId: requester.id,
         jobId: job.id,
@@ -209,13 +208,7 @@ async function makeOrder({ leafCode, qty }) {
     await createItem({
         prRecordId: pr.id,
         prId: pr.prId,
-        itemName,
-        categoryRecordId: category.recordId,
-        size: SIZE,
-        unit: UNIT,
-        qty,
-        unitPrice: PRICE,
-        remark: "",
+        ...itemForMaterial(material, { qty, unitPrice: PRICE, remark: "" }),
     });
     await createSigner({
         prRecordId: pr.id,
@@ -252,8 +245,8 @@ async function overDeliver({ orderedItem, within, over, receivedDate }) {
             deliveryId: delivery.deliveryId,
             poItemRecordId: orderedItem.id,
             materialRecordId: orderedItem.material?.[0] ?? null,
-            itemName: orderedItem.itemName,
-            size: orderedItem.size,
+            // #723 — the copy the delivery form writes off the ordered item.
+            ...orderedItemText(orderedItem),
             unit: orderedItem.unit,
             qty,
             overDelivered: isOver,
@@ -301,8 +294,8 @@ async function charge({ invoice, po, orderedItem, qty, unitPrice = PRICE, positi
         invoiceId: invoice.invoiceId,
         poRecordId: po.id,
         poItemRecordId: orderedItem.id,
-        itemName: orderedItem.itemName,
-        size: orderedItem.size,
+        // #723 — the copy the invoice form writes off the ordered item.
+        ...orderedItemText(orderedItem),
         unit: orderedItem.unit,
         qty,
         unitPrice,
@@ -316,7 +309,7 @@ async function charge({ invoice, po, orderedItem, qty, unitPrice = PRICE, positi
 
 console.log("\nA — a correction splits one invoiced item across two orders:");
 
-const a = await makeOrder({ leafCode: FIRST_CODE, qty: 10 });
+const a = await makeOrder({ material: FIRST, qty: 10 });
 const aDelivery = await overDeliver({
     orderedItem: a.orderedItem,
     within: 10,
@@ -380,8 +373,8 @@ ids.aDelivery = aDelivery.deliveryId;
 // ---------------------------------------------------------------------------
 console.log("\nB — two items, one on each of two orders:");
 
-const b1 = await makeOrder({ leafCode: SECOND_CODE, qty: 5 });
-const b2 = await makeOrder({ leafCode: THIRD_CODE, qty: 7 });
+const b1 = await makeOrder({ material: SECOND, qty: 5 });
+const b2 = await makeOrder({ material: THIRD, qty: 7 });
 const bInvoice = await makeInvoice({
     code: "237-DEMO-B",
     issueDate: "2026-08-12",
@@ -395,10 +388,10 @@ ids.bPo1 = b1.po.poId;
 ids.bPo2 = b2.po.poId;
 console.log(`  ${bInvoice.invoiceId}: 5 on ${ids.bPo1}, 7 on ${ids.bPo2}`);
 
-// Every order this seed RAISES means to carry a category, so the number is 0
-// (#358). The corrective request is in the set: `raiseRetroactiveRequest` takes the
-// category off the material its invoice item's ordered item links.
-await assertItemsHaveCategories({ prRecordIds: seededPRRecordIds, allowMissing: 0 });
+// Every request this seed RAISES means to name a material, so the number is 0
+// (#723). The corrective request is in the set: `raiseRetroactiveRequest` takes the
+// material its invoice item's ordered item links.
+await assertItemsHaveMaterials({ prRecordIds: seededPRRecordIds, allowMissing: 0 });
 
 printGuide();
 
@@ -431,7 +424,7 @@ so every item names its order (#660).
     console.log(`
 Also created as side effects, by the app rather than by this file: one
 Quotation on the retroactive request (the invoice's own file, re-uploaded),
-the corrective order's PO PDF, and three Materials rows and their Material
-Prices (#18's cache, on PO generation).
+the corrective order's PO PDF, and a Material Prices row for each of the
+three catalog materials from this vendor (#18's cache, on PO generation).
 `);
 }

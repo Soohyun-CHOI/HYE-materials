@@ -25,8 +25,9 @@ import { QUOTATION_ENTRY, QUOTATION_REUSE_COPY, planQuotationEntry } from "@/lib
 import { isEmptyItemRow, mergeIdenticalItems } from "@/lib/prItemMerge";
 import { retroactiveSaveRefusal } from "@/lib/retroactiveRequest.server";
 import { withOpsLabel } from "@/lib/airtableOps";
-import { getCategoriesByLeafCode } from "@/lib/airtable/materialCategories";
-import { CATEGORY_PICKER_COPY, categoryItemFields } from "@/lib/materialCategory";
+import { getMaterialsByRecordIds } from "@/lib/airtable/materials";
+import { materialCopy } from "@/lib/materialIdentity";
+import { MATERIAL_PICK_COPY } from "@/lib/materialPick";
 import { getAllAddresses } from "@/lib/airtable/addresses";
 import { getAllJobs } from "@/lib/airtable/jobs";
 import { closedJobRefusal } from "@/lib/closedJob";
@@ -284,37 +285,30 @@ function draftRefusal(refusal) {
 }
 
 /**
- * Fill each item's `categoryRecordId` and `itemName` from the catalog (#355).
+ * Fill each item's copies from the material it names (#723): its name as `itemName`, its unit,
+ * and `size` and `maker` blank, `lib/materialIdentity.js:materialCopy`'s rule.
  *
- * THE FORM CARRIES CODES AND THE WRITE NEEDS A RECORD ID, and this is the one
- * place the two meet. One query for every code the request carries, through
- * `orByField`, so a 20-item request costs 1 operation rather than 20 — and a
- * request whose rows are all still half-picked costs none at all.
+ * THE FORM CARRIES A RECORD ID AND NOTHING ELSE IS TAKEN FROM IT. What a row is called and measured
+ * in is read here, from the material, by id — one query per 50 materials the request names, so a
+ * 20-item request costs 1 operation and one naming none costs none. A browser could send any name
+ * beside an id, and the name is what the order document prints for the vendor.
  *
- * `Item Name` IS WRITTEN HERE RATHER THAN TYPED, from the category's own
- * `Category Label`. That keeps the frozen-copy convention every item table
- * follows — the PO snapshot copies this string, the invoice copies that — and it
- * keeps the exact text the PO PDF prints for the vendor. **The pair comes from
- * `categoryItemFields` since #367**, which is the one expression that writes the
- * two together — this path and the signing chain's edit turn are its two callers,
- * and neither may spell the assignment for itself. Nothing normalizes it:
- * `createItem` runs `normalizeItemText` on the way in as it always has, and a
- * label composed by an Airtable formula from trimmed cells has nothing to
- * collapse.
+ * A CATALOG ROW ALONE. An id that names no material, or a material made before the catalog — which
+ * no picker offers — is cleared, so the row names none and the submit path refuses it with the
+ * picker's sentence; a Draft saves it so, as it saves any row half-done (#72).
  *
- * A ROW WHOSE FOUR LEVELS ARE NOT SETTLED IS LEFT ALONE rather than refused
- * here. A Draft saves without per-item validation and that is deliberate (#72);
- * the submit path is what refuses, with a sentence about categories rather than
- * about a lookup that returned nothing.
+ * THE UNIT IS THE MATERIAL'S, but on a retroactive request's row (#674), which asks for what an
+ * invoice charged in the unit it charged and keeps the unit it was raised with.
  */
-async function resolveItemCategories(items) {
-    const leafCodes = items.map((item) => item.categoryCodes?.[3] || "").filter(Boolean);
-    const byCode = await getCategoriesByLeafCode(leafCodes);
+async function resolveItemMaterials(items) {
+    const ids = [...new Set(items.map((item) => item.materialRecordId).filter(Boolean))];
+    const byId = new Map((ids.length ? await getMaterialsByRecordIds(ids) : []).map((material) => [material.id, material]));
 
     return items.map((item) => {
-        const category = byCode.get(item.categoryCodes?.[3] || "");
-        if (!category) return { ...item, categoryRecordId: "" };
-        return { ...item, ...categoryItemFields(category) };
+        const material = byId.get(item.materialRecordId || "");
+        if (!material?.materialId) return { ...item, materialRecordId: "" };
+        const { unit, ...copy } = materialCopy(material);
+        return { ...item, ...copy, unit: item.invoiceItemRecordId ? item.unit : unit };
     });
 }
 
@@ -533,7 +527,7 @@ async function persistPRFromForm({ user, state, existing }) {
                 prRecordId: pr.id,
                 prId: pr.prId,
                 itemName: item.itemName,
-                categoryRecordId: item.categoryRecordId || "",
+                materialRecordId: item.materialRecordId || "",
                 size: item.size,
                 maker: item.maker,
                 unit: item.unit,
@@ -619,11 +613,11 @@ export async function saveDraftAction(prevState, formData) {
         const judged = await judgeJob(user, forced.jobId, resumed.existing);
         if (judged.refusal) return { error: judged.refusal };
         // Resolved even on a Draft, so a saved row carries its link and its
-        // composed name rather than being repaired at submit — and so a Draft
+        // material's name rather than being repaired at submit — and so a Draft
         // re-opened tomorrow shows the same item text a signer will see. Rows
-        // still half-picked come back untouched; that is the state a Draft is
+        // naming no material come back naming none; that is the state a Draft is
         // allowed to be in.
-        const state = { ...forced, items: await resolveItemCategories(forced.items) };
+        const state = { ...forced, items: await resolveItemMaterials(forced.items) };
 
         if (state.shippingFeeRaw && Number.isNaN(state.shippingFee)) {
             return { error: "Shipping Fee must be a number." };
@@ -746,9 +740,9 @@ export async function createPRAction(prevState, formData) {
         }
         const forced = retroactiveState(parsed, resumed.existing);
         // Before the duplicate check, deliberately: #61 keys a row on its name,
-        // and a name is composed from the category now — so the incoming rows
-        // have to carry theirs before they can be compared with a stored PR's.
-        const state = { ...forced, items: await resolveItemCategories(forced.items) };
+        // and a name is the material's now — so the incoming rows have to carry
+        // theirs before they can be compared with a stored PR's.
+        const state = { ...forced, items: await resolveItemMaterials(forced.items) };
         const {
             jobId,
             vendorId,
@@ -787,13 +781,10 @@ export async function createPRAction(prevState, formData) {
             return { error: "Add at least one item." };
         }
         for (const item of items) {
-            // The category first, because it is the one a person can be halfway
-            // through: an unresolved row means the four levels were not settled,
-            // or were settled on a path that has since left the catalog. Naming
-            // the category rather than the name is what makes the sentence
-            // actionable — there is no name field to go and fill in.
-            if (!item.categoryRecordId) {
-                return { error: CATEGORY_PICKER_COPY.incomplete.text };
+            // The material first, because a row is not an item until it names
+            // one: none was picked, or the one picked has left the catalog.
+            if (!item.materialRecordId) {
+                return { error: MATERIAL_PICK_COPY.unpicked };
             }
             if (!item.qty || !item.unitPrice) {
                 return { error: "Every item needs a quantity and a unit price." };

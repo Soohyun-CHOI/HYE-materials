@@ -12,12 +12,16 @@ have we been buying from".
 
 ## What it always carries
 
-**identity.** The item name as the page heading — this is the one detail screen in
-the app whose heading is a human name rather than a generated ID, because a
-material has no ID a person would recognize. Under it, the size, maker and unit
-joined by a middle dot, in small gray text, when any exists.
+**identity.** The material's name as the page heading — this is the one detail
+screen in the app whose heading is a human name rather than a generated ID, because
+a person knows a material by what it is rather than by its `Material ID`. **A row
+of the materials catalog is headed by its `Material Name` (#723)** — description,
+size, specification, maker and part number in one line — and only its unit stands
+under it, in small gray text. A material made before the catalog is headed by its
+item name, with its size, maker and unit under it joined by a middle dot, when any
+exists.
 
-**That name is the category's own item name**, up to 99 characters and 30 at the
+**That item name is the HQ tree's own item name**, up to 99 characters and 30 at the
 median — `Metal Face Seal (VCR) Fitting, Gland`. It is one string from one field.
 It was the whole category path until #416, up to 146 characters and carrying the
 ancestry with it; HQ writes these names with eight templates and most of them keep
@@ -44,8 +48,9 @@ of it.
 not-found text every row-scoped screen uses for a refusal, so a reader is never
 told that something exists but is not theirs.
 
-**When there is no size, maker or unit:** the subtitle is absent rather than showing a
-placeholder.
+**When there is nothing to say under the name** — a catalog material with no unit, or
+one made before the catalog with no size, maker or unit: the subtitle is absent rather
+than showing a placeholder.
 
 **When a row's order is not in the ordinary signed state:** a short tag beside it —
 `PO unsigned` for one awaiting signature, `PO withdrawn` for a withdrawn one, and
@@ -72,7 +77,8 @@ a withdrawn order can appear here with a tag while the list screen shows its pri
 as the vendor's latest with a caveat. The two screens disagree in appearance and
 agree in fact, and that is the relationship to preserve.
 
-**A material's identity is its category, size, maker and unit** — never the vendor, and
-never the name, which is a lookup of the category's own name and is nobody's
-typing.
+**A material's identity is its row of the catalog since #723** — never the vendor, and
+never the name, which the catalog's formula writes and nobody types. It was the HQ
+category, size, maker and unit from #356 until then, which is still what tells the
+materials made before the catalog apart.
 Two vendors' prices for one material are two rows here, not two materials.

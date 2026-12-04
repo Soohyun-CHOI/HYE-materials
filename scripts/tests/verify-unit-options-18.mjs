@@ -7,12 +7,14 @@
 // held by no record, creatable by no code path in this repo — added by hand in
 // Airtable, and invisible to every check that reads only files.
 //
-// It matters more since #18. Materials' natural key includes Unit, so an option
-// present on PR Items but absent on Materials does not mislabel anything — it
-// fails the cache write outright, because upsertMaterial deliberately does not
-// use typecast (which would "fix" the write by inventing the option and let the
-// canonical list rot). Schema here is edited by hand, so drift recurs by
-// default; this is the thing that notices.
+// It matters more since #723. A request item takes its unit from the catalog
+// material it names, and the other items copy it on, while the catalog's load is
+// what filled `Materials."Unit"` (#722) — so an option present on Materials but
+// absent on an item table does not mislabel
+// anything — it fails that item's write outright, because the item writers
+// deliberately do not use typecast (which would "fix" the write by inventing the
+// option and let the canonical list rot). Schema here is edited by hand, so drift
+// recurs by default; this is the thing that notices.
 //
 // Reads schema only. Creates nothing, in Airtable or anywhere else, so there is
 // no fixture to clean up and it is safe to run against the shared base at any

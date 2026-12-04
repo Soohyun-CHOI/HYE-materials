@@ -6,7 +6,6 @@ import { accessibleJobs } from "@/lib/deliveryAccess";
 import { CLOSED_JOB_COPY, noOpenJob, offeredJobs } from "@/lib/closedJob";
 import { getAllVendors } from "@/lib/airtable/vendors";
 import { getActiveUsers } from "@/lib/airtable/users";
-import { getCategoryTree } from "@/lib/airtable/materialCategories";
 import { getAllAddresses } from "@/lib/airtable/addresses";
 import { getDraftsByRequester } from "@/lib/airtable/purchaseRequests";
 import { loadPRDraft } from "@/lib/prDraft";
@@ -26,12 +25,10 @@ export default async function NewPRPage(props) {
 async function renderNewPRPage({ searchParams }) {
     const user = await requireUser();
 
-    // The whole category tree, once (#355). It joins this Promise.all rather
-    // than being fetched per level: Airtable pages at 100 so 777 rows is 8 list
-    // operations, and a per-level shape cannot beat that because the first level
-    // needs 39 distinct values and Airtable has no DISTINCT — see
-    // getCategoryTree for the measurement. What the cost is bounded by is the
-    // catalog, never the number of requests this base has seen.
+    // THE MATERIALS CATALOG IS NOT READ HERE (#723). Each item's picker fetches it
+    // as it first opens (`GET /api/material-catalog`), kept for every reader, so a
+    // render costs nothing for it; the HQ tree it replaced was eight reads here,
+    // and the render measured 10 operations once it went.
     // #385 — ONE MORE LIST, AND IT IS THE WHOLE COST OF THE ADDRESS CONTROL.
     // `getAllAddresses` is the table in one query, bounded by this company's
     // sites and its suppliers rather than by activity — the `Vendors` and `Asset Categories`
@@ -39,13 +36,7 @@ async function renderNewPRPage({ searchParams }) {
     // of memory. The job's default itself costs nothing at all: `getAllJobs`
     // already carries `deliveryAddress` (#384). Measured on this render: 14
     // operations before, 15 after.
-    const [jobs, vendors, users, categories, addresses] = await Promise.all([
-        getAllJobs(),
-        getAllVendors(),
-        getActiveUsers(),
-        getCategoryTree(),
-        getAllAddresses(),
-    ]);
+    const [jobs, vendors, users, addresses] = await Promise.all([getAllJobs(), getAllVendors(), getActiveUsers(), getAllAddresses()]);
 
     const { draft: draftParam } = await searchParams;
 
@@ -162,7 +153,6 @@ async function renderNewPRPage({ searchParams }) {
                 noOpenJobNotice={noOpenJobAs ? CLOSED_JOB_COPY.noOpenJob.request[noOpenJobAs] : null}
                 vendors={vendors}
                 users={users}
-                categories={categories}
                 addresses={addresses}
                 initialDraft={initialDraft}
                 draftLabel={draftLabel}

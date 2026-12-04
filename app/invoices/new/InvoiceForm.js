@@ -55,6 +55,7 @@ import { CANONICAL_UNITS } from "@/lib/units";
 // predicate the saved flag is set by is reachable from here. The form used to
 // carry its own threshold for the same comparison.
 import { VARIANCE_COPY, checkTotalsDiffer } from "@/lib/variance";
+import { orderedItemText } from "@/lib/materialIdentity";
 
 // #660 — AN ITEM IS ENTERED AS THE VENDOR WROTE IT: a choice of material at an ordered
 // price from the header's orders (`lib/invoiceSpread.js:spreadChoices`), a quantity and a
@@ -201,9 +202,7 @@ function orderedItemForSpread(poItem, po) {
         poId: po?.poId ?? null,
         poCreatedDate: po?.createdDate ?? null,
         materialRecordId: poItem.material?.[0] ?? null,
-        itemName: poItem.itemName,
-        size: poItem.size,
-        maker: poItem.maker,
+        ...orderedItemText(poItem),
         unit: poItem.unit,
         qty: poItem.qty,
         unitPrice: poItem.unitPrice,

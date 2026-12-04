@@ -30,19 +30,19 @@ elsewhere, and this records it.
     several materials (#725), and a catalog material's line is its name, which ends on
     its part number, so its option says that once (#722). The one alone starts picked; several start on
     `Select a material…`, and the reader picks the one the GC was asked for. Nothing else
-    about the material is asked. The list's last option, `Another material…`, names a
-    material the number does not stand for yet through the catalog, as below, and the
-    number is kept for it at the GC too.
-  - **A number the GC has none for** says so (`A number new to Test GC. Name the material
-    it stands for, and it is kept for Test GC.`) and the material is named through HQ's
-    catalog as a purchase request names an item: four levels, each narrowing the next,
-    the item's name shown once the four resolve to one; then its size and maker, typed,
-    and its unit, picked from the list every item uses. The same category, size, maker
-    and unit name the same material an order or a delivery names, so a material
-    requested and later ordered or delivered is one row on the job's list. Recording
-    keeps the number for that GC, so the next request by it is the case above.
+    about the material is asked. A material made before the materials catalog is never
+    offered, though the office kept a number for it (#723).
+  - **A number the GC has none for** says so (`A number new to Test GC. Choose the
+    material it stands for, and it is kept for Test GC.`) and the material is chosen from
+    the materials catalog as a purchase request's item is: `Choose material` opens the
+    picker, a search over the catalog's descriptions under a category, then its size,
+    specification, maker and part number, each asked only among several. The unit is the
+    material's. Recording keeps the number for that GC, so the next request by it is the
+    case above. Until #723 the material was named through HQ's four-level tree, its size
+    and maker typed, and a number the GC had could be kept for one more material through
+    `Another material…`.
   - While the lookup is on its way it says so; one that cannot be made says the number
-    is checked when the request is recorded, and the catalog is offered.
+    is checked when the request is recorded, and the catalog's picker is offered.
 - **Quantity requested**, a whole number above 0, in the material's unit.
 - **Date requested**, the day the GC was asked, starting at the reader's today and
   movable back, never forward.
@@ -60,8 +60,8 @@ elsewhere, and this records it.
   Airtable until the job's page does. A GC unlinked while the form was open refuses the
   press and the page is drawn again with the GCs it has.
 - **A refusal** says which field is wrong — no GC material #, no GC picked, no
-  material picked where the number stands for several, no category or no unit for a
-  material named through the catalog, a quantity that is not a whole number above 0,
+  material picked where the number stands for several, no material chosen for a number
+  new to the GC, a quantity that is not a whole number above 0,
   no date or one later than today — or that the reader may not record on the job, and
   that nothing was recorded. What was picked and typed stays.
 - **A number and a material that do not fit the GC's numbering** are refused with both
@@ -79,18 +79,22 @@ elsewhere, and this records it.
 - A request is a row of `GC Request Log` with the event `Requested`, naming its GC and
   keeping the number it was recorded with — the number as the GC's `GC Material Codes`
   row keeps it, so a number the office corrects later leaves the request as it was. The
-  material is the number's — the one picked, where it stands for several — or found or
-  made on the identity an order and a delivery recorded with no order use. A
+  material is the number's — the one picked, where it stands for several — or the
+  catalog's material chosen for a new number, the row an order and a delivery recorded
+  with no order name when they choose it too. A
   GC-furnished delivery from the same GC of the material on the job, received on or
   after the day the request was made, fills it, oldest request first; another GC's delivery does not, nor one received before that day
   (#709). Such a delivery is picked from these requests and copies their number, so
   this page is where a GC's number is typed.
-- The page costs 11 operations — the session, the jobs, the job's GCs and the
-  catalog's eight — 2 on a job linked to no GC and 2 on a closed job. Looking a number
-  up costs 3 however many materials it stands for, 2 for one the GC has none for.
-  Recording by a number the GC has costs 7, a material picked among several or not,
-  #684's read after the write included; measured before it, by a new number 12, 13
-  when the material is new to the base too; keeping a known number for a material new
-  to the base through `Another material…` 14 since #725. A refusal for the number and
-  the material 6 to 10, for a pick the number no longer stands for 4, for no pick 3;
-  for who or for a field 1, and for a closed job 2.
+- The page costs 3 operations — the session, the jobs and the job's GCs — since
+  #723 took the HQ tree's eight off it, 2 on a job linked to no GC and 2 on a closed
+  job. Looking a number up costs 3 however many materials it stands for, 2 for one the
+  GC has none for; the catalog a new number's material is picked from is the picker's
+  own read, 1 operation while it is kept (`docs/notes/materials.md`). Recording by a number
+  the GC has costs 7, a material picked among several or not, #684's read after the
+  write included; by a new number, its material picked from the catalog, 12 — the pair
+  kept for the GC one of them — and refusing one the GC already numbers 9 (#723).
+  Until #723 a new number cost 12, or 13 when the material was new to the base too,
+  and keeping a known number for a material new to the base through `Another
+  material…` 14 (#725). A refusal for a pick the number no longer stands for 4, for no
+  pick 3; for who or for a field 1, and for a closed job 2.
