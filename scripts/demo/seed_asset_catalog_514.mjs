@@ -38,7 +38,8 @@
 // SINCE #539 IT STOPS BEFORE IT READS A ROW. The catalog files each row under its group by
 // `Category Group`, and `Level 1` and `Level 2` are lookups through it, which this writes as
 // typed text (`link_category_groups_539_plan.mjs:filedByLink`); the demo's categories were
-// never groups.
+// never groups. Since #714 `Maker` is a link to `Makers` as well, which this writes as typed
+// text too.
 //
 // IT TALKS TO THE REST API DIRECTLY, as the catalog's scripts in scripts/import/ do, and counts
 // its calls, which lib/airtableOps.js cannot see.

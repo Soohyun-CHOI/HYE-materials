@@ -152,7 +152,8 @@ export function run({ check, assert }) {
     for (const name of ["createAssetCategory", "updateAssetCategory"]) {
         const fn = functionNamed(writer, name);
         check(`${name} takes the group it files the row under, last`, fn?.params.at(-1)?.name, "categoryGroupRecordId");
-        check(`  and writes it`, callArgsOf(WRITER_PATH, fn, "fieldsOf").join(" | "), "entry | categoryGroupRecordId");
+        // With the maker's row since #714, named before the path's lock is taken.
+        check(`  and writes it`, callArgsOf(WRITER_PATH, fn, "fieldsOf").join(" | "), "entry | categoryGroupRecordId | makerRecordId");
     }
 
     const action = parseSource(read(ACTIONS_PATH), ACTIONS_PATH).ast;

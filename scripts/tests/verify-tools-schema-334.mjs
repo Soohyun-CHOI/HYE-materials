@@ -47,7 +47,8 @@
 // typed `Tool Name`, found by name, until then. This also named `Tool Log."Notes"`,
 // which #363 deleted, in Part A's list, the fixture tag and Part B's entry; a log row
 // is tagged by `Checked Out To` now, the text a `Checked out` row carries (#376), and
-// corrected per #181 by #507.
+// corrected per #181 by #507. Since #714 the maker is a link to a row of `Makers`, read
+// through `Maker Name`, so Part A asks both and Part B makes a maker of its own and links it.
 //
 // Run from the repo root:
 //   node --env-file=.env.local --experimental-loader ./scripts/esm-ext-loader.mjs \
@@ -76,6 +77,7 @@ import {
     CATEGORY_GROUP_FIELD,
     composeItemName,
 } from "../../lib/assetCategory.js";
+import { MAKER_NAME_FIELD } from "../../lib/maker.js";
 import { createFixtures } from "./_fixtures.mjs";
 import { printProvenance } from "./_provenance.mjs";
 import { refusesProtectedWrite } from "../protectedTables.mjs";
@@ -132,6 +134,14 @@ const fixtures = createFixtures({
             tagField: ASSET_CATEGORY_FIELDS.level2,
             children: [{ link: TABLES.ASSET_CATEGORIES, table: TABLES.ASSET_CATEGORIES, label: "Tool" }],
         },
+        {
+            // The maker the kind links (#714), after the kind.
+            name: "makers",
+            table: TABLES.MAKERS,
+            label: "Maker",
+            tagField: MAKER_NAME_FIELD,
+            children: [{ link: TABLES.ASSET_CATEGORIES, table: TABLES.ASSET_CATEGORIES, label: "Tool" }],
+        },
     ],
 });
 const TAG = fixtures.TAG;
@@ -175,7 +185,9 @@ try {
                 [ASSET_CATEGORY_FIELDS.level2, "multipleLookupValues"],
                 [ASSET_CATEGORY_FIELDS.level3, "singleLineText"],
                 [ASSET_CATEGORY_FIELDS.size, "singleLineText"],
-                [ASSET_CATEGORY_FIELDS.maker, "singleLineText"],
+                // A link to its row of Makers since #714, read through the lookup beside it.
+                [ASSET_CATEGORY_FIELDS.maker, "multipleRecordLinks"],
+                [MAKER_NAME_FIELD, "multipleLookupValues"],
                 [ASSET_CATEGORY_FIELDS.partNumber, "singleLineText"],
                 [CATEGORY_GROUP_FIELD, "multipleRecordLinks"],
             ],
@@ -241,7 +253,7 @@ try {
         check(`    Asset Category Groups."${ASSET_CATEGORY_FIELDS.level1}"`, liveType.join(" | "), ASSET_TYPE_VALUES.join(" | "));
 
         log();
-        log("  the six inverses, checked on the far tables — the catalog's link to its groups since #539:");
+        log("  the seven inverses, checked on the far tables — the catalog's link to its groups since #539, to its maker since #714:");
         const INVERSES = [
             [TABLES.ASSETS, "Category", TABLES.ASSET_CATEGORIES, "Assets"],
             [TABLES.ASSETS, "Job", "Jobs", "Assets"],
@@ -249,6 +261,7 @@ try {
             [TABLES.ASSET_LOG, "Job", "Jobs", "Asset Log"],
             [TABLES.ASSET_LOG, "Recorded By", "Users", "Asset Log"],
             [TABLES.ASSET_CATEGORIES, CATEGORY_GROUP_FIELD, TABLES.ASSET_CATEGORY_GROUPS, TABLES.ASSET_CATEGORIES],
+            [TABLES.ASSET_CATEGORIES, ASSET_CATEGORY_FIELDS.maker, TABLES.MAKERS, TABLES.ASSET_CATEGORIES],
         ];
         const needsToggle = [];
         for (const [ourTable, ourField, farTable, farField] of INVERSES) {
@@ -264,11 +277,11 @@ try {
         // `prefersSingleRecordLink` on both CREATE and UPDATE (422, measured), so no
         // script can set it and a red line here would be a permanent one — the shape
         // _fixtures.mjs warns about, where a standing warning stops being read. The
-        // app enforces single-record on all six either way; this reports what the
+        // app enforces single-record on all seven either way; this reports what the
         // BASE still says so the hand toggle can be finished or confirmed.
         log();
         if (needsToggle.length === 0) {
-            log("  all six links are single-record on the base too.");
+            log("  all seven links are single-record on the base too.");
         } else {
             log(`  ${needsToggle.length} link(s) still multi on the base — turn OFF`);
             log('  "Allow linking to multiple records" in the Airtable UI:');
@@ -287,7 +300,7 @@ try {
     const refused = refusesProtectedWrite({
         script: "verify-tools-schema-334",
         baseId: base.getId(),
-        writes: [TABLES.ASSET_CATEGORY_GROUPS, TABLES.ASSET_CATEGORIES, TABLES.ASSETS, TABLES.ASSET_LOG],
+        writes: [TABLES.ASSET_CATEGORY_GROUPS, TABLES.MAKERS, TABLES.ASSET_CATEGORIES, TABLES.ASSETS, TABLES.ASSET_LOG],
     });
     const job = refused ? null : await getJobByCode("26-DEMO-01");
     const users = refused ? [] : await getActiveUsers();
@@ -308,7 +321,7 @@ try {
             level2: `${TAG} probe tools`,
             level3: `${TAG} probe drill`,
             size: "18V",
-            maker: "Probe Maker",
+            maker: `${TAG} probe maker`,
             partNumber: "PD-18",
         };
         // `Asset ID` is written as a literal here rather than minted: #335 owns
@@ -322,9 +335,13 @@ try {
             [ASSET_CATEGORY_FIELDS.level1]: kind.level1,
         });
         track("groups", groupRecord.id);
+        // The maker is a row of Makers the kind links (#714), so the mapper reads its name back
+        // through the lookup and the formula names the kind by it.
+        const makerRecord = await base(TABLES.MAKERS).create({ [MAKER_NAME_FIELD]: kind.maker });
+        track("makers", makerRecord.id);
         const categoryRecord = await base(TABLES.ASSET_CATEGORIES).create({
             [CATEGORY_GROUP_FIELD]: [groupRecord.id],
-            ...Object.fromEntries(ASSET_WRITTEN_LEVELS.map((key) => [ASSET_CATEGORY_FIELDS[key], kind[key]])),
+            ...Object.fromEntries(ASSET_WRITTEN_LEVELS.map((key) => [ASSET_CATEGORY_FIELDS[key], key === "maker" ? [makerRecord.id] : kind[key]])),
         });
         track("tools", categoryRecord.id);
 

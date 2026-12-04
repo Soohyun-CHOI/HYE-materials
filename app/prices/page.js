@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/authz";
-import { countMaterials } from "@/lib/airtable/materials";
+import { anyMaterialIndexed } from "@/lib/airtable/materials";
 import { anyCategoryMatches } from "@/lib/airtable/materialCategories";
 import { searchMaterialPrices } from "@/lib/materialPriceView.server";
 import {
@@ -51,9 +51,9 @@ async function renderMaterialPricesPage({ searchParams }) {
     const user = await requireUser();
     const { q = "" } = await searchParams;
 
-    const [{ tokens, materials, truncated }, indexedCount] = await Promise.all([
+    const [{ tokens, materials, truncated }, indexed] = await Promise.all([
         searchMaterialPrices({ user, query: q }),
-        countMaterials(),
+        anyMaterialIndexed(),
     ]);
 
     const searched = tokens.length > 0;
@@ -109,7 +109,7 @@ async function renderMaterialPricesPage({ searchParams }) {
                 the other one, and both sentences carry the reason for the query
                 the reader actually typed; this box carries it for the base as a
                 whole. The specific one wins where they would both render. */}
-            {indexedCount === 0 && !missed && (
+            {!indexed && !missed && (
                 <div className="mt-4 rounded border border-zinc-200 p-4 text-sm text-zinc-600">
                     <p className="font-medium text-zinc-800">
                         No items are indexed yet.

@@ -268,7 +268,9 @@ export function run({ check, log, assert }) {
     assert('  coerced with & "" first', Boolean(formula?.includes('{Category Code} & ""')));
     assert("  and names {Item Name} nowhere", !formula?.includes("{Item Name}"));
     assert("  while still folding {Size}", Boolean(formula?.includes("LOWER(TRIM({Size}))")));
-    assert("  and {Maker} (#629)", Boolean(formula?.includes("LOWER(TRIM({Maker}))")));
+    // A link since #714, which a formula renders as its row's name: `& ""` puts it in string
+    // context as for the code above.
+    assert("  and {Maker} (#629), as text (#714)", Boolean(formula?.includes('LOWER(TRIM({Maker} & ""))')));
     assert("  and {Unit}", Boolean(formula?.includes("LOWER(TRIM({Unit}))")));
 
     const upsert = resolveFunction(materials.ast, "upsertMaterial");

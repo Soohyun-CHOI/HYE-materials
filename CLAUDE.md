@@ -77,6 +77,7 @@ One module per rule, and **one rule, one implementation** — see below. The lin
 
 - `lib/mailRedirect.js` — where a mail goes outside production (#633): all but a sign-in to `EMAIL_REDIRECT_TO`, or nowhere. **`lib/email.js:deliver` is the one send and asks it first.**
 - `lib/userName.js` — the name a screen prints for a user (#381). **A name field is read nowhere else.**
+- `lib/maker.js` — a material's and an asset catalog row's maker, a link to `Makers` read through its lookup (#714). **`Maker Name` is read nowhere else, and a writer names a maker through `lib/airtable/makers.js:findOrMakeMaker` before its own lock.**
 - `lib/openScreens.js` — whether the materials screens are open: on every build but production's (#542, #631), the one switch `next.config.mjs` sets at build and the rail reads. **No page, link or action asks it.**
 - `lib/variance.js` — variance checks and their acceptance, `VARIANCE_COPY` (#179, #648) and the cent rule (#254, #308, #405); `lib/variance.server.js`, its reads and writes. **Nothing writes a quantity or a currency figure into an item, a document total, or either side of the totals comparison without asking them.**
 - `lib/addressChoice.js` — how a form asks where material goes, on both screens that ask (#385, #387). **A request stores an ADDRESS and not a choice.**

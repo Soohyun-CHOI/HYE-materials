@@ -21,7 +21,8 @@
 // SINCE #539 IT STOPS BEFORE IT READS A ROW, the removal and the revert alike. The catalog files
 // each row under its group by `Category Group`, and `Level 1` and `Level 2` are lookups through
 // it, which the revert writes as typed text (`link_category_groups_539_plan.mjs:filedByLink`);
-// the demo's categories were never groups, so its ledger cannot be put back on this base.
+// the demo's categories were never groups, so its ledger cannot be put back on this base. Since
+// #714 `Maker` is a link to `Makers` as well, which the revert writes as typed text too.
 //
 // THE LEDGER IS WRITTEN BEFORE THE FIRST DELETE AND IS COMMITTED, in scripts/import/ledgers/, for
 // rewrite_po_year_313.mjs' reason (docs/notes/verification.md): every row about to go, each

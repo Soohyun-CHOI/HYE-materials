@@ -169,6 +169,18 @@ const fixtures = createFixtures({
             expectAtLeast: 1,
             children: [{ link: "Material Prices", table: TABLES.MATERIAL_PRICES, label: "Material Price" }],
         },
+        // #714 — THE MAKER IS A ROW OF ITS OWN, made by upsertMaterial for the name an item
+        // gives (`lib/airtable/makers.js`), so found by tag as the materials are: the maker
+        // fixture below is the tag and `Kitz`. After the materials, which link it.
+        {
+            name: "makers",
+            table: TABLES.MAKERS,
+            label: "Maker",
+            tagField: "Maker Name",
+            discoverByTag: true,
+            expectAtLeast: 1,
+            children: [{ link: "Materials", table: TABLES.MATERIALS, label: "Material" }],
+        },
     ],
 });
 const TAG = fixtures.TAG;
@@ -194,7 +206,7 @@ async function countMaterialRows({ categoryCode, size, maker = "", unit }) {
             filterByFormula: `AND(
                 {Category Code} & "" = "${formulaString(categoryCode)}",
                 LOWER(TRIM({Size})) = LOWER(TRIM("${formulaString(size)}")),
-                LOWER(TRIM({Maker})) = LOWER(TRIM("${formulaString(maker)}")),
+                LOWER(TRIM({Maker} & "")) = LOWER(TRIM("${formulaString(maker)}")),
                 LOWER(TRIM({Unit})) = LOWER(TRIM("${formulaString(unit)}"))
             )`,
         })
