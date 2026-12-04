@@ -5,7 +5,8 @@
 // else alike. The jobs a site manager RECORDS against stayed their own assignments, as
 // `lib/assetJob.js:assignedJobsFor` reads them — the registration's choice and what its action
 // admits, a check-out's and a check-in's job, whether a repair, a retirement or a note may be
-// written at all, the names a check-out offers, and whether the list's head offers `Add items`.
+// written at all, the names a check-out offers, and whether the list's head offers the
+// registration's opener.
 // Until #593 the two were the same jobs for anybody but the office, so a recording path reading
 // the view's answer was right by accident; now they part, and such a path would widen with the
 // view and fail nothing. This file is what pairs them.
@@ -14,7 +15,7 @@
 // longer choose among the reader's jobs: every event records on the job the item sits on, and
 // a site manager records on an item only when that job is one of theirs (`lib/assetJob.js:
 // recordsOn`). So what is held below is which items each reader records on, by the item's job,
-// and a list's `Add items` and label boxes stand on the reader's own job's list — or, for the
+// and a list's registration opener and label boxes stand on the reader's own job's list — or, for the
 // opener alone, on all jobs (`lib/assetListView.js:listRecording`), where the scope's job is
 // asked of the reader's assignments and never taken from the view. Since #610 that opener on all
 // jobs asks the reader's assignments too, so a site manager on no job is offered it on no list.

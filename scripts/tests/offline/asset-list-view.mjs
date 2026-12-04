@@ -1894,8 +1894,10 @@ export function run({ check, assert, log }) {
     );
 
     // THE OPENERS OF THE REGISTRATION DIALOG, ON BOTH SCREENS (#451, #456). A category's page
-    // opens it on that category and with no count, in the dialog's own title — `Add items` since
-    // #519, `Add tools` from #485 — and the list opens it on no category. Each stands under ONE condition since #506,
+    // opens it on that category and with no count, and the list opens it on no category; no page
+    // hands it words since #737, the dialog asking them of the category it opens on (held in
+    // `asset-registration.mjs`) — the dialog's own title until then, `Add items` from #519 and
+    // `Add tools` from #485. Each stands under ONE condition since #506,
     // that the reader is a site manager — the list's `recording.adds` since #597 — and under
     // nothing else: a category with nothing under it keeps its opener. **Since #610 that answer
     // is the whole of it**: `listRecording` asks `canRegisterAssets` itself on all jobs, so a site
@@ -1967,9 +1969,9 @@ export function run({ check, assert, log }) {
     const openers = dialogOpeners(parseFile(CATEGORY_SCREEN).ast);
     check("a category's page opens the registration dialog from its head, and from an empty list", openers.length, 2);
     check(
-        "  on this tool and its catalog, with no count, in the dialog's own title",
+        "  on this tool and its catalog, with no count and no words of the page's (#737)",
         openers[0]?.handed,
-        "catalog: catalog, category: opened, jobs: registrableJobs, listJobId: listJobId, opener: ASSET_REGISTRATION_COPY.heading"
+        "catalog: catalog, category: opened, jobs: registrableJobs, listJobId: listJobId"
     );
     check("  handed no gate of its own, the list's answer deciding whether it is drawn (#610)", openers[0]?.asks, "none");
     // Under the list's answer since #597 (`listRecording`): a site manager on the job the list
@@ -1978,12 +1980,13 @@ export function run({ check, assert, log }) {
     check(
         "  the empty list's the same opener, secondary, under the empty branch and the same reader",
         `${openers[1]?.handed} | ${openers[1]?.asks} | ${openers[1]?.under}`,
-        "catalog: catalog, category: opened, jobs: registrableJobs, listJobId: listJobId, opener: ASSET_REGISTRATION_COPY.heading, variant: secondary | none | empty, recording.adds"
+        "catalog: catalog, category: opened, jobs: registrableJobs, listJobId: listJobId, variant: secondary | none | empty, recording.adds"
     );
     // WHAT THE CATEGORY AND THE CATALOG ARE (#507), off their declarations, since `category: opened`
     // above reads alike whatever `opened` is: the row the page read, by the id the action
-    // admits and the name its line says — the class it said until #520, and carried unread until
-    // #552 — and the catalog the reading admits it from —
+    // admits, the name its line says — the class it said until #520, and carried unread until
+    // #552 — and the type the dialog's words are asked of (#737), and the catalog the reading
+    // admits it from —
     // that one row, while the catalog offers it, as `registrationCatalog` hands a dialog a row,
     // so the second step starts on its levels (#514). And the job is the one the scope stands the
     // list on (#565) — the page's reading of the address, none on all of the reader's jobs — and
@@ -1999,7 +2002,7 @@ export function run({ check, assert, log }) {
     check(
         "  the tool is the row the page read, the catalog that row while the catalog offers it, and the job the scope's",
         handedOn(parseFile(CATEGORY_SCREEN)),
-        "{ id: category.id, itemName: category.itemName } | registrationCatalog([category]) | scope.job?.id ?? null"
+        "{ id: category.id, itemName: category.itemName, level1: category.level1 } | registrationCatalog([category]) | scope.job?.id ?? null"
     );
     check(
         "  and a page handing a row of its own making, the whole table as its catalog and the address's job, is seen (anti-vacuity)",
@@ -2014,9 +2017,9 @@ export function run({ check, assert, log }) {
     // head's children there. The job is the scope's (#565): the one the list stands on, which
     // the dialog's choice starts on when it is the reader's, and none on all of their jobs.
     check(
-        "  on no tool, in the same title, with the whole catalog to pick from — whatever the list's scope (#509, #507)",
+        "  on no tool, with no words of the page's either, and the whole catalog to pick from — whatever the list's scope (#509, #507, #737)",
         listOpeners[0]?.handed,
-        "catalog: registrationCatalog(categories), jobs: registrationJobs(user, allJobs).map(…), key: registration, listJobId: scope.job?.id ?? null, opener: ASSET_REGISTRATION_COPY.heading"
+        "catalog: registrationCatalog(categories), jobs: registrationJobs(user, allJobs).map(…), key: registration, listJobId: scope.job?.id ?? null"
     );
     check("  handed no gate either (#610)", listOpeners[0]?.asks, "none");
     // A SITE MANAGER ON NO JOB MEETS NO OPENER IN THE HEAD (1a2, #522), asked of their own jobs
@@ -2030,7 +2033,7 @@ export function run({ check, assert, log }) {
     check(
         "  the empty list's the same opener, secondary, under the empty branch and the same reader",
         `${listOpeners[1]?.handed} | ${listOpeners[1]?.asks} | ${listOpeners[1]?.under}`,
-        "catalog: registrationCatalog(categories), jobs: registrationJobs(user, allJobs).map(…), listJobId: scope.job?.id ?? null, opener: ASSET_REGISTRATION_COPY.heading, variant: secondary | none | rows.length === 0, recording.adds"
+        "catalog: registrationCatalog(categories), jobs: registrationJobs(user, allJobs).map(…), listJobId: scope.job?.id ?? null, variant: secondary | none | rows.length === 0, recording.adds"
     );
     // The count a suggested tool carried, its link array's length (#456), was held here until
     // #507: a suggestion is a name of the catalog now, beside its category, and how many of a

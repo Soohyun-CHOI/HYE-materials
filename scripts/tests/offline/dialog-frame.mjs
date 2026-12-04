@@ -379,7 +379,7 @@ export function run({ check, assert, log }) {
     // ── #662: the secondary button, on Field and borderless, drawn by `Button` alone ───
     // At the head, as #616's block below is, so nothing older that throws keeps these from failing.
     // The design's files of 2026-11-16 draw every secondary button — `Cancel`, `Export`, `Not now`,
-    // `Clear all`, an empty list's `Add items`, `Print label` and `Go to Equipment & Tools` — on Field
+    // `Clear all`, an empty list's opener, `Print label` and `Go to Equipment & Tools` — on Field
     // with no border, Ink at 8% under the pointer (0f Bordered), and one that cannot act keeps its
     // Field at 40% under words in Ink 4 (0f Disabled, 0e Ink 4).
     {
