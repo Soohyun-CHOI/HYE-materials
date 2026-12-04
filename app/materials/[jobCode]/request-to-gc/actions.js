@@ -32,6 +32,7 @@ export async function recordGcRequestAction(prevState, formData) {
                 jobRecordId: String(formData.get("jobRecordId") ?? ""),
                 gcRecordId: String(formData.get("gcRecordId") ?? ""),
                 gcMaterialCode: String(formData.get("gcMaterialCode") ?? ""),
+                materialRecordId: String(formData.get("materialRecordId") ?? ""),
                 categoryCode: String(formData.get("categoryCode") ?? ""),
                 size: String(formData.get("size") ?? ""),
                 maker: String(formData.get("maker") ?? ""),

@@ -24,8 +24,14 @@ elsewhere, and this records it.
 - **GC material #**, the GC's own number for the material, required: the number the
   site asks the GC by. It is looked up at that GC as it is typed, its case and its
   spacing ignored.
-  - **A number the GC has** names its material under the field (`Test GC's number for`
-    and the material's line), and nothing else about the material is asked.
+  - **A number the GC has** lists the materials it stands for under the field, labeled
+    `Test GC's number for`: each by its line, its part number where it has one
+    (`Part # NU-8`) and its unit — one product from several makers is one number for
+    several materials (#725). The one alone starts picked; several start on
+    `Select a material…`, and the reader picks the one the GC was asked for. Nothing else
+    about the material is asked. The list's last option, `Another material…`, names a
+    material the number does not stand for yet through the catalog, as below, and the
+    number is kept for it at the GC too.
   - **A number the GC has none for** says so (`A number new to Test GC. Name the material
     it stands for, and it is kept for Test GC.`) and the material is named through HQ's
     catalog as a purchase request names an item: four levels, each narrowing the next,
@@ -53,15 +59,16 @@ elsewhere, and this records it.
   Airtable until the job's page does. A GC unlinked while the form was open refuses the
   press and the page is drawn again with the GCs it has.
 - **A refusal** says which field is wrong — no GC material #, no GC picked, no
-  category or no unit for a new number, a quantity that is not a whole number above 0,
+  material picked where the number stands for several, no category or no unit for a
+  material named through the catalog, a quantity that is not a whole number above 0,
   no date or one later than today — or that the reader may not record on the job, and
   that nothing was recorded. What was picked and typed stays.
 - **A number and a material that do not fit the GC's numbering** are refused with both
   named: a new number for a material the GC already numbers otherwise (`Test GC already
-  numbers {material} as GC material #TG-100 — check the number.`), a number the GC
-  already has for another material, and a number a hand edit left standing for two
-  materials, which the office corrects. Within a GC a number names one material and a
-  material holds one number.
+  numbers {material} as GC material #TG-100 — check the number.`), and a material picked
+  that the number no longer stands for, the office having corrected it since the page was
+  drawn. Within a GC a material holds one number, and a number may stand for several
+  materials.
 
 ## What must agree elsewhere
 
@@ -71,15 +78,18 @@ elsewhere, and this records it.
 - A request is a row of `GC Request Log` with the event `Requested`, naming its GC and
   keeping the number it was recorded with — the number as the GC's `GC Material Codes`
   row keeps it, so a number the office corrects later leaves the request as it was. The
-  material is the number's, or found or made on the identity an order and a delivery
-  recorded with no order use. A GC-furnished delivery from the same GC of the material
-  on the job, received on or after the day the request was made, fills it, oldest
-  request first; another GC's delivery does not, nor one received before that day
+  material is the number's — the one picked, where it stands for several — or found or
+  made on the identity an order and a delivery recorded with no order use. A
+  GC-furnished delivery from the same GC of the material on the job, received on or
+  after the day the request was made, fills it, oldest request first; another GC's delivery does not, nor one received before that day
   (#709). Such a delivery is picked from these requests and copies their number, so
   this page is where a GC's number is typed.
 - The page costs 11 operations — the session, the jobs, the job's GCs and the
   catalog's eight — 2 on a job linked to no GC and 2 on a closed job. Looking a number
-  up costs 3, 2 for one the GC has none for. Recording by a number the GC has costs 7,
+  up costs 3 however many materials it stands for, 2 for one the GC has none for.
+  Recording by a number the GC has costs 7, a material picked among several or not,
   #684's read after the write included; measured before it, by a new number 12, 13
-  when the material is new to the base too; a refusal for the
-  number and the material 6 to 10; for who or for a field 1, and for a closed job 2.
+  when the material is new to the base too; keeping a known number for a material new
+  to the base through `Another material…` 14 since #725. A refusal for the number and
+  the material 6 to 10, for a pick the number no longer stands for 4, for no pick 3;
+  for who or for a field 1, and for a closed job 2.
