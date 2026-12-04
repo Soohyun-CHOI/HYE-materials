@@ -67,19 +67,6 @@ const APP = "app";
  * assertion 3 derives the shape from the tree and compares.
  */
 const ACTIONS = {
-    createCategoryAction: {
-        // The path rather than the sentence, because this is the one refusal in the
-        // table that lives in a copy constant — `offline/category-creation.mjs`
-        // pins `CATEGORY_CREATION_COPY.notAuthorized` by value, which is the pin the
-        // comment in assertion 2 says a literal inside a `"use server"` file cannot
-        // have. #368 put it there because a RETURNED refusal is screen copy and the
-        // vocabulary sweeps read `*_COPY` constants.
-        text: "CATEGORY_CREATION_COPY.notAuthorized",
-        file: "app/admin/categories/new/actions.js",
-        shape: "return",
-        binding: "useActionState",
-        why: "CategoryForm.js binds it; the box also carries its six validation refusals",
-    },
     createJobAction: {
         text: "Not authorized",
         file: "app/admin/jobs/new/actions.js",

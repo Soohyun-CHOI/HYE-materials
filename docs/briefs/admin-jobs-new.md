@@ -47,13 +47,14 @@ is no value for a refusal to arrive in and nothing to render. The action refuses
 throwing instead, and a thrown message reaches no boundary this app owns, so it is
 developer-facing text rather than copy. The form has no validation refusal of its own
 either: the fields are `required` and the handler creates and redirects. **So a
-redesign should not draw room for an error here.** `/admin/categories/new` is the
-sibling that does have one, because its form goes through `useActionState`; if this
-screen ever needs a message, the change is that binding rather than the wording.
+redesign should not draw room for an error here.** `/admin/categories/new` was the
+sibling that had one, its form going through `useActionState`, until #723 removed it;
+if this screen ever needs a message, the change is that binding rather than the
+wording.
 
-**The three admin create screens are one pattern:** narrow centered column, a
+**The two admin create screens are one pattern:** narrow centered column, a
 heading of the form `New {thing}`, required fields, a submit, and a green
 `Created {thing} {name}.` line on success that leaves the form ready for another.
 They should stay one pattern — and if a design gives them a shared shell, this
-sameness is the argument for it. **The shell has to allow for one difference**: the
-Categories form carries an error box and these two cannot.
+sameness is the argument for it. Neither has an error box; the Categories form,
+which had one, went with #723.

@@ -1,8 +1,9 @@
 // normalizeItemText — how an item's Name and Size are stored (#18).
 //
-// Pinned because this function decides whether two people typing the same
-// material get one Materials row or two, and because its NON-goals are as
-// load-bearing as its goals. The cases below are split accordingly: what it
+// Pinned because this function decided whether two people typing the same
+// material got one Materials row or two, from #18 until #723 had every item pick
+// its material from the catalog, and because its NON-goals are as load-bearing as
+// its goals — it still writes a request item's copies and an address's label. The cases below are split accordingly: what it
 // unifies, and what it deliberately leaves alone. The second group is not a
 // list of bugs — it is the limit of this approach, written down so the next
 // person reads it here instead of assuming the normalizer is smarter than it is.
@@ -39,7 +40,8 @@ export function run({ check, log }) {
     // This string is printed on the PO PDF sent to the vendor and the stored
     // value is the only copy, so a case pass would be an irreversible edit to a
     // document. Case-insensitivity is the lookup's job instead:
-    // getMaterialByKey compares LOWER(TRIM(...)) on both sides.
+    // lib/airtable/addresses.js:getAddressByLabel compares LOWER(TRIM(...)) on
+    // both sides, as getMaterialByKey did until #723.
     check("upper-case abbreviations survive", normalizeItemText("SCH 40 PVC"), "SCH 40 PVC");
     check("mixed case survives", normalizeItemText("304SS Nipple"), "304SS Nipple");
     check("it does not title-case", normalizeItemText("npt coupling"), "npt coupling");

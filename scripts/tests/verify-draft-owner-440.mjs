@@ -44,8 +44,10 @@
 // second mails the next signer or, at the end of a chain, the President. Every submit
 // here names a signer id that resolves to nothing, so a refusal that failed to hold
 // dies at `createSigner` before the In Review flip and before any notification. The
-// edit turn carries a Unit Airtable refuses on the same item, so a refusal that failed
-// to hold dies at the item write, before the turn advances or an order is generated.
+// edit turn carries a Remark Airtable refuses on the same item — an object where the
+// field holds text, since #723 took the Unit this net once carried off the fields a
+// turn writes — so a refusal that failed to hold dies at the item write, before the
+// turn advances or an order is generated.
 //
 // NEEDS A DEV SERVER on http://localhost:3000 serving this tree (override with
 // BASE_URL), started with AIRTABLE_OPS_FILE set so part G can read the ledger. Run
@@ -64,12 +66,12 @@ import { createSigner } from "../../lib/airtable/prSigners.js";
 import { getUserByEmail } from "../../lib/airtable/users.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
 import { getAllAddresses } from "../../lib/airtable/addresses.js";
-import { categoryItemFields } from "../../lib/materialCategory.js";
+import { materialCopy } from "../../lib/materialIdentity.js";
 import { resolveOpsFile } from "../../lib/airtableOps.js";
 import { formulaString, prefixMatch } from "../../lib/airtableFormula.js";
 import { needsName } from "../../lib/userName.js";
 import { OWN_DRAFT_COPY } from "../../lib/prRequester.js";
-import { resolveVerifyCategories } from "./_categories.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
 import { createFixtures } from "./_fixtures.mjs";
 import { DEFAULT_BASE_URL, callServerAction, serverActionId, sessionCookieFor } from "./_liveApp.mjs";
 import { printProvenance } from "./_provenance.mjs";
@@ -194,7 +196,7 @@ try {
     const jobId = owner?.assignedJobs?.[0] ?? null;
     const vendor = (await getAllVendors())[0] ?? null;
     const address = (await getAllAddresses())[0] ?? null;
-    const [category] = await resolveVerifyCategories();
+    const [material] = await resolveVerifyMaterials();
     const other = (
         await base(TABLES.PURCHASE_REQUESTS)
             .select({ filterByFormula: `{PR ID} = "${formulaString(OTHER_REQUEST_ID)}"`, fields: ["PR ID", "Quotations"], maxRecords: 1 })
@@ -204,7 +206,7 @@ try {
     const otherQuotationFiles = async () =>
         JSON.stringify(((await base(TABLES.QUOTATIONS).find(otherQuotationId)).get("File") || []).map((f) => f.id));
     ok("the owner has a job", Boolean(jobId));
-    ok("  and there is a vendor, an address and a category to fill a request with", Boolean(vendor && address && category));
+    ok("  and there is a vendor, an address and a catalog material to fill a request with", Boolean(vendor && address && material));
     ok(`  and ${OTHER_REQUEST_ID} carries a quotation to link across requests`, Boolean(otherQuotationId));
     const targetsHold = pass;
 
@@ -218,16 +220,17 @@ try {
     };
     for (const [name, id] of Object.entries(ids)) ok(`${name}'s id is in the served chunks`, Boolean(id));
 
-    const leaf = category?.codes?.[3] || null;
-    const itemsFor = (size) =>
-        JSON.stringify([{ categoryCodes: ["", "", "", leaf ?? ""], size, unit: "EA", qty: "1", unitPrice: "1", remark: "", quotationIndex: 0 }]);
+    // #723 — a form row names its catalog material by record id; the action copies the
+    // name and the unit, so F2's item below, made from the same material, is one this
+    // row duplicates.
+    const ITEMS_JSON = JSON.stringify([{ materialRecordId: material?.id ?? "", qty: "1", unitPrice: "1", remark: "", quotationIndex: 0 }]);
     const requestFields = (overrides) => ({
         jobId: jobId ?? "",
         vendorId: vendor?.id ?? "",
         notes: TAG,
         shippingFee: "",
         deliveryAddressId: address?.id ?? "",
-        itemsJson: itemsFor(TAG),
+        itemsJson: ITEMS_JSON,
         signersJson: JSON.stringify([{ userId: owner?.id ?? "", confirmationType: "Approval" }]),
         quotationsJson: "[]",
         existingDraftRecordId: "",
@@ -249,7 +252,7 @@ try {
     show("probe", { refusal: probe?.refusal, ops: probe?.ops });
     const liveTree = ok("an id that resolves to nothing is `gone` in #440's words — this tree is what is running", probe?.refusal === REFUSED.gone, probe?.refusal ?? "");
     if (probe?.refusal === REFUSED.oldTree) console.log("        (the server is running the tree from before #440)");
-    if (!liveTree || !targetsHold || !leaf) throw new Error("the server is not running this tree, or a target is missing — nothing below may run");
+    if (!liveTree || !targetsHold || !material) throw new Error("the server is not running this tree, or a target is missing — nothing below may run");
     costs.push(["refused: an id that resolves to nothing (save)", probe.ops]);
 
     // --- B -----------------------------------------------------------------
@@ -276,9 +279,7 @@ try {
     const f2Item = await createItem({
         prRecordId: f2.id,
         prId: f2.prId,
-        ...categoryItemFields(category),
-        size: TAG,
-        unit: "EA",
+        ...materialCopy(material),
         qty: 1,
         unitPrice: 1,
         remark: "",
@@ -305,7 +306,7 @@ try {
         ["the stranger's submit", () => submit(submitFields(F1.id), strangerCookie), REFUSED.gone],
         // Unconfirmed, with F2's own item: a duplicate check that ran first would answer
         // with a warning naming F2. The refusal has to be what comes back.
-        ["the stranger's unconfirmed submit, with an item F2 already carries", () => submit({ ...submitFields(F1.id), confirmed: "", itemsJson: itemsFor(TAG) }, strangerCookie), REFUSED.gone],
+        ["the stranger's unconfirmed submit, with an item F2 already carries", () => submit({ ...submitFields(F1.id), confirmed: "", itemsJson: ITEMS_JSON }, strangerCookie), REFUSED.gone],
         ["the stranger's delete", () => remove(F1.prId, strangerCookie), REFUSED.gone],
     ];
     for (const [label, run, expected] of refusedOnF1) {
@@ -380,13 +381,14 @@ try {
                         itemsJson: JSON.stringify([
                             {
                                 id: f2Item.id,
-                                categoryCodes: ["", "", "", leaf],
-                                size: TAG,
-                                // THE NET: a refusal that failed to hold would die here, at the item write.
-                                unit: `${TAG}-NOPE`,
+                                // Its own material, so the turn moves none: one it dropped
+                                // would be refused as unpicked, ahead of the refusal tested here.
+                                materialRecordId: material.id,
                                 qty: "1",
                                 unitPrice: "1",
-                                remark: "",
+                                // THE NET: a refusal that failed to hold would die here, at the
+                                // item write — Airtable takes no object into a text field.
+                                remark: { net: `${TAG}-NOPE` },
                                 quotationChoice: `existing:${quotationId}`,
                             },
                         ]),

@@ -173,8 +173,8 @@ export function run({ check, assert, log }) {
     // ── 4: refusals and words ────────────────────────────────────────────────
     log("");
     log("refusals and words:");
-    // #699 — the GC's number is asked first; the category and unit only of a number the GC has none
-    // for, by the writer once it has read the number.
+    // #699 — the GC's number is asked first; the material only of a number the GC has none
+    // for (#723: picked from the catalog), by the writer once it has read the number.
     const asked = { gcMaterialCode: " 536691 ", qty: 40, requestedDate: "2026-11-25", today: "2026-11-30" };
     check(
         "a request is refused for each field, in order",
@@ -207,7 +207,7 @@ export function run({ check, assert, log }) {
     );
     check(
         "every refusal key has words",
-        ["no-category", "no-unit", "no-code", "pick-gc", "not-the-jobs-gc", "not-a-quantity", "no-date", "future-date", "not-allowed", "failed"].every((k) => typeof GC_REQUEST_COPY.refusals[k] === "string"),
+        ["no-material", "no-code", "pick-gc", "not-the-jobs-gc", "not-a-quantity", "no-date", "future-date", "not-allowed", "failed"].every((k) => typeof GC_REQUEST_COPY.refusals[k] === "string"),
         true
     );
     check("  a job with no GC names the job and who links one", GC_REQUEST_COPY.refusals["no-gc"]("26-DEMO-10"), "26-DEMO-10 has no GC linked yet. Ask the office to link the job's GC. Nothing was recorded.");
@@ -475,8 +475,8 @@ export function run({ check, assert, log }) {
     );
     const furnished = text(fn("gcFurnishedItems"));
     check(
-        "the action's items: a pick the job never requested from the GC refused before the catalog may make a material",
-        order(furnished, 'return { refusal: "not-requested" }', "materialsNamedInCatalog("),
+        "the action's items, read in one query: a pick the job never requested from the GC refused, then a catalog pick that is no row of it (#723)",
+        order(furnished, "getMaterialsByRecordIds([...new Set([...pickedIds, ...namedIds])])", 'return { refusal: "not-requested" }', 'return { refusal: "no-material" }', "materialCopy("),
         true
     );
     const form = readFileSync(repoPath("app/deliveries/new/DeliveryForm.js"), "utf8");

@@ -98,10 +98,14 @@
 // WHERE THE TAG CANNOT REACH, named rather than left to be discovered:
 //   - `Purchase Orders` — written by generatePOForApprovedPR, and a script sets
 //     no text field on it. Always tracked, so tracked-id re-reads cover it.
-//   - `PO Items`, `Materials`, `Material Prices` — written by production code, so
-//     a tag reaches them only by flowing through a field the script does control
-//     (an item name on the PR), which is what 162 does. Where a caller declares
-//     no tagField for them, tracked-id re-reads are the only check.
+//   - `PO Items`, `Material Prices` — written by production code. Since #723 an
+//     ordered item's words are its catalog material's, so no field a script
+//     controls carries the tag onto one, and a price row holds no text at all.
+//     Both are declared as children of the order instead — `Material Prices`
+//     through the far side of a price row's `Latest PO` — and a price row a script
+//     upserts directly is tracked.
+//   - `Materials` — no run writes one since #723: a material is a row of the
+//     catalog, reference data no bucket names (`scripts/tests/_materials.mjs`).
 //
 // WHAT IT STILL DOES NOT COVER: INTERRUPTION. `try`/`finally` does not run on
 // SIGINT or SIGTERM, and these scripts wait on real ceilings — a 15s poll in 162,
@@ -173,17 +177,21 @@ const UNDER_EXPECTED = "the tag query ran and found fewer rows than this bucket 
  *             the fewest rows the tag query must find on a COMPLETED run. Only
  *             valid with discoverByTag (a tracked bucket's census already compares
  *             against its tracked ids) and only consulted when the caller passes
- *             `complete: true` to teardown(). Every current caller declares 1,
- *             which is the weakest true claim and also the whole of what is
- *             needed: a tag either prefixes the field or it does not, so the
- *             failure this catches produces 0 rather than a short count.
+ *             `complete: true` to teardown(). No current caller declares it:
+ *             the last were the Materials discoveries #723 retired. 1 is the
+ *             weakest true claim and also the whole of what is needed: a tag
+ *             either prefixes the field or it does not, so the failure this
+ *             catches produces 0 rather than a short count.
  *   discoverByTag
  *             the ids come from the tag query rather than from track(), for rows
  *             PRODUCTION CODE created that this script never holds an id for —
- *             the Materials and Material Prices rows PO generation writes as a
- *             side effect (#18). Requires tagField. 162/166/167 did this with a
- *             full-table `.all()` filtered in JS; one filterByFormula is both
- *             cheaper and the same query the residue check already needs.
+ *             the `Material Log` and `GC Request Log` rows whose `Notes` carry
+ *             the tag, which verify-cross-process-ids-684.mjs's child processes
+ *             write; until #723 the Materials rows PO generation wrote as well.
+ *             Requires tagField.
+ *             162/166/167 did this with a full-table `.all()` filtered in JS; one
+ *             filterByFormula is both cheaper and the same query the residue
+ *             check already needs.
  */
 export function createFixtures({ tag, buckets }) {
     if (!tag) throw new Error("createFixtures: a run tag is required");

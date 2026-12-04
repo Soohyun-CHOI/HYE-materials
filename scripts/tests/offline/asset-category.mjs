@@ -357,7 +357,7 @@ export function run({ check, assert, log }) {
         ["ASSET_CLASS_VALUES" in assetCategoryModule, "classLabel" in ASSET_CATEGORY_COPY, "classOf" in ASSET_CATEGORY_COPY, "assetClass" in ASSET_CATEGORY_COPY.clearFilter].join(" "),
         "false false false false"
     );
-    check("  the separator a path is said with, `lib/materialCategory.js`' own", ASSET_PATH_SEPARATOR, " > ");
+    check("  the separator a path is said with, the materials' HQ tree's own (#354)", ASSET_PATH_SEPARATOR, " > ");
     check(
         "the expression `Item Name` computes: the name and the size, a comma and the maker's name through its lookup (#714), the part number in parentheses",
         ITEM_NAME_FORMULA,

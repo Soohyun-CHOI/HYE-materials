@@ -24,7 +24,7 @@
 
 import { createPR, updatePR, getPRByRecordId } from "../../lib/airtable/purchaseRequests.js";
 import { createItem } from "../../lib/airtable/prItems.js";
-import { resolveVerifyCategories } from "./_categories.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
 import { generatePOForApprovedPR } from "../../lib/poGeneration.js";
 import {
     getOpenPOs,
@@ -36,7 +36,7 @@ import { createInvoice } from "../../lib/airtable/invoices.js";
 import { createInvoiceItem } from "../../lib/airtable/invoiceItems.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { getAllVendors } from "../../lib/airtable/vendors.js";
-import { base, TABLES } from "../../lib/airtable/client.js";
+import { base, TABLES, findChildRecords } from "../../lib/airtable/client.js";
 import { hasUninvoicedQty, hasUninvoicedItems } from "../../lib/poItemQty.js";
 import { snapshot, resetOps } from "../../lib/airtableOps.js";
 import { createFixtures } from "./_fixtures.mjs";
@@ -64,11 +64,12 @@ function assert(label, ok) {
 // Fixtures (#171). Bucket order IS deletion order: Invoice Items before the
 // Invoice that lists them, POs before the PRs they link.
 //
-// No Materials bucket, for the reason verify-po-awaiting-signature-133.mjs
-// measured: these PRs carry NO Vendor, so refreshMaterialsCacheForPO returns
-// before writing an identity row, a price row or an ordered item's `Material`
-// link. The Invoice below does name a vendor — an Invoice needs one — but no
-// code path writes the item axis from an invoice.
+// No price rows to delete, for the reason verify-po-awaiting-signature-133.mjs
+// gives: these PRs carry NO Vendor, so refreshMaterialsCacheForPO returns before
+// writing one. Each ordered item still links the catalog material its request item
+// names (#723), and a catalog row is never a run's to delete. The Invoice below
+// does name a vendor — an Invoice needs one — but no code path writes the item
+// axis from an invoice.
 const fixtures = createFixtures({
     tag: "V244",
     buckets: [
@@ -100,10 +101,11 @@ const fixtures = createFixtures({
 const TAG = fixtures.TAG;
 const track = fixtures.track;
 const ITEM_NAME = `${TAG} widget`;
-// #356 — identity is Category + Size + Maker + Unit, so a fixture item carries one even
-// where this script never looks at the item axis: without it PO generation
-// reports `no Category` and the ordered item is never linked to a material.
-const CATEGORY = (await resolveVerifyCategories())[0];
+// #723 — a request item names a catalog material, so a fixture item names one even
+// where this script never looks at the item axis, as every submitted one does. Its
+// `Item Name` stays the run's tag for the invoice items below, which copy it and
+// which the census finds by it; the ordered items take the catalog's description.
+const MATERIAL = (await resolveVerifyMaterials())[0];
 
 /** An Approved PR with `qtys.length` items, generated into a PO. */
 async function makePO(userId, note, qtys) {
@@ -114,7 +116,7 @@ async function makePO(userId, note, qtys) {
             prRecordId: pr.id,
             prId: pr.prId,
             itemName: ITEM_NAME,
-            categoryRecordId: CATEGORY.recordId,
+            materialRecordId: MATERIAL.id,
             qty,
             unitPrice: 10,
         });
@@ -237,9 +239,9 @@ try {
     });
     track("invoiceItems", ii3.id);
 
-    const rows = await base(TABLES.PO_ITEMS)
-        .select({ filterByFormula: `{Item Name} = "${ITEM_NAME}"` })
-        .all();
+    // The order's own three, by id: an ordered item copies its catalog material's
+    // description as `Item Name` since #723, so the run's tag no longer reaches it.
+    const rows = await findChildRecords(TABLES.PO_ITEMS, itemsB.map((i) => i.id));
     let states = { open: 0, closed: 0 };
     for (const row of rows) {
         const qty = row.get("Qty");

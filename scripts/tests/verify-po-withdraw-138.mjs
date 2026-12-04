@@ -58,7 +58,8 @@ import {
 } from "../../lib/airtable/purchaseOrders.js";
 import { createPR, updatePR, getPRByRecordId } from "../../lib/airtable/purchaseRequests.js";
 import { createItem } from "../../lib/airtable/prItems.js";
-import { resolveVerifyCategories } from "./_categories.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
+import { materialCopy, orderedItemCopy, orderedItemText } from "../../lib/materialIdentity.js";
 import { createInvoice } from "../../lib/airtable/invoices.js";
 import { createInvoiceItem } from "../../lib/airtable/invoiceItems.js";
 import { generatePOForApprovedPR } from "../../lib/poGeneration.js";
@@ -133,13 +134,12 @@ check("isPOWithdrawn ignores an unknown status", isPOWithdrawn({ status: "Not A 
 // bucket, reached through the invoice's own `Invoice Items` link, and it goes
 // before the order it names.
 //
-// No Materials bucket, measured rather than assumed. Every PO here comes from
-// generatePOForApprovedPR, which writes the item axis as a side effect (#18), and
-// the item carries both a Size and a Unit — but these PRs have NO Vendor, so
+// No price rows to delete. Every PO here comes from generatePOForApprovedPR, which
+// writes the item axis as a side effect (#18) — but these PRs have NO Vendor, so
 // refreshMaterialsCacheForPO returns `skippedAll: "no Vendor on the PR"` before
-// writing an identity row, a price row or an ordered item's `Material` link. The run
-// log says so once per PO. Measured on the base: 0 Materials named
-// "Verification fixture item".
+// writing one; the run log says so once per PO. Each ordered item still links the
+// catalog material its request item names (#723), and a catalog row is reference
+// data that no run makes or deletes.
 const fixtures = createFixtures({
     tag: "V138",
     buckets: [
@@ -170,10 +170,9 @@ const fixtures = createFixtures({
     ],
 });
 const TAG = fixtures.TAG;
-// #356 — identity is Category + Size + Maker + Unit, so a fixture item carries one even
-// where this script never looks at the item axis: without it PO generation
-// reports `no Category` and the ordered item is never linked to a material.
-const CATEGORY = (await resolveVerifyCategories())[0];
+// #723 — a request item names a catalog material, so a fixture item names one even
+// where this script never looks at the item axis, as every submitted one does.
+const MATERIAL = (await resolveVerifyMaterials())[0];
 const track = fixtures.track;
 const trackBlob = fixtures.trackBlob;
 
@@ -217,10 +216,7 @@ async function makePO(requesterId, status) {
     await createItem({
         prRecordId: pr.id,
         prId: pr.prId,
-        itemName: "Verification fixture item",
-        categoryRecordId: CATEGORY.recordId,
-        size: '2"',
-        unit: "EA",
+        ...materialCopy(MATERIAL),
         qty: 4,
         unitPrice: 50,
         remark: "",
@@ -288,15 +284,15 @@ try {
         file: [], // fixture only — the app requires a file, Airtable doesn't
     });
     track("invoices", invoice.id);
-    // makePO's own item, frozen onto the order's one ordered item.
+    // makePO's own item, frozen onto the order's one ordered item, copied as an
+    // entered invoice item copies it (#723).
     await createInvoiceItem({
         invoiceRecordId: invoice.id,
         invoiceId: invoice.invoiceId,
         poRecordId: po4.id,
         poItemRecordId: po4.poItems[0],
-        itemName: "Verification fixture item",
-        size: '2"',
-        unit: "EA",
+        ...orderedItemText(orderedItemCopy(MATERIAL)),
+        unit: MATERIAL.unit,
         qty: 4,
         unitPrice: 50,
         remark: "",

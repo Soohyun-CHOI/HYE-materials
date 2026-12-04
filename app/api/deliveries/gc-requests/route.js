@@ -7,7 +7,7 @@ import { readGcRequestsForDelivery } from "@/lib/gcRequest.server";
 // request has received and what the GC's deliveries already hold, so a row picks a material the GC
 // still owes and the form previews which requests it fills by the fill the screens read. Read once
 // the delivery is marked GC-furnished and its GC is known, never as the page loads, so recording a
-// vendor's delivery costs what it did — `GET /api/deliveries/catalog`'s reason (#277).
+// vendor's delivery costs what it did — the reason #277 read the HQ tree only as a row needed it.
 //
 // A JOB'S, SO ASKED PER JOB: `canAccessJobDeliveries`, the rule recording the delivery answers to, inside
 // `lib/gcRequest.server.js:readGcRequestsForDelivery` and before the job is read. No wrapper fits — the

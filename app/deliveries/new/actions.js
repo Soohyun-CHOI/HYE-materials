@@ -20,12 +20,12 @@ import { getJobByRecordId } from "@/lib/airtable/jobs";
 import { describePlan, itemOptionLabel, planDelivery } from "@/lib/deliveryAllocation";
 import { canAccessJobDeliveries } from "@/lib/deliveryAccess";
 import { closedJobRefusal } from "@/lib/closedJob";
-import { NO_ORDER_COPY, linkRefusalText, noOrderItemLack } from "@/lib/deliveryLink";
+import { linkRefusalText, noOrderItemLack } from "@/lib/deliveryLink";
 import { GC_FURNISHED_COPY, chosenGc } from "@/lib/gcRequest";
 import { gcFurnishedItems } from "@/lib/gcRequest.server";
-import { CATEGORY_PICKER_COPY } from "@/lib/materialCategory";
-import { materialIdentityKey } from "@/lib/materialIdentity";
-import { materialsNamedInCatalog } from "@/lib/materialIdentity.server";
+import { getMaterialsByRecordIds } from "@/lib/airtable/materials";
+import { materialCopy } from "@/lib/materialIdentity";
+import { MATERIAL_PICK_COPY } from "@/lib/materialPick";
 
 /** What a quantity that is not a positive number is told, for either kind of item. */
 const QTY_MISSING = "Every item needs how much was delivered.";
@@ -132,8 +132,8 @@ export async function createDeliveryAction(prevState, formData) {
 
         for (const row of submittedItems) {
             if (gcFurnished) {
-                // #709 — a row picks a material requested from the GC, or names one through the
-                // catalog below as material nobody requested; no row on an order, and no number.
+                // #709 — a row picks a material requested from the GC, or one from the catalog
+                // below as material nobody requested; no row on an order, and no number.
                 if (row.requested) {
                     if (!row.materialRecordId) return { error: "Every item needs to be picked from the list." };
                     const q = Number(row.qty);
@@ -144,8 +144,7 @@ export async function createDeliveryAction(prevState, formData) {
             }
             if (row.noOrder) {
                 const lack = noOrderItemLack(row);
-                if (lack === "category") return { error: CATEGORY_PICKER_COPY.incomplete.text };
-                if (lack === "unit") return { error: NO_ORDER_COPY.unitRequired };
+                if (lack === "material") return { error: MATERIAL_PICK_COPY.unpicked };
                 if (lack === "qty") return { error: QTY_MISSING };
                 continue;
             }
@@ -160,7 +159,7 @@ export async function createDeliveryAction(prevState, formData) {
         // double-allocate. Summing first is also what the recorder meant: two pallets
         // of the same item on one packing list is one delivery of their total.
         //
-        // #277 — TWO ITEMS RECORDED WITH NO ORDER ARE SUMMED ON THEIR IDENTITY, for the
+        // #277 — TWO ITEMS RECORDED WITH NO ORDER ARE SUMMED ON THEIR MATERIAL, for the
         // same reason a material is one row, and an item recorded with no order stays
         // apart from one recorded against an order even where the material is the same:
         // the recorder chose which each was. `entryOrder` keeps the order the recorder
@@ -173,16 +172,16 @@ export async function createDeliveryAction(prevState, formData) {
         // #709 — A GC-FURNISHED DELIVERY'S ROWS ARE SUMMED BY `gcFurnishedItems`, per material once
         // each is found, so none of them is grouped here.
         const wantedByMaterial = new Map();
-        const noOrderByKey = new Map();
+        const noOrderByMaterial = new Map();
         const entryOrder = [];
         for (const row of gcFurnished ? [] : submittedItems) {
             if (row.noOrder) {
-                const key = materialIdentityKey(row);
-                if (!noOrderByKey.has(key)) {
-                    noOrderByKey.set(key, { row, qty: 0 });
+                const key = row.materialRecordId;
+                if (!noOrderByMaterial.has(key)) {
+                    noOrderByMaterial.set(key, { qty: 0 });
                     entryOrder.push({ noOrderKey: key });
                 }
-                noOrderByKey.get(key).qty += Number(row.qty);
+                noOrderByMaterial.get(key).qty += Number(row.qty);
                 continue;
             }
             const orderChoice = typeof row.orderChoice === "string" ? row.orderChoice : "";
@@ -327,21 +326,17 @@ export async function createDeliveryAction(prevState, formData) {
             plans.set(material, plan);
         }
 
-        // #277 — EACH ITEM RECORDED WITH NO ORDER IS RESOLVED TO A MATERIAL BEFORE ANYTHING IS
-        // CREATED: its category off the catalog by leaf code, one query for every code, and the
-        // material found or made by its identity with `upsertMaterial`, which is what a
-        // generated order does with the same item — so a later order for it names the same
-        // material, and the office's link finds it (`lib/deliveryLink.js`). Made before the
-        // delivery, so a refusal here writes no delivery; a material made for a delivery that
-        // then fails stays, as an identity row does (`lib/materialsCache.js`). The frozen
-        // copies are the category's item name and the size, maker and unit as the material
-        // stores them. #694 — the sequence is `lib/materialIdentity.server.js`'s, the one a
-        // request to GC names its material by too.
+        // #277 — EACH ITEM RECORDED WITH NO ORDER IS READ AS THE MATERIAL IT PICKED BEFORE ANYTHING IS
+        // CREATED: one query for every material, a row of the catalog alone (#723) — the one a
+        // request's item picks, so a later order for it names the same material and the office's
+        // link finds it (`lib/deliveryLink.js`). Read before the delivery, so a refusal here
+        // writes no delivery. The frozen copies are `lib/materialIdentity.js:materialCopy`'s, the
+        // material's name and unit, as a request's item and a request to GC copy theirs.
         //
         // #709 — A GC-FURNISHED DELIVERY'S ITEMS ARE FOUND BY `gcFurnishedItems`: a row picked from
         // the requests to GC by the material it names, refused unless the job requested it from the
-        // GC; one named through the catalog by the same sequence as above; and each carrying the
-        // GC's number its requests carry, or none. In the order entered, one per material.
+        // GC; one picked from the catalog as above; and each carrying the GC's number its requests
+        // carry, or none. In the order entered, one per material.
         const noOrderEntries = new Map();
         let gcItems = [];
         if (gcFurnished) {
@@ -351,16 +346,19 @@ export async function createDeliveryAction(prevState, formData) {
                 rows: submittedItems.map((row) =>
                     row.requested
                         ? { requested: true, materialRecordId: row.materialRecordId, qty: row.qty }
-                        : { categoryCode: row.categoryCode, size: row.size, maker: row.maker, unit: row.unit, qty: row.qty }
+                        : { materialRecordId: row.materialRecordId, qty: row.qty }
                 ),
             });
-            if (found.refusal === "no-category") return { error: CATEGORY_PICKER_COPY.incomplete.text };
+            if (found.refusal === "no-material") return { error: MATERIAL_PICK_COPY.unpicked };
             if (found.refusal) return { error: GC_FURNISHED_COPY.refusals[found.refusal] };
             gcItems = found.items;
-        } else if (noOrderByKey.size > 0) {
-            const named = await materialsNamedInCatalog([...noOrderByKey.values()].map(({ row }) => row));
-            if (named.missing !== undefined) return { error: CATEGORY_PICKER_COPY.incomplete.text };
-            for (const [key, { qty }] of noOrderByKey) noOrderEntries.set(key, { ...named.materials.get(key), qty });
+        } else if (noOrderByMaterial.size > 0) {
+            const byId = new Map((await getMaterialsByRecordIds([...noOrderByMaterial.keys()])).map((m) => [m.id, m]));
+            for (const [materialRecordId, { qty }] of noOrderByMaterial) {
+                const material = byId.get(materialRecordId);
+                if (!material?.materialId) return { error: MATERIAL_PICK_COPY.unpicked };
+                noOrderEntries.set(materialRecordId, { ...materialCopy(material), qty });
+            }
         }
 
         let delivery;

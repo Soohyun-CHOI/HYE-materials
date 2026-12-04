@@ -83,7 +83,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { CATEGORY_ITEM_NAME } from "../../../lib/materialCategory.js";
+import { CATEGORY_ITEM_NAME, HQ_TREE_TABLE } from "./_hq_tree.mjs";
 import { resolveAirtableBase } from "../../../lib/airtableBase.js";
 
 /** The base this run reaches (#534), resolved at the top of main(): the test base unless the run names the live one. */
@@ -93,7 +93,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const META_ROOT = "https://api.airtable.com/v0/meta";
 const DATA_ROOT = "https://api.airtable.com/v0";
 
-const CATEGORIES = "Material Categories";
+// #722 renamed the table this read, and #723 retired it (`_hq_tree.mjs`).
+const CATEGORIES = HQ_TREE_TABLE;
 const MATERIALS = "Materials";
 const NAME_FIELD = "Item Name";
 const PATH_FIELD = "Category Path";

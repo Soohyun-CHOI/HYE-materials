@@ -54,15 +54,19 @@ figure in the items table come from that same request and sit beside it.
 page, in a bordered block of its own. This is the figure the purchase order PDF
 prints as its TOTAL line, so it is what the vendor was told.
 
-**evidence — the items table, ten columns.** Item, Size, Maker, Unit, Qty, Unit
-Price, Amount, Delivered, Invoiced, Remark. The four money and quantity columns
-are right-aligned. `Delivered` and `Invoiced` are the two axes this screen
+**evidence — the items table, eight columns.** Item, Unit, Qty, Unit Price,
+Amount, Delivered, Invoiced, Remark. The four money and quantity columns are
+right-aligned. **Item is the material's name as the order was made, one line**,
+joined from the ordered item's frozen description, size, specification, maker and
+part number in the catalog's order, where Size and Maker were columns of their own
+until #723; an ordered item from before reads `{Item Name} {Size}, {Maker}`, as
+its copies were. `Delivered` and `Invoiced` are the two axes this screen
 exists to compare against `Qty`, and the reader does the subtraction: columns
 named `Undelivered` and `Uninvoiced` used to sit beside them and were each their
 own row's `Qty` minus the column next to it, which is two figures where one
 would do. Under the table: Items Subtotal, Shipping Fee, Total Amount.
 
-Every viewer who can see the order sees all ten columns, including both
+Every viewer who can see the order sees all eight columns, including both
 quantity axes. Delivery figures were never gated; invoice figures stopped being
 gated in #235, on the reasoning that what a vendor invoiced is readable by anyone
 who may read the order behind it.
@@ -114,7 +118,11 @@ they were reading and never leaves the app. **The document is the order's own tw
 pages followed by every quotation on the request**, in the order the request
 numbered them: a PDF quotation adds its own pages at its own size, and a photograph
 or screenshot adds one page shaped like the picture, at the order's scale and the
-way up the app shows it. So a document of many pages of mixed sizes is ordinary. Six lines of this brief called it a
+way up the app shows it. So a document of many pages of mixed sizes is ordinary.
+**The document alone prints an item's parts apart** — `ITEM`, `SIZE`, `MAKER`
+and `PART NO.` — the item being the material's description and specification,
+since the vendor reads a line per column; an ordered item from before #723 prints
+its `Item Name` as it was and no part number. Six lines of this brief called it a
 download until #331, which is what the click never did: the response has always
 said `inline`, so it showed the file where the reader's browser could and prompted
 a save where it could not. Showing it and saving it are two acts now, and the

@@ -8,7 +8,8 @@
 //      case ignored; a material holding another of the GC's numbers refused (`material-has-code`), and
 //      a number standing for another material, or for several, in no one's way (#725), nor another
 //      GC's rows; which materials a number stands for, each once; which one an item takes — picked
-//      among them, the one alone, or named through the catalog — and the refusals when it takes none
+//      among them, the one alone, or for a number new to the GC the catalog's material picked for it
+//      (#723) — and the refusals when it takes none
 //      (`gcCodeChoice`); one material under two numbers on one recording's items refused before
 //      anything is kept, one number on two materials not; and what each option says. Mutant: a
 //      comparison that keeps case, a conflict read across GCs, the second clause dropped — which lets
@@ -16,12 +17,12 @@
 //      the number does not stand for, or an option without its part number.
 //   2. THE ONE SEQUENCE THE WRITER GOES THROUGH, by source: a request to GC calls
 //      `materialsForGcCodes` once, after the job and its GC are read, sending the material picked; it
-//      finds the numbers in one query, judges each item by `gcCodeChoice` and names a material through
-//      the catalog before it takes the GC's lock; under the lock it reads, writes, reads again and
+//      finds the numbers in one query, reads their materials and the picked ones in one more, judges
+//      each item by `gcCodeChoice` among the catalog's alone (#723), before it takes the GC's lock; under the lock it reads, writes, reads again and
 //      takes its rows back on a clash, which is a row for the same material alone. What it hands back
 //      is one material per item, never keyed by a number that may stand for several (#725). A
 //      GC-furnished delivery asks no number since #709, so neither its action nor its form reaches the
-//      sequence or the lookup. Mutant: a writer naming a material by the catalog on its own, a pair
+//      sequence or the lookup. Mutant: a writer judging by a pair the lookup leaves out, a pair
 //      written with no read after, the lock taken around the catalog's own (two locks nested), a
 //      delivery keeping a number for a GC again, a material looked up by its number, or a clash on
 //      another material under the same number.
@@ -126,18 +127,17 @@ export function run({ check, assert, log }) {
         `${NUCOR} ${WHEATLAND}`
     );
     check("  and nothing for a number the GC has none for", gcCodeMaterialIds(SHARED, GCA, "TG-999").length, 0);
-    const choice = (materialIds, materialRecordId = "", categoryCode = "") => JSON.stringify(gcCodeChoice({ materialIds, materialRecordId, categoryCode }));
+    const choice = (materialIds, materialRecordId = "") => JSON.stringify(gcCodeChoice({ materialIds, materialRecordId }));
     check(
-        "#725 — which material an item takes: picked among several, the one alone unpicked, a catalog naming, a pick over a naming",
-        [choice([NUCOR, WHEATLAND], WHEATLAND), choice([PIPE]), choice([NUCOR, WHEATLAND], "", "0202010002"), choice([NUCOR], NUCOR, "0202010002")].join(" "),
-        `{"materialRecordId":"${WHEATLAND}"} {"materialRecordId":"${PIPE}"} {"name":true} {"materialRecordId":"${NUCOR}"}`
+        "#725 — which material an item takes: picked among several, the one alone unpicked, one picked of one, and the catalog's pick for a new number (#723)",
+        [choice([NUCOR, WHEATLAND], WHEATLAND), choice([PIPE]), choice([NUCOR], NUCOR), choice([], VALVE)].join(" "),
+        `{"materialRecordId":"${WHEATLAND}"} {"materialRecordId":"${PIPE}"} {"materialRecordId":"${NUCOR}"} {"materialRecordId":"${VALVE}","fresh":true}`
     );
     check(
         "  and what it is refused for: a pick the number does not stand for, none picked among several, none named for a new number",
         [choice([NUCOR, WHEATLAND], PIPE), choice([NUCOR, WHEATLAND]), choice([])].join(" "),
-        '{"refusal":"not-its-material"} {"refusal":"pick-material"} {"refusal":"no-category"}'
+        '{"refusal":"not-its-material"} {"refusal":"pick-material"} {"refusal":"no-material"}'
     );
-    check("  a new number named through the catalog is named", choice([], "", "0202010002"), '{"name":true}');
     check(
         "one recording's items: one material under two numbers is refused, one number on two materials is not (#725)",
         [
@@ -176,7 +176,6 @@ export function run({ check, assert, log }) {
     const record = body("lib/gcRequest.server.js", "recordGcRequest");
     const furnished = body("lib/gcRequest.server.js", "gcFurnishedItems");
     check("a request to GC finds its material by the GC's number once, after its GC is named", order(record, "chosenGc(", "materialsForGcCodes("), true);
-    check("  and names no material through the catalog on its own", record.includes("materialsNamedInCatalog("), false);
     check(`  lib/gcRequest.server.js:recordGcRequest calls it once`, callsTo(resolveFunction(parseFile("lib/gcRequest.server.js").ast, "recordGcRequest") ?? {}, "materialsForGcCodes").length, 1);
     // #709 — a GC-furnished delivery takes no number: nothing on its path finds one, keeps one or looks one up.
     const deliveryPath = ["app/deliveries/new/actions.js", "app/deliveries/new/DeliveryForm.js", "app/deliveries/new/page.js"];
@@ -189,15 +188,17 @@ export function run({ check, assert, log }) {
     check("  nor by the function finding its items", /materialsForGcCodes\(|createGcMaterialCodes\(|keepPairs\(/.test(furnished), false);
     const helper = body("lib/gcMaterialCode.server.js", "materialsForGcCodes");
     check(
-        "it reads the numbers in one query, names a new number's material, then takes the GC's lock",
-        order(helper, "getGcMaterialCodesByCodes(codes)", "materialsNamedInCatalog(", "withKeyLock(`gc-material-codes::${gcRecordId}`"),
+        "it reads the numbers in one query, their materials and the picked ones in one more, then takes the GC's lock",
+        order(helper, "getGcMaterialCodesByCodes(codes)", "getMaterialsByRecordIds(readIds)", "withKeyLock(`gc-material-codes::${gcRecordId}`"),
         true
     );
     check(
-        "  judging each item by which of the number's materials it takes before it reads one or names one (#725)",
-        order(helper, "gcCodeChoice({ materialIds: gcCodeMaterialIds(pairs, gcRecordId, item.gcMaterialCode)", "getMaterialsByRecordIds(pickedIds)", "materialsNamedInCatalog("),
+        "  judging each item among the number's catalog materials alone, as its lookup offers them (#725, #723)",
+        order(helper, "getMaterialsByRecordIds(readIds)", "const catalogPairs = pairs.filter((pair) => picked.get((pair.material ?? [])[0])?.materialId);", "gcCodeChoice({ materialIds: gcCodeMaterialIds(catalogPairs, gcRecordId, item.gcMaterialCode)") &&
+            /\.filter\(\(material\) => material\.materialId\)/.test(body("lib/gcMaterialCode.server.js", "lookupGcMaterialCode")),
         true
     );
+    check("  and a new number takes a row of the catalog alone (#723)", /if \(!material\?\.materialId\) return \{ refusal: "no-material", error: null \};/.test(helper), true);
     check("  and items disagreeing among themselves before it keeps anything", order(helper, "gcMaterialCodesDisagree(entries)", "withKeyLock("), true);
     check(
         "  handing back one material per item, in the items' order, and none keyed by the number (#725)",
@@ -205,7 +206,7 @@ export function run({ check, assert, log }) {
         true
     );
     check("a request takes its one item's material as handed back, never by its number", /const \[material\] = found\.materials;/.test(record) && !LOOKED_UP_BY_NUMBER.test(record), true);
-    check("  sending the material picked beside the number", /items: \[\{ gcMaterialCode, materialRecordId: materialRecordId \|\| "", categoryCode, size, maker, unit \}\]/.test(record), true);
+    check("  sending the material picked beside the number", /items: \[\{ gcMaterialCode, materialRecordId: materialRecordId \|\| "" \}\]/.test(record), true);
     const keep = body("lib/gcMaterialCode.server.js", "keepPairs");
     check(
         "under the lock it reads, refuses a conflict, writes, reads again, and takes its rows back on a clash",
@@ -228,7 +229,7 @@ export function run({ check, assert, log }) {
     check("a number is found by itself, never by reading the GC's whole list", /getGcMaterialCodesByCodes\(\[normalizeGcMaterialCode\(code\)\]\)/.test(lookup) && !/getGcsByRecordIds|getLinkedRecords/.test(lookup), true);
     check(
         "  and answers every material it stands for, in one read of them (#725)",
-        /gcCodeMaterialIds\(await getGcMaterialCodesByCodes/.test(lookup) && /getMaterialsByRecordIds\(materialIds\)\)\.map\(/.test(lookup) && !/ambiguous|materialIds\.length > 1/.test(lookup),
+        /gcCodeMaterialIds\(await getGcMaterialCodesByCodes/.test(lookup) && /getMaterialsByRecordIds\(materialIds\)\)\.filter\(/.test(lookup) && !/ambiguous|materialIds\.length > 1/.test(lookup),
         true
     );
     const store = text("lib/airtable/gcMaterialCodes.js");
@@ -251,14 +252,16 @@ export function run({ check, assert, log }) {
     const exported = route.ast.body.filter((n) => n.type === "ExportNamedDeclaration").map((n) => n.declaration?.id?.name ?? n.declaration?.declarations?.[0]?.id?.name);
     check("the lookup route answers a GET and nothing else", exported.join(" "), "GET");
     check("  and asks the lookup alone", [callsTo(route.ast, "lookupGcMaterialCode").length, callsTo(route.ast, "materialsForGcCodes").length].join(" "), "1 0");
-    // #725 — the form offers every material the number stands for and one more, and sends the pick.
+    // #725 — the form offers every material the number stands for, and sends the pick; #723 — for a
+    // number the GC has none for, or one the lookup could not answer, the catalog's picker, where
+    // "Another material…" stood.
     const form = text("app/materials/[jobCode]/request-to-gc/RequestToGcForm.js");
     check(
-        "the request's form offers each material the number stands for, then another, and sends the pick",
+        "the request's form offers each material the number stands for, the catalog for a new number, and sends the pick",
         [
             /offered\.map\(\(material\) => \(\s*<option key=\{material\.materialRecordId\} value=\{material\.materialRecordId\}>\s*\{LOOKUP\.option\(material\)\}/.test(form),
-            /<option value=\{ANOTHER\}>\{LOOKUP\.another\}<\/option>/.test(form),
-            /<input type="hidden" name="materialRecordId" value=\{picked\?\.materialRecordId \?\? ""\} \/>/.test(form),
+            /const viaCatalog = \["unknown", "failed"\]\.includes\(answer\.status\);[\s\S]*\{viaCatalog && <MaterialPicker /.test(form) && !/ANOTHER|LOOKUP\.another/.test(form),
+            /<input type="hidden" name="materialRecordId" value=\{sentMaterialId\} \/>/.test(form),
             /materialRecordId: String\(formData\.get\("materialRecordId"\) \?\? ""\),/.test(text("app/materials/[jobCode]/request-to-gc/actions.js")),
         ].join(" "),
         "true true true true"

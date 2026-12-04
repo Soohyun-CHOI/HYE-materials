@@ -65,7 +65,8 @@
 import { createInvoice } from "../../lib/airtable/invoices.js";
 import { createPR } from "../../lib/airtable/purchaseRequests.js";
 import { createItem, getItemsByPR } from "../../lib/airtable/prItems.js";
-import { resolveVerifyCategories } from "./_categories.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
+import { materialCopy } from "../../lib/materialIdentity.js";
 import { createQuotation } from "../../lib/airtable/quotations.js";
 import { createPO } from "../../lib/airtable/purchaseOrders.js";
 import { createDelivery } from "../../lib/airtable/deliveries.js";
@@ -113,8 +114,9 @@ const fixtures = createFixtures({
     tag: "V164",
     buckets: [
         { name: "deliveries", table: TABLES.DELIVERIES, label: "Delivery", tagField: "Notes" },
-        // No tagField: a PO is written by generatePOForApprovedPR and this script
-        // sets no text field on it, so its residue check is a tracked-id re-read.
+        // No tagField: a PO is written by createPO and this script sets no text
+        // field on it, so its residue check is a tracked-id re-read. No generation
+        // runs, so no ordered item and no price row is written.
         { name: "pos", table: TABLES.PURCHASE_ORDERS, label: "PO" },
         {
             name: "prs",
@@ -130,10 +132,9 @@ const fixtures = createFixtures({
     ],
 });
 const TAG = fixtures.TAG;
-// #356 — identity is Category + Size + Maker + Unit, so a fixture item carries one even
-// where this script never looks at the item axis: without it PO generation
-// reports `no Category` and the ordered item is never linked to a material.
-const CATEGORY = (await resolveVerifyCategories())[0];
+// #723 — a request item names a catalog material, so a fixture item names one even
+// where this script never looks at the item axis, as every submitted one does.
+const MATERIAL = (await resolveVerifyMaterials())[0];
 const track = fixtures.track;
 const untrack = fixtures.untrack;
 
@@ -509,10 +510,7 @@ try {
         createItem({
             prRecordId: prC.id,
             prId: prC.prId,
-            itemName: `${TAG} item ${n}`,
-            categoryRecordId: CATEGORY.recordId,
-            size: "",
-            unit: "EA",
+            ...materialCopy(MATERIAL),
             qty: n,
             unitPrice: 1,
             remark: "",
@@ -607,10 +605,7 @@ try {
     const fresh = await createItem({
         prRecordId: prD.id,
         prId: prD.prId,
-        itemName: `${TAG} freshness probe`,
-        categoryRecordId: CATEGORY.recordId,
-        size: "",
-        unit: "EA",
+        ...materialCopy(MATERIAL),
         qty: 1,
         unitPrice: 1,
         remark: "",

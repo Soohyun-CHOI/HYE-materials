@@ -1,51 +1,46 @@
 "use client";
 
 import { startTransition, useActionState, useState } from "react";
-import CategoryPicker from "@/app/components/CategoryPicker";
+import MaterialPicker from "@/app/components/MaterialPicker";
 import { GC_COPY, GC_REQUEST_COPY } from "@/lib/gcRequest";
 import { GC_MATERIAL_CODE_COPY } from "@/lib/gcMaterialCode";
 import { useGcMaterialCodeLookups } from "@/lib/gcMaterialCodeLookup";
-import { CANONICAL_UNITS } from "@/lib/units";
 import { useReaderTimeZone, useReaderToday } from "../[materialId]/readerDay";
 import { recordGcRequestAction } from "./actions";
 
 const FIELDS = GC_REQUEST_COPY.fields;
 const LOOKUP = GC_MATERIAL_CODE_COPY.lookup;
 const inputClass = "mt-1 w-full rounded border border-zinc-300 px-3 py-2";
-/** The material list's last option: a material the number does not stand for yet (#725). */
-const ANOTHER = "another";
 
 /**
- * Record a request to GC (#693): the material through the catalog's four levels, then its size, maker
- * and unit — the identity `upsertMaterial` finds or makes, as a delivery recorded with no order names
- * one (#277) — then how much, the day the GC was asked, its number for the request and a note. The
- * leaf code is the fourth level's, set only once the three above it are, and the server looks it up.
+ * Record a request to GC (#693): the material, then how much, the day the GC was asked, its number for
+ * the request and a note.
  *
  * #699 — TO ONE OF THE JOB'S GCs, NAMED WHERE THE JOB HAS ONE AND ASKED WHERE IT HAS SEVERAL, AND
  * STARTING AT THE GC'S NUMBER FOR THE MATERIAL. The number is looked up as it is typed
- * (`lib/gcMaterialCodeLookup.js`): one the GC has names its material here and the four levels, size,
- * maker and unit are not asked; one it has none for is named through them, and the pair is kept for
- * the GC when the request is recorded. The server reads the number again either way.
+ * (`lib/gcMaterialCodeLookup.js`): one the GC has names its material here; for one it has none for,
+ * or one the lookup could not answer, the material is picked from the catalog as a request's item is
+ * (#723), and the pair is kept for the GC when the request is recorded. The server reads the number
+ * again either way.
  *
- * #725 — A NUMBER THE GC HAS OFFERS EVERY MATERIAL IT STANDS FOR, AND ONE MORE. A GC numbers one
- * product alike from several makers, so the materials come as a list, each told apart by its maker,
- * part number and unit: the one alone starts picked, several start on `Select a material…`, and the
- * last option names another material through the catalog, for which the number is kept beside them.
- * The pick is sent as `materialRecordId`, and the catalog's naming only where it is the last option.
+ * #725 — A NUMBER THE GC HAS OFFERS EVERY MATERIAL IT STANDS FOR. A GC numbers one product alike from
+ * several makers, so the materials come as a list, each told apart by its maker, part number and unit:
+ * the one alone starts picked and several start on `Select a material…`. Its last option named
+ * another material through the HQ tree until #723 took it off; a pair beside the ones a number stands
+ * for is the office's to keep. Either pick is sent as `materialRecordId`.
  *
  * EVERY FIELD IS HELD HERE AND THE FORM IS SENT FROM `onSubmit`, `IssueForm`'s shape: a form action
  * resets the form when it returns, and a refusal must keep what was picked and typed. A request that
  * stood arrives on the material's page (#321), so the form says nothing of its own.
  */
-export default function RequestToGcForm({ jobRecordId, gcs, categories }) {
+export default function RequestToGcForm({ jobRecordId, gcs }) {
     const [state, formAction, pending] = useActionState(recordGcRequestAction, null);
     const [gcPick, setGcPick] = useState("");
     const [gcMaterialCode, setGcMaterialCode] = useState("");
     const [materialPick, setMaterialPick] = useState("");
-    const [codes, setCodes] = useState(["", "", "", ""]);
-    const [size, setSize] = useState("");
-    const [maker, setMaker] = useState("");
-    const [unit, setUnit] = useState("");
+    // #723 — the catalog's material picked for a number the GC has none for: the picker's
+    // `{ id, materialName, unit }`.
+    const [catalogPick, setCatalogPick] = useState(null);
     const [qty, setQty] = useState("");
     const [typedDate, setTypedDate] = useState(null);
     const [gcRequestCode, setGcRequestCode] = useState("");
@@ -61,15 +56,15 @@ export default function RequestToGcForm({ jobRecordId, gcs, categories }) {
     const offered = known ? answer.materials : [];
     // What the list shows picked: the reader's pick while this number offers it, else the one material
     // a number standing for one alone stands for, else none.
-    const pick =
-        materialPick === ANOTHER || offered.some((m) => m.materialRecordId === materialPick)
-            ? materialPick
-            : offered.length === 1
-              ? offered[0].materialRecordId
-              : "";
+    const pick = offered.some((m) => m.materialRecordId === materialPick)
+        ? materialPick
+        : offered.length === 1
+          ? offered[0].materialRecordId
+          : "";
     const picked = offered.find((m) => m.materialRecordId === pick) ?? null;
-    const viaCatalog = ["unknown", "failed"].includes(answer.status) || (known && pick === ANOTHER);
-    const qtyUnit = picked ? picked.unit : viaCatalog ? unit : "";
+    const viaCatalog = ["unknown", "failed"].includes(answer.status);
+    const sentMaterialId = picked ? picked.materialRecordId : viaCatalog ? catalogPick?.id ?? "" : "";
+    const qtyUnit = picked ? picked.unit : viaCatalog ? catalogPick?.unit ?? "" : "";
 
     function handleSubmit(event) {
         event.preventDefault();
@@ -82,9 +77,8 @@ export default function RequestToGcForm({ jobRecordId, gcs, categories }) {
         <form onSubmit={handleSubmit} className="mt-6 max-w-2xl space-y-4 rounded border border-zinc-200 p-4">
             <input type="hidden" name="jobRecordId" value={jobRecordId} />
             <input type="hidden" name="gcRecordId" value={gcRecordId} />
-            {/* The material picked from the ones the number stands for (#725), or the catalog's naming — never both. */}
-            <input type="hidden" name="materialRecordId" value={picked?.materialRecordId ?? ""} />
-            <input type="hidden" name="categoryCode" value={viaCatalog ? codes[3] ?? "" : ""} />
+            {/* The material picked from the ones the number stands for (#725), or from the catalog for a number new to the GC (#723). */}
+            <input type="hidden" name="materialRecordId" value={sentMaterialId} />
             <input type="hidden" name="timeZone" value={timeZone} />
             {state?.error ? (
                 <p role="alert" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -135,46 +129,13 @@ export default function RequestToGcForm({ jobRecordId, gcs, categories }) {
                                     {LOOKUP.option(material)}
                                 </option>
                             ))}
-                            <option value={ANOTHER}>{LOOKUP.another}</option>
                         </select>
-                        {pick === ANOTHER && <p className="mt-1 text-xs text-zinc-500">{LOOKUP.anotherHint(gcName)}</p>}
                     </div>
                 )}
                 {answer.status === "unknown" && <p className="mt-1 text-xs text-zinc-500">{LOOKUP.unknown(gcName)}</p>}
                 {answer.status === "failed" && <p className="mt-1 text-xs text-amber-700">{LOOKUP.failed}</p>}
             </div>
-            {viaCatalog && (
-                <>
-                    <CategoryPicker categories={categories} codes={codes} onChange={setCodes} />
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <div>
-                            <label htmlFor="gc-size" className="block text-sm font-medium">
-                                {FIELDS.size}
-                            </label>
-                            <input id="gc-size" name="size" autoComplete="off" value={size} onChange={(e) => setSize(e.target.value)} className={inputClass} />
-                        </div>
-                        <div>
-                            <label htmlFor="gc-maker" className="block text-sm font-medium">
-                                {FIELDS.maker}
-                            </label>
-                            <input id="gc-maker" name="maker" autoComplete="off" value={maker} onChange={(e) => setMaker(e.target.value)} className={inputClass} />
-                        </div>
-                        <div>
-                            <label htmlFor="gc-unit" className="block text-sm font-medium">
-                                {FIELDS.unit}
-                            </label>
-                            <select id="gc-unit" name="unit" value={unit} onChange={(e) => setUnit(e.target.value)} className={inputClass}>
-                                <option value="">{FIELDS.unitPlaceholder}</option>
-                                {CANONICAL_UNITS.map((u) => (
-                                    <option key={u} value={u}>
-                                        {u}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    </div>
-                </>
-            )}
+            {viaCatalog && <MaterialPicker value={catalogPick} onChange={(material) => setCatalogPick({ id: material.id, materialName: material.materialName, unit: material.unit })} />}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                     <label htmlFor="gc-qty" className="block text-sm font-medium">

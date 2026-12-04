@@ -269,9 +269,10 @@ so it names the list.
 **A refusal slot is not a thing every form has, and #185 is what decides.** A
 Server Action's refusal comes back as a value the form renders, or it throws and
 reaches nothing this app owns — and which one depends on how the call site binds
-the action, not on how important the refusal is. So `/admin/categories/new` has a
-red box above its fields and `/admin/jobs/new` and `/admin/vendors/new` have
-nowhere at all to put a sentence; their briefs say so and say why. **Where a slot
+the action, not on how important the refusal is. So `/admin/categories/new` had a
+red box above its fields until #723 removed it, and `/admin/jobs/new` and
+`/admin/vendors/new` have nowhere at all to put a sentence; their briefs say so and
+say why. **Where a slot
 exists, draw it once**: every refusal that screen can produce arrives in the same
 one. **Where none exists, do not invent one** — nothing can fill it, and the fix
 would be the binding rather than the design.

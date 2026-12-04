@@ -10,8 +10,8 @@
 //
 // RE-RUNNABLE, BECAUSE A BASE CAN LACK IT. `wipe_base.mjs` keeps this table
 // since #358, so a wipe no longer calls for it; a base without the table or with
-// part of it does, and `scripts/tests/_categories.mjs` names this script when a
-// code it needs is missing. Re-entering 777 rows by
+// part of it does, and `scripts/tests/_categories.mjs` named this script when a
+// code it needed was missing, until #723 retired the tree. Re-entering 777 rows by
 // hand is a way to enter them wrong. A second run finds every row by its
 // `Level 4 Code` and creates nothing; a run against a half-filled table creates
 // only what is missing. A row that exists but disagrees with the CSV is
@@ -19,7 +19,7 @@
 // something a re-run should silently edit.
 //
 // WHY THIS ONE IS NODE WHERE THE FOUR BEFORE IT WERE PYTHON. The
-// label rule lives in `lib/materialCategory.js`, and Python cannot import it.
+// label rule lived in `lib/materialCategory.js` (in `_hq_tree.mjs` since #723), and Python cannot import it.
 // `add_unit_options.py` pays that cost with a duplicated 19-item list and an
 // offline check comparing the two, which is affordable for a list; here the
 // duplicate would be a 1,100-character generated formula, and a third copy of a
@@ -46,10 +46,10 @@
 // 777 rows with an empty primary is a worse state to be in than none.
 //
 // Usage (from the repo root):
-//   node --env-file=.env.local scripts/import/create_material_categories_354.mjs --dry-run
-//   node --env-file=.env.local scripts/import/create_material_categories_354.mjs
+//   node --env-file=.env.local scripts/import/ran/create_material_categories_354.mjs --dry-run
+//   node --env-file=.env.local scripts/import/ran/create_material_categories_354.mjs
 //
-// No loader flag: this file and `lib/materialCategory.js` both import only
+// No loader flag: this file and `_hq_tree.mjs` both import only
 // built-ins, so plain Node ESM resolves them.
 //
 // Airtable PAT scopes: schema.bases:read, schema.bases:write, data.records:read,
@@ -62,19 +62,21 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveAirtableBase } from "../../lib/airtableBase.js";
+import { resolveAirtableBase } from "../../../lib/airtableBase.js";
 
 import {
     CATEGORY_LABEL_FORMULA,
     CATEGORY_LEAF_CODE,
     CATEGORY_LEVELS,
     composeCategoryLabel,
-} from "../../lib/materialCategory.js";
+    HQ_TREE_TABLE,
+} from "./_hq_tree.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CSV_PATH = join(HERE, "sources", "material_categories.csv");
+const CSV_PATH = join(HERE, "..", "sources", "material_categories.csv");
 
-const TABLE_NAME = "Material Categories";
+// #722 renamed the table this built, and #723 retired it (`_hq_tree.mjs`).
+const TABLE_NAME = HQ_TREE_TABLE;
 const LABEL_FIELD = "Category Label";
 
 const API_ROOT = "https://api.airtable.com/v0";
@@ -86,7 +88,7 @@ const RECORDS_PER_REQUEST = 10;
 const TABLE_DESCRIPTION =
     "HQ's four-level material category tree, one row per path (#354). Reference " +
     "data rather than demo data: loaded from scripts/import/sources/" +
-    "material_categories.csv by scripts/import/create_material_categories_354.mjs, " +
+    "material_categories.csv by scripts/import/ran/create_material_categories_354.mjs, " +
     "which is re-runnable and keyed on Level 4 Code. Category Label is a formula " +
     "and is the only place a label is computed; the rule is mirrored in " +
     "lib/materialCategory.js for checking, never for writing.";
@@ -188,8 +190,8 @@ function parseCsv(text) {
 /**
  * The source is validated BEFORE anything reaches the base. A malformed CSV
  * that got as far as a write would put 777 wrong rows into a table no API can
- * drop, so the cheap refusal comes first. `offline/material-categories.mjs`
- * holds the same properties in CI with the counts spelled out; this is the
+ * drop, so the cheap refusal comes first. `offline/material-categories.mjs` held
+ * the same properties in CI with the counts spelled out until #723; this is the
  * subset that must hold for a write to be safe at all.
  */
 function readSource() {
@@ -500,7 +502,7 @@ async function main() {
     log(`  ${live.length} rows read; ${zeros} of them keep a leading zero at every level`);
 
     if (failures.length > 0) {
-        log(`  ${failures.length} disagreement(s) between the base and lib/materialCategory.js:`);
+        log(`  ${failures.length} disagreement(s) between the base and _hq_tree.mjs:`);
         for (const line of failures.slice(0, 20)) log(`    ${line}`);
         if (failures.length > 20) log(`    ... and ${failures.length - 20} more`);
         return finish(air, 1, "the base does not match the rule");

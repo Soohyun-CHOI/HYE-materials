@@ -55,7 +55,7 @@
 // `lib/airtableOps.js` cannot see a raw `fetch`, so the run prints its own call
 // count — the same cost `create_material_categories_354.mjs` states.
 
-import { CATEGORY_LEAF_CODE } from "../../../lib/materialCategory.js";
+import { CATEGORY_LEAF_CODE, HQ_TREE_TABLE } from "./_hq_tree.mjs";
 import { resolveAirtableBase } from "../../../lib/airtableBase.js";
 
 /** The base this run reaches (#534), resolved at the top of main(): the test base unless the run names the live one. */
@@ -65,7 +65,8 @@ const META_ROOT = "https://api.airtable.com/v0/meta";
 const DATA_ROOT = "https://api.airtable.com/v0";
 
 const PARENT_TABLE = "Materials";
-const TARGET_TABLE = "Material Categories";
+// #722 renamed the table this linked to, and #723 retired it (`_hq_tree.mjs`).
+const TARGET_TABLE = HQ_TREE_TABLE;
 const LINK_FIELD = "Category";
 const CODE_FIELD = "Category Code";
 const NAME_FIELD = "Item Name";

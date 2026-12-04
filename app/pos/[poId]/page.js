@@ -26,6 +26,7 @@ import { getUserByRecordId } from "@/lib/airtable/users";
 // form's picking rule.
 import { PO_ADDRESS_COPY } from "@/lib/poDeliveryAddress";
 import { formatUSD } from "@/lib/format";
+import { itemLabel } from "@/lib/materialIdentity";
 // #179 — the two variance kinds, named where the predicates that set them live.
 import { ACCEPTANCE_COPY, ITEM_VARIANCE_KINDS, VARIANCE_COPY } from "@/lib/variance";
 import { PR_KIND, PR_KIND_COPY, prKind } from "@/lib/prKind";
@@ -409,8 +410,6 @@ async function renderPODetailPage({ params }) {
                     <thead>
                         <tr className="text-left text-zinc-500">
                             <th className="pr-2">Item</th>
-                            <th className="pr-2">Size</th>
-                            <th className="pr-2">Maker</th>
                             <th className="pr-2">Unit</th>
                             <th className="pr-2 text-right">Qty</th>
                             <th className="pr-2 text-right">Unit Price</th>
@@ -452,9 +451,9 @@ async function renderPODetailPage({ params }) {
                     <tbody>
                         {orderedItems.map((it) => (
                                 <tr key={it.id} className="border-t border-zinc-200">
-                                    <td className="py-1 pr-2">{it.itemName}</td>
-                                    <td className="py-1 pr-2">{it.size}</td>
-                                    <td className="py-1 pr-2">{it.maker}</td>
+                                    {/* #723 — one line, the material's name as the order
+                                        was made; the order document alone prints its parts apart. */}
+                                    <td className="py-1 pr-2">{itemLabel(it)}</td>
                                     <td className="py-1 pr-2">{it.unit}</td>
                                     <td className="py-1 pr-2 text-right">{it.qty}</td>
                                     {/* #233 — through formatUSD, like the Total
@@ -539,7 +538,7 @@ async function renderPODetailPage({ params }) {
                         itemsSubtotal={po.itemsSubtotal}
                         shippingFee={po.shippingFee}
                         totalAmount={po.totalAmount}
-                        labelColSpan={6}
+                        labelColSpan={4}
                         trailingColSpan={3}
                     />
                 </table>

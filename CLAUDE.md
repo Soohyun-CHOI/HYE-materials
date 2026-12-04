@@ -148,7 +148,7 @@ Read `docs/notes/airtable-access.md` before changing any of the three.
 
 ## Concurrency: withKeyLock()
 
-`withKeyLock()` serializes a read-then-write within one process or invocation ONLY, so a double-submit still needs a frontend disable-on-click guard. **Two locks are never nested** — a writer needing a second one takes them in sequence, as `lib/materialsCache.js` does. Which call sites take it, and why the two material locks use different keys, are in `airtable-access.md`.
+`withKeyLock()` serializes a read-then-write within one process or invocation ONLY, so a double-submit still needs a frontend disable-on-click guard. **Two locks are never nested** — a writer needing a second one takes them in sequence, as `lib/airtable/assetCategories.js` takes the maker's before its own. Which call sites take it, and why, are in `airtable-access.md`.
 
 ## File uploads (Vercel Blob -> Airtable)
 

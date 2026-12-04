@@ -1,22 +1,21 @@
 // Dummy purchase history for the #19 material price screens, from PR all the
-// way through to Materials / Material Prices.
+// way through to Material Prices.
 //
-// WHY THIS EXISTS. `PO Items.Material` — the link that puts an ordered item on
-// the item axis — is written by lib/materialsCache.js at PO-GENERATION time, and
-// that code arrived in #18. Every PO Item created before then therefore has no
-// link, which is not a failure and not something to repair: those ordered items
-// simply predate the writer. So /materials starts out empty on this base even
-// though PO Items is not, and the only way to see the screens with data is to
-// put a PR through the real flow. That is what this does.
+// WHY THIS EXISTS. /prices lists a catalog material only once an order has priced
+// it (#723), and the one writer of a price is PO generation, which upserts the
+// material's `Material Prices` row for the order's vendor. So the screens show
+// nothing for a material until a request for it goes through the real flow, and
+// the only way to see them with data is to put one through. That is what this does.
 //
-// Import-not-sync, same convention as seed_demo_fixtures.mjs: keyed on the item
-// names below, so re-running skips what already exists rather than piling up
-// duplicates. Kept in the repo and NOT deleted from Airtable — these are demo
-// fixtures, like everything else in scripts/demo/.
+// Import-not-sync, same convention as seed_demo_fixtures.mjs: keyed on whether a
+// request already orders the pipe below, so re-running skips what already exists
+// rather than piling up duplicates. Kept in the repo and NOT deleted from Airtable
+// — these are demo fixtures, like everything else in scripts/demo/.
 //
 // Everything goes through production functions (createPR -> createItem ->
-// updatePR -> generatePOForApprovedPR), so Materials, Material Prices and the
-// per-item Material links are written by the real cache, not by this script.
+// updatePR -> generatePOForApprovedPR), so each ordered item's Material link and
+// the Material Prices rows are written by generation and the real cache, not by
+// this script.
 // Two exceptions, both deliberate and both marked below: the PO statuses, and
 // the backdating.
 //
@@ -32,16 +31,16 @@ import { createPR, updatePR, getPRByRecordId } from "../../lib/airtable/purchase
 import { createItem } from "../../lib/airtable/prItems.js";
 import { updatePO } from "../../lib/airtable/purchaseOrders.js";
 import { generatePOForApprovedPR } from "../../lib/poGeneration.js";
-import { getMaterialByKey } from "../../lib/airtable/materials.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { getAllVendors, createVendor, getVendorByName } from "../../lib/airtable/vendors.js";
 import { getAllJobs } from "../../lib/airtable/jobs.js";
 import {
-    SEED_CATEGORIES,
-    assertItemsHaveCategories,
-    itemForCategory,
-    resolveSeedCategories,
-} from "./_seed_categories.mjs";
+    SEED_MATERIALS,
+    assertItemsHaveMaterials,
+    hasBeenOrdered,
+    itemForMaterial,
+    resolveSeedMaterials,
+} from "./_seed_materials.mjs";
 import { refusesLiveBase } from "./_testBaseOnly.mjs";
 
 if (refusesLiveBase({ script: "seed_material_prices" })) process.exit(1);
@@ -53,24 +52,24 @@ const EXTRA_VENDOR = "Gulf Coast Valve & Fitting";
 
 // The three items are chosen to make each of the screen's behaviors visible.
 //
-// A CATEGORY RATHER THAN A TYPED NAME SINCE #358, and the names these used to
-// carry (`SCH 40 PVC Pipe`, `Ball Valve`, `Pipe Hanger`) are gone rather than
-// moved: the name is composed from the category now, so writing one here would
-// be a second source for a string the catalog already owns. The codes come from
-// this seed's own slice in `_seed_categories.mjs` — Copper & Brass, a branch no
-// other seed draws from, which is what keeps two seeds' scenarios out of each
-// other's delivery candidates.
-const [PIPE_CODE, VALVE_CODE, HANGER_CODE] = SEED_CATEGORIES["seed_material_prices.mjs"];
+// A CATALOG MATERIAL RATHER THAN A TYPED NAME SINCE #723, and the names these
+// carried before #358 (`SCH 40 PVC Pipe`, `Ball Valve`, `Pipe Hanger`) are each
+// the catalog's `Material Name` now, with its unit: writing one here would be a
+// second source for a string the catalog already owns. The ids are this seed's own
+// slice in `_seed_materials.mjs`, which no other seed orders from — what keeps two
+// seeds' scenarios out of each other's delivery candidates.
+const IDS = SEED_MATERIALS["seed_material_prices.mjs"];
 
 // RESOLVED AT MODULE SCOPE because `ORDERS` below spreads these into its rows
 // when the module is evaluated, and a `let` filled inside main() would be
 // `undefined` by then. Top-level await is what the shape already wanted; the
 // alternative was turning `ORDERS` into a function of three arguments, which
 // would move every reader of it for no gain.
-const CATEGORIES = await resolveSeedCategories(SEED_CATEGORIES["seed_material_prices.mjs"]);
-const PIPE = itemForCategory(CATEGORIES.get(PIPE_CODE), { size: '4"', unit: "FT" });
-const VALVE = itemForCategory(CATEGORIES.get(VALVE_CODE), { size: '2"', unit: "EA" });
-const HANGER = itemForCategory(CATEGORIES.get(HANGER_CODE), { size: "", unit: "EA" });
+const MATERIALS = await resolveSeedMaterials(IDS);
+const [PIPE_MATERIAL, VALVE_MATERIAL, HANGER_MATERIAL] = IDS.map((id) => MATERIALS.get(id));
+const PIPE = itemForMaterial(PIPE_MATERIAL);
+const VALVE = itemForMaterial(VALVE_MATERIAL);
+const HANGER = itemForMaterial(HANGER_MATERIAL);
 
 /**
  * One PR -> approved -> PO per entry, then the status it should end in.
@@ -161,15 +160,15 @@ async function main() {
     const vendorByName = new Map(vendors.map((v) => [v.vendorName, v]));
 
     // --- skip check: keyed on the items, not on the POs --------------------
-    // If the pipe already has an identity row, this has been run before. The PRs
+    // If a request already orders the pipe, this has been run before. The PRs
     // and POs it creates are not idempotent (each run mints new IDs), so the
-    // guard has to be the thing they produce, not the thing they are.
-    const already = await getMaterialByKey(PIPE);
-    if (already) {
-        console.log(`\n[SKIP] "${PIPE.itemName}" is already indexed (${already.id}).`);
-        console.log("       Nothing created. Delete the Materials rows first if you want a fresh set.");
-        console.log(`\n  /materials?q=pipe`);
-        console.log(`  /materials/${already.id}`);
+    // guard has to be the thing they produce, not the thing they are — and the
+    // material itself is the catalog's, there whether or not this ever ran (#723).
+    if (hasBeenOrdered(PIPE_MATERIAL)) {
+        console.log(`\n[SKIP] a request already orders "${PIPE.itemName}".`);
+        console.log("       Nothing created. Delete this seed's requests and orders first if you want a fresh set.");
+        console.log(`\n  /prices?q=pvc+pipe`);
+        console.log(`  /prices/${PIPE_MATERIAL.id}`);
         return;
     }
 
@@ -201,10 +200,10 @@ async function main() {
         generated.push({ order, gen });
     }
 
-    // Every request item this seed made carries the category it was given
-    // (#358). None is deliberately without one, so the number is 0 and reads as
+    // Every request item this seed made names the material it was given
+    // (#723). None is deliberately without one, so the number is 0 and reads as
     // a claim rather than a waiver.
-    await assertItemsHaveCategories({ prRecordIds, allowMissing: 0 });
+    await assertItemsHaveMaterials({ prRecordIds, allowMissing: 0 });
 
     // The guard that would have caught the bug above. A duplicate PO ID makes
     // /pos/[poId] ambiguous, so this must fail rather than seed bad data.
@@ -261,12 +260,11 @@ async function main() {
 
     // --- where to look ----------------------------------------------------
     console.log("\nSeeded. Open these:");
-    console.log("  /materials?q=pipe          3 vendors, Lowest mark, qty caveat");
-    console.log("  /materials?q=valve         newest price is from a withdrawn order");
-    console.log("  /materials?q=hanger        one vendor only, so no Lowest mark, blank size");
-    for (const key of [PIPE, VALVE, HANGER]) {
-        const m = await getMaterialByKey(key);
-        if (m) console.log(`  /materials/${m.id}   ${m.materialLabel}`);
+    console.log("  /prices?q=pvc+pipe         3 vendors, Lowest mark, qty caveat");
+    console.log("  /prices?q=pvc+valve        newest price is from a withdrawn order");
+    console.log("  /prices?q=clevis+hanger    one vendor only, so no Lowest mark");
+    for (const m of [PIPE_MATERIAL, VALVE_MATERIAL, HANGER_MATERIAL]) {
+        console.log(`  /prices/${m.id}   ${m.materialName}`);
     }
 }
 

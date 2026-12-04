@@ -42,11 +42,10 @@ import {
     jobOrdersMaterial,
     linkOptions,
     linkRefusalText,
-    noOrderItemKey,
     noOrderItemLack,
     noOrderItemNaming,
     noOrderSentence,
-    orderedMaterialKeys,
+    orderedMaterialIds,
     planLink,
     unlinkedFields,
 } from "../../../lib/deliveryLink.js";
@@ -238,32 +237,27 @@ export function run({ check, assert, log }) {
 
     log("");
     log("what the form says of an item recorded with no order:");
-    const pipeKey = noOrderItemKey({ categoryCode: "0101001001", size: '2"', maker: "", unit: "EA" });
-    const valveKey = noOrderItemKey({ categoryCode: "0202002002", size: "1in", maker: "Kitz", unit: "EA" });
-    check("  a key needs a category", noOrderItemKey({ categoryCode: "", size: '2"', unit: "EA" }), null);
-    check("  the key is the material identity's: case and spacing are one size", noOrderItemKey({ categoryCode: "0101001001", size: ' 2" ', maker: "", unit: "ea" }), pipeKey);
-    const keyById = new Map([[PIPE, pipeKey], [VALVE, valveKey]]);
-    const keys = orderedMaterialKeys(orderedItems, keyById);
-    check("  the job's ordered keys, any vendor's", [...keys].sort().join("|"), [pipeKey, valveKey].sort().join("|"));
-    check("  none ordered: both sentences", noOrderSentence({ jobCode: "26-DEMO-01", label: "Hanger", key: "material::9::x::::ea", orderedKeys: keys }), NO_ORDER_COPY.sentence("26-DEMO-01", "Hanger"));
-    check("  one ordered: the second alone", noOrderSentence({ jobCode: "26-DEMO-01", label: "Pipe", key: pipeKey, orderedKeys: keys }), NO_ORDER_COPY.tail());
-    check("  not named yet: nothing", noOrderSentence({ jobCode: "26-DEMO-01", label: "", key: null, orderedKeys: keys }), null);
-    check("  a lack is the category first", noOrderItemLack({ categoryCode: "", unit: "", qty: "" }), "category");
-    check("  then the unit", noOrderItemLack({ categoryCode: "0101001001", unit: "", qty: 3 }), "unit");
-    check("  a unit off the canonical list is none", noOrderItemLack({ categoryCode: "0101001001", unit: "DRUM", qty: 3 }), "unit");
-    check("  then the quantity", noOrderItemLack({ categoryCode: "0101001001", unit: "EA", qty: 0 }), "qty");
-    check("  and an item lacking nothing", noOrderItemLack({ categoryCode: "0101001001", unit: "EA", qty: 3 }), null);
-    const tree = [
-        { recordId: "recCat", itemName: "Pipe, A53", codes: ["01", "0101", "0101001", "0101001001"], names: ["Steel", "Pipe", "A53", "ERW"] },
-        { recordId: "recCat2", itemName: "Pipe, A106", codes: ["01", "0101", "0101001", "0101001002"], names: ["Steel", "Pipe", "A53", "SML"] },
-    ];
-    const named = noOrderItemNaming({ categories: tree, codes: ["01", "0101", "0101001", "0101001001"], size: ' 2" ', maker: "", unit: "EA", qty: 4, jobCode: "26-DEMO-01", orderedKeys: keys });
-    check("  a complete path names the item by its category's item name", `${named.categoryCode} ${named.label}`, '0101001001 Pipe, A53 2"');
+    // #723 — THE ITEM IS THE MATERIAL PICKED, so a job orders it when an order on it holds that
+    // material, by record id. Until then a key of the HQ category, the size, the maker and the unit
+    // stood for it, folded as the material's identity was.
+    const ids = orderedMaterialIds(orderedItems);
+    check("  the job's ordered materials, any vendor's", [...ids].sort().join("|"), [PIPE, VALVE].sort().join("|"));
+    check(
+        "  a withdrawn order's material is not among them",
+        orderedMaterialIds([ordered({ id: "recW", po: "HYE-PO-261101-09", date: "2026-11-01", material: "recMatGone", withdrawn: true })]).size,
+        0
+    );
+    check("  none ordered: both sentences", noOrderSentence({ jobCode: "26-DEMO-01", label: "Hanger", materialRecordId: "recMatHanger", orderedIds: ids }), NO_ORDER_COPY.sentence("26-DEMO-01", "Hanger"));
+    check("  one ordered: the second alone", noOrderSentence({ jobCode: "26-DEMO-01", label: "Pipe", materialRecordId: PIPE, orderedIds: ids }), NO_ORDER_COPY.tail());
+    check("  not picked yet: nothing", noOrderSentence({ jobCode: "26-DEMO-01", label: "", materialRecordId: "", orderedIds: ids }), null);
+    check("  a lack is the material first", noOrderItemLack({ materialRecordId: "", qty: "" }), "material");
+    check("  then the quantity", noOrderItemLack({ materialRecordId: PIPE, qty: 0 }), "qty");
+    check("  and an item lacking nothing — a unit is the material's, never lacking", noOrderItemLack({ materialRecordId: PIPE, qty: 3 }), null);
+    const named = noOrderItemNaming({ material: { id: PIPE, materialName: 'Pipe 2" SCH40, A53' }, qty: 4, jobCode: "26-DEMO-01", orderedIds: ids });
+    check("  a picked material names the item by its name", named.label, 'Pipe 2" SCH40, A53');
     check("  and says the second sentence where the job orders it", named.sentence, NO_ORDER_COPY.tail());
-    const half = noOrderItemNaming({ categories: tree, codes: ["01", "0101", "", ""], size: "", maker: "", unit: "EA", qty: 4, jobCode: "26-DEMO-01", orderedKeys: keys });
-    check("  a half-picked path names nothing and lacks its category", `${half.categoryCode}|${half.sentence}|${half.lack}`, "|null|category");
-    const stale = noOrderItemNaming({ categories: tree, codes: ["01", "0101", "0101001", "0101001009"], size: "", maker: "", unit: "EA", qty: 4, jobCode: "26-DEMO-01", orderedKeys: keys });
-    check("  a leaf the catalog no longer has names nothing", stale.categoryCode, "");
+    const unpicked = noOrderItemNaming({ material: null, qty: 4, jobCode: "26-DEMO-01", orderedIds: ids });
+    check("  none picked names nothing and lacks its material", `${unpicked.label}|${unpicked.sentence}|${unpicked.lack}`, "|null|material");
 
     log("");
     log("the write's shape:");

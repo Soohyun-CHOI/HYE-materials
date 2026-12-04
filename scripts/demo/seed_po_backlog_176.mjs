@@ -30,9 +30,11 @@
 // the second is a hand edit to seeded demo data rather than something this
 // script offers.
 //
-// SKIP-IF-EXISTS KEYED ON THE STATE ITSELF, not on a marker row. Every other
-// seed here checks for its own first Materials row; this one creates no PO, so
-// it creates no Materials row to check for. It asks the production rule instead —
+// SKIP-IF-EXISTS KEYED ON THE STATE ITSELF, not on a marker. The other seeds
+// here check for a marker of their own — a tag in Notes, or a request already
+// ordering their first material (`_seed_materials.mjs:hasBeenOrdered`) — which
+// says a seed ran and not that the state it exists for is on the base, and here
+// the state is the point. It asks the production rule instead —
 // selectPRsAwaitingPO over getApprovedPRs, the same two functions /pos calls —
 // which also means a real failed generation counts as already-seeded and this
 // script will not pile demo rows on top of a genuine one.
@@ -45,35 +47,34 @@ import { createItem } from "../../lib/airtable/prItems.js";
 import { selectPRsAwaitingPO } from "../../lib/poListView.js";
 import { userName } from "../../lib/userName.js";
 import {
-    SEED_CATEGORIES,
-    assertItemsHaveCategories,
-    itemForCategory,
-    resolveSeedCategories,
-} from "./_seed_categories.mjs";
+    SEED_MATERIALS,
+    assertItemsHaveMaterials,
+    itemForMaterial,
+    resolveSeedMaterials,
+} from "./_seed_materials.mjs";
 import { refusesLiveBase } from "./_testBaseOnly.mjs";
 
 if (refusesLiveBase({ script: "seed_po_backlog_176" })) process.exit(1);
 
 const JOB_CODE = "26-DEMO-01";
 const VENDOR_NAME = "Lone Star Pipe & Supply";
-const SIZE = '2"';
-const UNIT = "EA";
 
 // TWO, NOT ONE, AND THE SECOND EARNS ITS COST. One row proves the strip renders;
 // two prove the things #176 actually decided — that the heading pluralizes, and
 // that the order is ascending by PR ID, which a single row cannot show either
 // way. Both are raised the same day, so their IDs differ only in the sequence
 // and the ascending order is visible as -01 above -02.
-// A CATEGORY RATHER THAN A TYPED NAME SINCE #358, and the `176-DEMO ` prefix is
-// gone with the name it prefixed: the item name is composed from the catalog
-// now, so a marker here would put one on every screen that shows this material.
-// What keeps this seed's rows out of the other seeds' delivery candidates is the
-// slice instead — a level-1 branch nothing else draws from.
-const CATEGORIES = await resolveSeedCategories(SEED_CATEGORIES["seed_po_backlog_176.mjs"]);
-const [FIRST_CODE, SECOND_CODE] = SEED_CATEGORIES["seed_po_backlog_176.mjs"];
+// A CATALOG MATERIAL RATHER THAN A TYPED NAME SINCE #723, and the `176-DEMO `
+// prefix went with the name it prefixed (#358): the item name is the catalog's
+// `Material Name`, so a marker here would put one on every screen that shows this
+// material. What keeps this seed's rows out of the other seeds' delivery candidates
+// is its slice instead — materials no other seed orders. The first is a set, counted
+// in SET, which is its catalog unit; nothing here turns on a unit.
+const IDS = SEED_MATERIALS["seed_po_backlog_176.mjs"];
+const MATERIALS = await resolveSeedMaterials(IDS);
 const ORDERS = [
-    { ...itemForCategory(CATEGORIES.get(FIRST_CODE), { size: SIZE, unit: UNIT }), qty: 4, unitPrice: 125 },
-    { ...itemForCategory(CATEGORIES.get(SECOND_CODE), { size: SIZE, unit: UNIT }), qty: 2, unitPrice: 240 },
+    itemForMaterial(MATERIALS.get(IDS[0]), { qty: 4, unitPrice: 125 }),
+    itemForMaterial(MATERIALS.get(IDS[1]), { qty: 2, unitPrice: 240 }),
 ];
 
 console.log("=".repeat(72));
@@ -123,12 +124,7 @@ for (const order of ORDERS) {
     await createItem({
         prRecordId: pr.id,
         prId: pr.prId,
-        itemName: order.itemName,
-        categoryRecordId: order.categoryRecordId,
-        size: SIZE,
-        unit: UNIT,
-        qty: order.qty,
-        unitPrice: order.unitPrice,
+        ...order,
         remark: "",
     });
     // THE WHOLE POINT IS THE LINE THAT IS NOT HERE. seed_delivery_status_166.mjs
@@ -139,8 +135,8 @@ for (const order of ORDERS) {
     console.log(`  raised and approved ${pr.prId} — ${order.itemName}, no PO`);
 }
 
-// Both rows mean to carry a category, so the number is 0 (#358).
-await assertItemsHaveCategories({ prRecordIds: seededPRRecordIds, allowMissing: 0 });
+// Both rows mean to name a material, so the number is 0 (#723).
+await assertItemsHaveMaterials({ prRecordIds: seededPRRecordIds, allowMissing: 0 });
 
 printGuide();
 

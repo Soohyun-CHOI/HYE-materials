@@ -5,6 +5,11 @@
 // first and does only what is still undone, so a second run on a finished base writes nothing. The
 // rows are `load_material_catalog_722.mjs`'s, which reads Soo's file and runs after this.
 //
+// NOT TO BE RUN AGAIN SINCE #723, which renamed the table `Material Categories` and the link
+// `Category` — the names `lib/materialCatalog.js` holds now and this reads — and rewrote their
+// descriptions: a run would describe them back as #722 did. `link_items_to_catalog_723.mjs` holds
+// the base's state since.
+//
 // A CATALOG ROW IS A ROW WITH A `Material ID`. The app has made materials from the HQ tree since #356,
 // keyed by `Category` + `Size` + `Maker` + `Unit`, and none of them holds an ID; every catalog row
 // holds one and no `Category`. `Size`, `Part Number` (#725), `Maker` (#714) and `Unit` are the fields
@@ -99,7 +104,7 @@ const FIELDS = [
             "are told apart. Minting the next one is #724's.",
     },
     {
-        name: F.catalogCategory,
+        name: F.category,
         type: "multipleRecordLinks",
         link: true,
         description:
@@ -316,7 +321,7 @@ async function main() {
     }
 
     // The link's far side, named and described on the categories table.
-    const link = fieldNamed(materials, F.catalogCategory);
+    const link = fieldNamed(materials, F.category);
     if (link && categories) {
         const far = categories.fields.find((f) => f.id === link.options?.inverseLinkFieldId);
         if (far && (far.name !== FAR_SIDE.name || (far.description ?? "") !== FAR_SIDE.description)) {
@@ -327,7 +332,7 @@ async function main() {
                 log(`  named ${CATALOG_CATEGORIES_TABLE}' far side ${FAR_SIDE.name} and described it`);
             }
         }
-        if (link.options?.prefersSingleRecordLink !== true) hand.push(`in Airtable, ${MATERIALS} → ${F.catalogCategory} → turn off "Allow linking to multiple records".`);
+        if (link.options?.prefersSingleRecordLink !== true) hand.push(`in Airtable, ${MATERIALS} → ${F.category} → turn off "Allow linking to multiple records".`);
     }
 
     // Descriptions are synced, not only set on create: the base's copy is the one somebody reads

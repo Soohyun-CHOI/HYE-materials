@@ -13,23 +13,25 @@
 // Allocation matches delivery candidates on the `Material` link (#18), so two
 // scenarios sharing a material make each other's ordered items candidates and
 // scramble the allocation each one is trying to show. Every scenario below therefore
-// gets its own item name.
+// orders a catalog material of its own (#723).
 //
 // THE NAMES CARRY NO MARKER, AND THE CLEANUP FOLLOWS LINKS INSTEAD. An earlier version
 // prefixed every item `DEMO26 ` so the cleanup could find its `Materials` rows by
 // string — which put the marker on every screen that names a material, on a base whose
-// whole point is to be read by people who do not work here. The cleanup walks
-// `PO Items."Material"` now, and deletes a material only when EVERY ordered item
-// pointing at it is going too, so a row shared with another seed survives.
+// whole point is to be read by people who do not work here. Since #723 every material
+// here is a row of the catalog, which no cleanup deletes: it walks down from the tagged
+// requests, and takes the `Material Prices` rows whose `Latest PO` is an order going.
 //
 // THE ONE MARKER LEFT IS THE TAG IN `Notes`, which is a small gray line on two detail
 // screens and is what the skip check and the cleanup match on. It trails a sentence a
 // requester would have written rather than standing alone.
 //
 // EVERYTHING GOES THROUGH THE PRODUCTION FUNCTIONS, and the reason is `Material`
-// again: `lib/materialsCache.js` writes that link at PO-GENERATION time, so a
-// hand-made `PO Items` row is invisible to allocation, to both material screens, and
-// to the retroactive attach step. So orders are made by approving a real PR and calling
+// again: `lib/poGeneration.js` links each ordered item to its request item's material
+// and copies the catalog's description and size onto it (#723), and prices the
+// material for the vendor as it does, so a hand-made `PO Items` row would have to
+// repeat all of it to be seen by allocation, by the price screens and by the
+// retroactive request. So orders are made by approving a real PR and calling
 // `generatePOForApprovedPR`, and invoice variance is computed by the same three
 // checks `createInvoiceAction` runs rather than being set by hand.
 //
@@ -117,80 +119,77 @@ import { getJobByRecordId } from "../../lib/airtable/jobs.js";
 import { getAllVendors, createVendor } from "../../lib/airtable/vendors.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
 import { mergeIdenticalItems } from "../../lib/prItemMerge.js";
+import { orderedItemText } from "../../lib/materialIdentity.js";
 import { ensureDemoFixtures } from "./seed_demo_fixtures.mjs";
 import { addAssignedJob } from "../../lib/airtable/users.js";
 import { userName } from "../../lib/userName.js";
 import {
-    assertItemsHaveCategories,
-    itemForCategory,
-    resolveSeedCategories,
-} from "./_seed_categories.mjs";
+    assertItemsHaveMaterials,
+    itemForMaterial,
+    resolveSeedMaterials,
+} from "./_seed_materials.mjs";
 import { refusesLiveBase } from "./_testBaseOnly.mjs";
 
 if (refusesLiveBase({ script: "seed_full_demo" })) process.exit(1);
 
 const JOB_CODE = "26-DEMO-01";
 const VENDOR_NAME = "Lone Star Pipe & Supply";
-const UNIT = "EA";
 
 /**
- * The scenarios' items, as catalog leaf codes (#358).
+ * The scenarios' items, as catalog `Material ID`s (#723).
  *
- * THE KEYS ARE THE SCENARIO'S OWN WORDS AND THE VALUES DECIDE WHAT IS ON SCREEN.
- * A scenario reads `ITEM.gateValve` so the code below still says what it is
- * about, while the item NAME comes from the catalog and is whatever HQ calls
- * that path — the typed names these keys are made from (`Gate Valve`,
- * `Anchor Bolt`, …) are gone from the base entirely. That split is the point:
- * the seed's vocabulary is for whoever maintains the seed, and the screen's
- * vocabulary belongs to the catalog.
+ * THE KEYS NAME THE MATERIAL AND THE VALUES DECIDE WHAT IS ON SCREEN. A scenario
+ * reads `ITEM.gateValve` so the code below still says what it orders, while the
+ * item's NAME is the catalog's `Material Name` and its unit the catalog's `Unit`
+ * — a scenario passes neither, because the request form offers neither to change.
+ * Each key is the kind of thing its material is, and each scenario's notes speak
+ * of that kind, so a sentence on screen never names one thing beside another.
  *
- * EVERY CODE IS FROM THIS SEED'S OWN BRANCH, which is what replaced the
- * `DEMO26 ` name prefix as the scenario boundary. Two scenarios sharing a
- * material become each other's delivery candidates (#18), and identity is
- * `Category` + `Size` + `Unit` after #356 — so 39 distinct categories out of one
- * level-1 branch keeps them apart, and no other seed draws from that branch.
- * `offline/seed-categories.mjs` holds both halves.
+ * EVERY ID IS IN THIS SEED'S OWN SLICE of `scripts/demo/_seed_materials.mjs`,
+ * which is what replaced the `DEMO26 ` name prefix as the scenario boundary. Two
+ * scenarios sharing a material become each other's delivery candidates (#18), so
+ * 38 distinct materials keep them apart, and no other seed and no verify script
+ * orders any of them. `offline/seed-materials.mjs` holds both halves.
  */
-const ITEM_CODES = {
-    gateValve: "0101001001",
-    anchorBolt: "0101002010",
-    scaffoldPlank: "0102001017",
-    weldRod: "0102010006",
-    grindingDisc: "0103001002",
-    butterflyValve: "0103002008",
-    checkValve: "0103006009",
-    ballValve: "0104001009",
-    globeValve: "0104007004",
-    pipeSupport: "0105001003",
-    supportShim: "0105003001",
-    flangeGasket: "0105015001",
-    uBolt: "0106002001",
-    steelPipe: "0107008002",
-    elbow90: "0107010004",
-    reducingTee: "0108005009",
-    pressureGauge: "0108022004",
-    cableTray: "0108030001",
-    stainlessSheet: "0108042001",
-    emtConduit: "0109006012",
-    ballValveBody: "0109012015",
-    conduit: "0111004002",
-    conduitClip: "0113002004",
-    junctionBox: "0114003002",
-    hexNut: "0116001009",
-    coupling: "0116004001",
-    pipeClamp: "0116022002",
-    threadedRod: "0118002001",
-    springHanger: "0120001004",
-    blindFlange: "0121005001",
-    weldNeckFlange: "0121005010",
-    slipOnFlange: "0123003002",
-    insulationRoll: "0124003002",
-    structuralAngle: "0125001003",
-    basePlate: "0125008003",
-    shearStud: "0127001001",
-    groutBag: "0128002015",
-    copperTube: "0131001003",
-    siteConsumables: "0136002001",
+const ITEM_IDS = {
+    gateValve: "HYE-MAT-VLV-00101",
+    wedgeAnchor: "HYE-MAT-FST-00303",
+    strutChannel: "HYE-MAT-SUP-00216",
+    hexBolt: "HYE-MAT-FST-00176",
+    flatWasher: "HYE-MAT-FST-00090",
+    butterflyValve: "HYE-MAT-VLV-00049",
+    checkValve: "HYE-MAT-VLV-00072",
+    ballValve: "HYE-MAT-VLV-00033",
+    globeValve: "HYE-MAT-VLV-00106",
+    pipeShoe: "HYE-MAT-SUP-00136",
+    squareWasher: "HYE-MAT-SUP-00201",
+    flangeGasket: "HYE-MAT-GSK-00084",
+    uBolt: "HYE-MAT-FST-00289",
+    steelPipe: "HYE-MAT-PIP-00113",
+    elbow90: "HYE-MAT-FTG-00115",
+    reducingTee: "HYE-MAT-FTG-00691",
+    pressureGauge: "HYE-MAT-IST-00020",
+    spiralDuct: "HYE-MAT-DCT-00416",
+    stainlessPlate: "HYE-MAT-SUP-00144",
+    conduitHub: "HYE-MAT-ELE-00001",
+    castBallValve: "HYE-MAT-VLV-00029",
+    hookUpWire: "HYE-MAT-ELE-00004",
+    terminalLug: "HYE-MAT-ELE-00015",
+    junctionBox: "HYE-MAT-ELE-00008",
+    nut: "HYE-MAT-FST-00211",
+    coupling: "HYE-MAT-FTG-00424",
+    pipeClamp: "HYE-MAT-SUP-00168",
+    threadedRod: "HYE-MAT-FST-00273",
+    clevisHanger: "HYE-MAT-SUP-00038",
+    blindFlange: "HYE-MAT-FLG-00065",
+    weldNeckFlange: "HYE-MAT-FLG-00191",
+    slipOnFlange: "HYE-MAT-FLG-00145",
+    insulationRoll: "HYE-MAT-CIV-00027",
+    structuralSteel: "HYE-MAT-SUP-00205",
+    postBase: "HYE-MAT-SUP-00166",
+    studBolt: "HYE-MAT-FST-00260",
+    dropInAnchor: "HYE-MAT-FST-00082",
+    copperTube: "HYE-MAT-PIP-00221",
 };
 
 /**
@@ -198,15 +197,15 @@ const ITEM_CODES = {
  *
  * At module scope because the scenarios below are top-level statements that
  * spread these, so anything filled inside a function would be `undefined` by
- * then. A code the catalog does not have throws here rather than several
+ * then. An id the catalog does not have throws here rather than several
  * hundred operations into a run.
  */
-const CATEGORIES = await resolveSeedCategories(Object.values(ITEM_CODES));
+const MATERIALS = await resolveSeedMaterials(Object.values(ITEM_IDS));
 const ITEM = Object.fromEntries(
-    Object.entries(ITEM_CODES).map(([key, code]) => [key, itemForCategory(CATEGORIES.get(code))])
+    Object.entries(ITEM_IDS).map(([key, id]) => [key, itemForMaterial(MATERIALS.get(id))])
 );
 
-/** Every request this seed makes, so the run can prove they all carry a category. */
+/** Every request this seed makes, so the run can prove they all name a material. */
 const seededPRRecordIds = [];
 
 /** The tag that marks a PR as this seed's, and the prefix every item name carries. */
@@ -294,11 +293,12 @@ const ids = {};
 /**
  * One scenario, skipped if its tag is already on the base.
  *
- * KEYED ON THE PR's NOTES RATHER THAN ON A MATERIALS ROW, which is what the other
- * demo seeds check. A Materials row is written at PO generation, so a scenario that
- * deliberately has no order — PO_WAIT is the whole point of one — would have nothing
- * to check and would be recreated on every run. Every scenario here starts from a PR,
- * so the tag is on all of them.
+ * KEYED ON THE PR's NOTES RATHER THAN ON A MATERIAL, which is what the other demo
+ * seeds check (`_seed_materials.mjs:hasBeenOrdered`). That asks whether a request
+ * item names a seed's first material, which says the seed began and not which of
+ * this seed's scenarios finished — and a run that died halfway has to resume at
+ * the first scenario that did not. Every scenario here starts from a PR, so the tag
+ * is on all of them.
  */
 async function scenario(name, describe, body) {
     if (ONLY.length && !ONLY.includes(name)) return;
@@ -342,8 +342,9 @@ async function pdfBytes(lines) {
 /**
  * Raise a PR, approve it, and generate its order.
  *
- * `items` is a list of `{ itemName, size, qty, unitPrice, remark }`. The PR is left at
- * `Approved` and the order at `Awaiting Signature` unless `sign` is passed.
+ * `items` is a list of `itemForMaterial` rows with their `{ qty, unitPrice, remark }`.
+ * The PR is left at `Approved` and the order at `Awaiting Signature` unless `sign` is
+ * passed.
  */
 async function makeOrder({ scenarioName, subTag = null, items, shippingFee = null, notes = "", signers = 1, sign = false }) {
     // A SECOND TAG WHERE A SCENARIO RAISES SEVERAL ORDERS, and it is what keeps the
@@ -363,17 +364,14 @@ async function makeOrder({ scenarioName, subTag = null, items, shippingFee = nul
         await createItem({
             prRecordId: pr.id,
             prId: pr.prId,
+            // #723 — the catalog material, and its name and unit as the frozen
+            // copies. Every row this seed makes names one; `assertItemsHaveMaterials`
+            // at the end of the run proves it rather than trusting this line.
+            materialRecordId: it.materialRecordId,
             itemName: it.itemName,
-            // #358 — the link beside the name the catalog composed. Every row
-            // this seed makes has one; `assertItemsHaveCategories` at the end
-            // of the run proves it rather than trusting this line.
-            categoryRecordId: it.categoryRecordId,
-            size: it.size || "",
-            // `??`, NOT `||`: NO_SIZE passes an EMPTY unit on purpose, and `||` read
-            // that as "unset" and substituted the default, so the material still had
-            // a unit and the subtitle still rendered. `createItem` omits an empty
-            // Unit rather than sending "", which a single select refuses.
-            unit: it.unit ?? UNIT,
+            size: it.size,
+            maker: it.maker,
+            unit: it.unit,
             qty: it.qty,
             unitPrice: it.unitPrice,
             remark: it.remark || "",
@@ -427,8 +425,9 @@ async function deliver({ scenarioName, rows, receivedDate, packingListPO = null,
             deliveryId: delivery.deliveryId,
             poItemRecordId: r.poItem.id,
             materialRecordId: r.poItem.material?.[0] ?? null,
-            itemName: r.poItem.itemName,
-            size: r.poItem.size,
+            // #723 — the copy the delivery form writes: an ordered item of a catalog
+            // material holds its specification apart, so its whole line is the name.
+            ...orderedItemText(r.poItem),
             unit: r.poItem.unit,
             qty: r.qty,
             overDelivered: Boolean(r.over),
@@ -529,8 +528,8 @@ async function invoice({
             invoiceId: invoice.invoiceId,
             poRecordId: r.poItem ? r.po.id : null,
             poItemRecordId: r.poItem ? r.poItem.id : null,
-            itemName: r.poItem ? r.poItem.itemName : r.itemName,
-            size: r.poItem ? r.poItem.size : "",
+            // #723 — the copy the invoice form writes off the ordered item.
+            ...(r.poItem ? orderedItemText(r.poItem) : { itemName: r.itemName, size: "", maker: "" }),
             unit: r.poItem ? r.poItem.unit : "",
             qty: r.qty,
             unitPrice: r.unitPrice,
@@ -567,7 +566,7 @@ async function invoice({
 if (CLEANUP) {
     // `--only` NARROWS THE CLEANUP THE SAME WAY IT NARROWS THE SEED, so a scenario
     // whose shape turned out wrong can be dropped and rebuilt without touching the
-    // other 29 — which is what a seed this size needs, since a full redo is 600 ops.
+    // others — which is what a seed this size needs, since a full redo is 600 ops.
     const mine = existingPRs.filter((pr) => {
         const notes = String(pr.notes || "");
         if (!notes.includes(`[${TAG}:`)) return false;
@@ -619,6 +618,25 @@ if (CLEANUP) {
         .filter((r) => (r.get("Invoice") || []).some((id) => invoiceIds.includes(id)))
         .map((r) => r.id);
 
+    // THE PRICE ROWS THE ORDERS GOING WROTE, READ BEFORE ANYTHING IS DELETED. `Material
+    // Prices` is a latest-value CACHE keyed on material x vendor, so a run that deleted
+    // the orders and spared the cache left a price row pointing at an order that no
+    // longer exists — measured, it rendered on /prices with an em dash for both Qty and
+    // Order, which reads as a broken row rather than as a stale cache. A row goes when
+    // its `Latest PO` is an order going, and that link is empty once the order is
+    // deleted, so it is read first: #358 found the order of operations the hard way,
+    // when the sweep this replaces asked after the deletes and found nothing to sweep.
+    //
+    // NEVER A MATERIAL (#723). Every material here is a row of the catalog, loaded from
+    // Soo's file, and this seed's orders are one use of it. And since a price row goes
+    // with its order, `--only` narrows these as it narrows the rest, where the
+    // `Materials` sweep before #723 could not be narrowed and a narrow cleanup left the
+    // item axis alone.
+    const goingPOs = new Set(poRecordIds);
+    const priceIds = (await base(TABLES.MATERIAL_PRICES).select({ fields: ["Latest PO"] }).all())
+        .filter((r) => (r.get("Latest PO") || []).some((id) => goingPOs.has(id)))
+        .map((r) => r.id);
+
     // Every child level is already on the PR record as a reverse-link array (#193),
     // so none of these costs a read.
     const plan = [
@@ -627,6 +645,7 @@ if (CLEANUP) {
         ["Delivery Items", TABLES.DELIVERY_ITEMS, deliveryItemIds],
         ["Deliveries", TABLES.DELIVERIES, deliveryIds],
         ["PO Items", TABLES.PO_ITEMS, poItemRecordIds],
+        ["Material Prices", TABLES.MATERIAL_PRICES, priceIds],
         ["Purchase Orders", TABLES.PURCHASE_ORDERS, poRecordIds],
         ["PR Edit Log", TABLES.PR_EDIT_LOG, mine.flatMap((pr) => pr.editLogRowIds || [])],
         ["PR Edit Requests", TABLES.PR_EDIT_REQUESTS, mine.flatMap((pr) => pr.editRequestRowIds || [])],
@@ -635,18 +654,6 @@ if (CLEANUP) {
         ["PR Items", TABLES.PR_ITEMS, mine.flatMap((pr) => pr.itemRowIds || [])],
         ["Purchase Requests", TABLES.PURCHASE_REQUESTS, mine.map((pr) => pr.id)],
     ];
-
-    // THE ITEM AXIS IS READ BEFORE ANYTHING IS DELETED, AND #358 FOUND OUT WHY
-    // THE HARD WAY. The sweep below decides which materials go by asking whether
-    // every ordered item pointing at one is in the set going — and it used to
-    // ask AFTER the loop that destroys those ordered items, so every link array
-    // came back empty, the `pointing.length > 0` guard rejected every row, and a
-    // full `--cleanup` reported `0 Materials` while leaving them all behind.
-    // Measured on a failed partial run: 32 materials and 32 price rows survived
-    // a cleanup that said it had swept the axis. The comment on the sweep
-    // already said leaving the axis behind was a real defect; it was still
-    // leaving it behind.
-    const materialsBefore = await base(TABLES.MATERIALS).select({ fields: ["PO Items"] }).all();
 
     console.log("\nDeleting, children first:");
     let total = 0;
@@ -657,55 +664,6 @@ if (CLEANUP) {
         }
         console.log(`  ${String(unique.length).padStart(4)}  ${label}`);
         total += unique.length;
-    }
-    // THE ITEM AXIS IS SWEPT ONLY ON A FULL CLEANUP, AND THE NARROW CASE IS WHY.
-    // A `Materials` row is keyed on Item Name + Size + Unit and knows nothing about
-    // which scenario raised it, so there is no way to narrow this sweep to `--only`'s
-    // scope — a first version tried the prefix alone and a `--cleanup --only=PRICES`
-    // took all 31 of this seed's materials with it, leaving every OTHER scenario's
-    // ordered items with a dangling `Material` link. That is not cosmetic: allocation
-    // matches candidates on that link (#18), so the delivery form stops offering the
-    // items and both material screens go blank. Narrow cleanups therefore leave the
-    // axis alone and a stale price row behind, which the next full run clears.
-    if (ONLY.length) {
-        console.log("");
-        console.log("  Item axis left alone — `--only` cannot scope a Materials row.");
-        console.log("  A stale price row may remain; a full --cleanup sweeps it.");
-        console.log("");
-        console.log(`${total} records deleted.`);
-        process.exit(0);
-    }
-
-    // THE ITEM AXIS GOES TOO, AND LEAVING IT BEHIND WAS A REAL DEFECT. `Material
-    // Prices` is a latest-value CACHE keyed on material x vendor, so a run that
-    // deleted the orders and spared the cache left a price row pointing at an order
-    // that no longer exists — measured, it rendered on /prices with an em dash for
-    // both Qty and Order, which reads as a broken row rather than as a stale cache.
-    //
-    // FOUND BY LINK, AND A SHARED ROW SURVIVES. A `Materials` row is an item's
-    // identity, not one seed's record, so it is deleted only when EVERY ordered item
-    // pointing at it is in the set going. That is what lets the item names carry no
-    // marker: the previous version matched a name prefix, which put that prefix on
-    // every screen in the app that names a material.
-    const goingPoItems = new Set(poItemRecordIds);
-    const materials = materialsBefore.filter((r) => {
-        const pointing = r.get("PO Items") || [];
-        return pointing.length > 0 && pointing.every((id) => goingPoItems.has(id));
-    });
-    const materialIds = materials.map((r) => r.id);
-    const materialIdSet = new Set(materialIds);
-    const prices = (await base(TABLES.MATERIAL_PRICES).select({ fields: ["Material"] }).all()).filter((r) =>
-        (r.get("Material") || []).some((id) => materialIdSet.has(id))
-    );
-    for (const [label, table, recordIds] of [
-        ["Material Prices", TABLES.MATERIAL_PRICES, prices.map((r) => r.id)],
-        ["Materials", TABLES.MATERIALS, materialIds],
-    ]) {
-        for (let i = 0; i < recordIds.length; i += 10) {
-            await base(table).destroy(recordIds.slice(i, i + 10));
-        }
-        console.log(`  ${String(recordIds.length).padStart(4)}  ${label}`);
-        total += recordIds.length;
     }
 
     console.log("");
@@ -728,8 +686,8 @@ console.log("\nSeeding:");
 // scenario, and it is checked here rather than discovered in front of the room.
 await scenario("DUP", "the request the live duplicate warning names", async () => {
     const LIVE_ROWS = [
-        { ...ITEM.gateValve, size: '4"', unit: UNIT, qty: 5, unitPrice: 45 },
-        { ...ITEM.gateValve, size: '4"', unit: UNIT, qty: 5, unitPrice: 45 },
+        { ...ITEM.gateValve, qty: 5, unitPrice: 45 },
+        { ...ITEM.gateValve, qty: 5, unitPrice: 45 },
     ];
     const merged = mergeIdenticalItems(LIVE_ROWS);
     const key = (its) =>
@@ -738,7 +696,7 @@ await scenario("DUP", "the request the live duplicate warning names", async () =
             .sort()
             .join(",");
 
-    const SEEDED_ROWS = [{ ...ITEM.gateValve, size: '4"', unit: UNIT, qty: 10, unitPrice: 45 }];
+    const SEEDED_ROWS = [{ ...ITEM.gateValve, qty: 10, unitPrice: 45 }];
     if (key(merged) !== key(SEEDED_ROWS)) {
         throw new Error(
             `the duplicate key would not match: typing two rows of 5 merges to "${key(merged)}" ` +
@@ -752,6 +710,7 @@ await scenario("DUP", "the request the live duplicate warning names", async () =
         vendorId: vendor.id,
         notes: noteFor("DUP", "Gate valves for the pump house."),
     });
+    seededPRRecordIds.push(pr.id);
     for (const it of SEEDED_ROWS) {
         await createItem({ prRecordId: pr.id, prId: pr.prId, remark: "", ...it });
     }
@@ -772,14 +731,13 @@ await scenario("CHAIN", "four step states: done, current, paused, not reached", 
         requesterId: requester.id,
         jobId: job.id,
         vendorId: vendor.id,
-        notes: noteFor("CHAIN", "Anchor bolts for the equipment pads."),
+        notes: noteFor("CHAIN", "Wedge anchors for the equipment pads."),
     });
+    seededPRRecordIds.push(pr.id);
     await createItem({
         prRecordId: pr.id,
         prId: pr.prId,
-        ...ITEM.anchorBolt,
-        size: 'M16 x 200',
-        unit: UNIT,
+        ...ITEM.wedgeAnchor,
         qty: 60,
         unitPrice: 3.4,
         remark: "",
@@ -809,7 +767,7 @@ await scenario("CHAIN", "four step states: done, current, paused, not reached", 
         prId: pr.prId,
         initiatedById: signerB.id,
         sentToId: signerA.id,
-        notes: "The size on the anchor bolt does not match the drawing — please confirm before I agree.",
+        notes: "The size on the wedge anchor does not match the drawing — please confirm before I agree.",
     });
     await updatePR(pr.id, { status: "In Review", currentSignerStep: 1 });
     ids.chain = pr.prId;
@@ -821,14 +779,13 @@ await scenario("WITHDRAWN_PR", "withdrawn request, chain frozen where it got to"
         requesterId: requester.id,
         jobId: job.id,
         vendorId: vendor.id,
-        notes: noteFor("WITHDRAWN_PR", "Scaffold planks — site is hiring these instead."),
+        notes: noteFor("WITHDRAWN_PR", "Strut channel — site found enough in the laydown yard."),
     });
+    seededPRRecordIds.push(pr.id);
     await createItem({
         prRecordId: pr.id,
         prId: pr.prId,
-        ...ITEM.scaffoldPlank,
-        size: '3m',
-        unit: UNIT,
+        ...ITEM.strutChannel,
         qty: 24,
         unitPrice: 28,
         remark: "",
@@ -853,16 +810,17 @@ await scenario("WITHDRAWN_PR", "withdrawn request, chain frozen where it got to"
 // itself rather than a shortcut to it.
 await scenario("PO_WAIT", "2 approved requests whose order generation failed", async () => {
     for (const [n, item] of [
-        [1, { ...ITEM.weldRod, size: "3.2mm", qty: 40, unitPrice: 6.5 }],
-        [2, { ...ITEM.grindingDisc, size: '7"', qty: 80, unitPrice: 2.75 }],
+        [1, { ...ITEM.hexBolt, qty: 40, unitPrice: 6.5 }],
+        [2, { ...ITEM.flatWasher, qty: 80, unitPrice: 2.75 }],
     ]) {
         const pr = await createPR({
             requesterId: requester.id,
             jobId: job.id,
             vendorId: vendor.id,
-            notes: noteFor("PO_WAIT", n === 1 ? "Welding rod for the pipe crew." : "Grinding discs, monthly restock."),
+            notes: noteFor("PO_WAIT", n === 1 ? "Hex bolts for the pipe crew." : "Flat washers, monthly restock."),
         });
-        await createItem({ prRecordId: pr.id, prId: pr.prId, unit: UNIT, remark: "", ...item });
+        seededPRRecordIds.push(pr.id);
+        await createItem({ prRecordId: pr.id, prId: pr.prId, remark: "", ...item });
         await createSigner({
             prRecordId: pr.id,
             prId: pr.prId,
@@ -882,7 +840,7 @@ await scenario("CHIP_SET", "Invoiced, Partly invoiced, Awaiting invoice, and the
         scenarioName: "CHIP_SET",
         subTag: "CHIP_INVOICED",
         notes: "Butterfly valves for the pump skid.",
-        items: [{ ...ITEM.butterflyValve, size: '6"', qty: 8, unitPrice: 120 }],
+        items: [{ ...ITEM.butterflyValve, qty: 8, unitPrice: 120 }],
         sign: true,
     });
     await invoice({
@@ -897,7 +855,7 @@ await scenario("CHIP_SET", "Invoiced, Partly invoiced, Awaiting invoice, and the
         scenarioName: "CHIP_SET",
         subTag: "CHIP_PARTLY",
         notes: "Check valves — vendor is shipping these in two batches.",
-        items: [{ ...ITEM.checkValve, size: '3"', qty: 10, unitPrice: 88 }],
+        items: [{ ...ITEM.checkValve, qty: 10, unitPrice: 88 }],
         sign: true,
     });
     await invoice({
@@ -912,7 +870,7 @@ await scenario("CHIP_SET", "Invoiced, Partly invoiced, Awaiting invoice, and the
         scenarioName: "CHIP_SET",
         subTag: "CHIP_AWAITING",
         notes: "Ball valves for the header run.",
-        items: [{ ...ITEM.ballValve, size: '2"', qty: 12, unitPrice: 54 }],
+        items: [{ ...ITEM.ballValve, qty: 12, unitPrice: 54 }],
         sign: true,
     });
     ids.chipAwaiting = none.po.poId;
@@ -922,7 +880,7 @@ await scenario("CHIP_SET", "Invoiced, Partly invoiced, Awaiting invoice, and the
         scenarioName: "CHIP_SET",
         subTag: "CHIP_DASH",
         notes: "Globe valves — design changed, we no longer need these.",
-        items: [{ ...ITEM.globeValve, size: '4"', qty: 6, unitPrice: 96 }],
+        items: [{ ...ITEM.globeValve, qty: 6, unitPrice: 96 }],
     });
     await updatePO(gone.po.id, { status: "Withdrawn", withdrawnAt: new Date().toISOString() });
     ids.chipDash = gone.po.poId;
@@ -942,10 +900,10 @@ await scenario("DL_WAIT", "a delivery waiting for an invoice — strip 1's row",
     // items proves the fold in both places at once.
     const order = await makeOrder({
         scenarioName: "DL_WAIT",
-        notes: "Pipe supports and clamps for level 2.",
+        notes: "Pipe shoes and washers for level 2.",
         items: [
-            { ...ITEM.pipeSupport, size: '4"', qty: 30, unitPrice: 22 },
-            { ...ITEM.supportShim, size: '3mm', qty: 90, unitPrice: 1.4 },
+            { ...ITEM.pipeShoe, qty: 30, unitPrice: 22 },
+            { ...ITEM.squareWasher, qty: 90, unitPrice: 1.4 },
         ],
         sign: true,
     });
@@ -968,7 +926,7 @@ await scenario("INV_WAIT_A", "an invoice with nothing delivered — strip 2, fir
     const order = await makeOrder({
         scenarioName: "INV_WAIT_A",
         notes: "Flange gaskets, full set for the tie-in.",
-        items: [{ ...ITEM.flangeGasket, size: '8"', qty: 50, unitPrice: 9 }],
+        items: [{ ...ITEM.flangeGasket, qty: 50, unitPrice: 9 }],
         sign: true,
     });
     const inv = await invoice({
@@ -990,7 +948,7 @@ await scenario("INV_WAIT_B", "part of it delivered — strip 2, second word", as
     const order = await makeOrder({
         scenarioName: "INV_WAIT_B",
         notes: "U-bolts for the rack.",
-        items: [{ ...ITEM.uBolt, size: 'M12', qty: 100, unitPrice: 1.8 }],
+        items: [{ ...ITEM.uBolt, qty: 100, unitPrice: 1.8 }],
         sign: true,
     });
     await deliver({
@@ -1016,7 +974,7 @@ await scenario("MISMATCH_START", "an invoice of 10 waiting for the live delivery
     const order = await makeOrder({
         scenarioName: "MISMATCH_START",
         notes: "Steel pipe for the main run.",
-        items: [{ ...ITEM.steelPipe, size: '2" SCH40', qty: 10, unitPrice: 210 }],
+        items: [{ ...ITEM.steelPipe, qty: 10, unitPrice: 210 }],
         sign: true,
     });
     const inv = await invoice({
@@ -1040,13 +998,13 @@ await scenario("HAND_ATTACH", "a delivery and an invoice that share no ordered i
     const brought = await makeOrder({
         scenarioName: "HAND_ATTACH",
         notes: "Elbows for the riser.",
-        items: [{ ...ITEM.elbow90, size: '3"', qty: 20, unitPrice: 17 }],
+        items: [{ ...ITEM.elbow90, qty: 20, unitPrice: 17 }],
         sign: true,
     });
     const charged = await makeOrder({
         scenarioName: "HAND_ATTACH",
         notes: "Reducing tees — still waiting on these.",
-        items: [{ ...ITEM.reducingTee, size: '3x2"', qty: 7, unitPrice: 41 }],
+        items: [{ ...ITEM.reducingTee, qty: 7, unitPrice: 41 }],
         sign: true,
     });
     const delivery = await deliver({
@@ -1068,7 +1026,7 @@ await scenario("VAR_PRICE", "an item at a price the order did not agree", async 
     const order = await makeOrder({
         scenarioName: "VAR_PRICE",
         notes: "Pressure gauges for the test package.",
-        items: [{ ...ITEM.pressureGauge, size: '0-300 PSI', qty: 6, unitPrice: 75 }],
+        items: [{ ...ITEM.pressureGauge, qty: 6, unitPrice: 75 }],
         sign: true,
     });
     const inv = await invoice({
@@ -1096,8 +1054,8 @@ await scenario("VAR_PRICE", "an item at a price the order did not agree", async 
 await scenario("VAR_TOTAL", "stated total ≠ computed total, with its reason, and paid", async () => {
     const order = await makeOrder({
         scenarioName: "VAR_TOTAL",
-        notes: "Cable tray for the east wall.",
-        items: [{ ...ITEM.cableTray, size: '300mm', qty: 40, unitPrice: 33 }],
+        notes: "Spiral duct for the east wall.",
+        items: [{ ...ITEM.spiralDuct, qty: 40, unitPrice: 33 }],
         shippingFee: 150,
         sign: true,
     });
@@ -1132,8 +1090,8 @@ await scenario("VAR_TOTAL", "stated total ≠ computed total, with its reason, a
 await scenario("TARIFF", "an invoice carrying a tariff", async () => {
     const order = await makeOrder({
         scenarioName: "TARIFF",
-        notes: "Stainless sheet, imported — expect duty on the invoice.",
-        items: [{ ...ITEM.stainlessSheet, size: '1.2mm', qty: 15, unitPrice: 190 }],
+        notes: "Stainless plate, imported — expect duty on the invoice.",
+        items: [{ ...ITEM.stainlessPlate, qty: 15, unitPrice: 190 }],
         shippingFee: 220,
         sign: true,
     });
@@ -1166,8 +1124,8 @@ await scenario("TARIFF", "an invoice carrying a tariff", async () => {
 await scenario("SALES_TAX", "sales tax alone, and sales tax beside a tariff", async () => {
     const order = await makeOrder({
         scenarioName: "SALES_TAX",
-        notes: "Conduit and fittings, bought in state — expect tax on the invoice.",
-        items: [{ ...ITEM.emtConduit, size: '3/4"', qty: 40, unitPrice: 18.5 }],
+        notes: "Conduit hubs, bought in state — expect tax on the invoice.",
+        items: [{ ...ITEM.conduitHub, qty: 40, unitPrice: 18.5 }],
         shippingFee: 65,
         sign: true,
     });
@@ -1186,8 +1144,8 @@ await scenario("SALES_TAX", "sales tax alone, and sales tax beside a tariff", as
 
     const dutied = await makeOrder({
         scenarioName: "SALES_TAX",
-        notes: "Imported valve body, bought in state — expect duty AND tax.",
-        items: [{ ...ITEM.ballValveBody, size: '2"', qty: 6, unitPrice: 240 }],
+        notes: "Imported cast ball valves, bought in state — expect duty AND tax.",
+        items: [{ ...ITEM.castBallValve, qty: 6, unitPrice: 240 }],
         shippingFee: 120,
         sign: true,
     });
@@ -1210,17 +1168,17 @@ await scenario("SALES_TAX", "sales tax alone, and sales tax beside a tariff", as
 await scenario("MULTI_ORDER", "one invoice charging two orders, item sets differing", async () => {
     const first = await makeOrder({
         scenarioName: "MULTI_ORDER",
-        notes: "Conduit and clips for the lighting circuit.",
+        notes: "Wire and lugs for the lighting circuit.",
         items: [
-            { ...ITEM.conduit, size: '25mm', qty: 60, unitPrice: 11 },
-            { ...ITEM.conduitClip, size: '25mm', qty: 120, unitPrice: 0.9 },
+            { ...ITEM.hookUpWire, qty: 60, unitPrice: 11 },
+            { ...ITEM.terminalLug, qty: 120, unitPrice: 0.9 },
         ],
         sign: true,
     });
     const second = await makeOrder({
         scenarioName: "MULTI_ORDER",
         notes: "Junction boxes, same lighting circuit.",
-        items: [{ ...ITEM.junctionBox, size: '4x4"', qty: 25, unitPrice: 14 }],
+        items: [{ ...ITEM.junctionBox, qty: 25, unitPrice: 14 }],
         sign: true,
     });
     const inv = await invoice({
@@ -1255,7 +1213,7 @@ await scenario("SHORTFALL", "an invoice charging 200 against a delivery of 150",
     const order = await makeOrder({
         scenarioName: "SHORTFALL",
         notes: "One charge, short against the delivery matched to it.",
-        items: [{ ...ITEM.hexNut, size: "M20", qty: 200, unitPrice: 0.6 }],
+        items: [{ ...ITEM.nut, qty: 200, unitPrice: 0.6 }],
         sign: true,
     });
     await deliver({
@@ -1310,7 +1268,7 @@ await scenario("OVER", "12 delivered against 10 ordered, invoiced 12, invoice ha
     const order = await makeOrder({
         scenarioName: "OVER",
         notes: "Couplings for the branch lines.",
-        items: [{ ...ITEM.coupling, size: '2"', qty: 10, unitPrice: 26 }],
+        items: [{ ...ITEM.coupling, qty: 10, unitPrice: 26 }],
         sign: true,
     });
     const delivery = await deliver({
@@ -1339,7 +1297,7 @@ await scenario("OVER_BLOCKED", "3 over-deliveries blocked for 3 different reason
     const a = await makeOrder({
         scenarioName: "OVER_BLOCKED",
         notes: "Four extra clamps, and no invoice for them yet.",
-        items: [{ ...ITEM.pipeClamp, size: '3"', qty: 15, unitPrice: 8 }],
+        items: [{ ...ITEM.pipeClamp, qty: 15, unitPrice: 8 }],
         sign: true,
     });
     ids.blockedNoInvoice = (
@@ -1365,7 +1323,7 @@ await scenario("OVER_BLOCKED", "3 over-deliveries blocked for 3 different reason
     const b = await makeOrder({
         scenarioName: "OVER_BLOCKED",
         notes: "Two invoices on this delivery, and the excess is bigger than either.",
-        items: [{ ...ITEM.threadedRod, size: 'M16 x 1m', qty: 10, unitPrice: 12 }],
+        items: [{ ...ITEM.threadedRod, qty: 10, unitPrice: 12 }],
         sign: true,
     });
     const bDelivery = await deliver({
@@ -1395,7 +1353,7 @@ await scenario("OVER_BLOCKED", "3 over-deliveries blocked for 3 different reason
     const c = await makeOrder({
         scenarioName: "OVER_BLOCKED",
         notes: "Three extra hangers. The vendor emailed the invoice with no attachment.",
-        items: [{ ...ITEM.springHanger, size: '2"', qty: 12, unitPrice: 34 }],
+        items: [{ ...ITEM.clevisHanger, qty: 12, unitPrice: 34 }],
         sign: true,
     });
     const cDelivery = await deliver({
@@ -1427,7 +1385,7 @@ await scenario("OVER_INFER", "eligible, with the app labelling its guess", async
     const order = await makeOrder({
         scenarioName: "OVER_INFER",
         notes: "One invoice, and nobody paired it — so which invoice carries the excess is inferred.",
-        items: [{ ...ITEM.blindFlange, size: '6"', qty: 10, unitPrice: 68 }],
+        items: [{ ...ITEM.blindFlange, qty: 10, unitPrice: 68 }],
         sign: true,
     });
     const delivery = await deliver({
@@ -1456,7 +1414,7 @@ await scenario("OVER_UNPAIRED", "blocked: two invoices and neither names this de
     const order = await makeOrder({
         scenarioName: "OVER_UNPAIRED",
         notes: "Two invoices, neither attached, so nothing records which one covers this delivery.",
-        items: [{ ...ITEM.weldNeckFlange, size: '4"', qty: 10, unitPrice: 72 }],
+        items: [{ ...ITEM.weldNeckFlange, qty: 10, unitPrice: 72 }],
         sign: true,
     });
     const delivery = await deliver({
@@ -1487,7 +1445,7 @@ await scenario("OVER_EXCEEDS", "blocked: the one invoice does not cover the exce
     const order = await makeOrder({
         scenarioName: "OVER_EXCEEDS",
         notes: "The invoice attached to this delivery covers less than the excess.",
-        items: [{ ...ITEM.slipOnFlange, size: '5"', qty: 10, unitPrice: 64 }],
+        items: [{ ...ITEM.slipOnFlange, qty: 10, unitPrice: 64 }],
         sign: true,
     });
     const delivery = await deliver({
@@ -1529,7 +1487,7 @@ await scenario("UNATTRIB", "an excess the app could not attribute to one order",
     const order = await makeOrder({
         scenarioName: "UNATTRIB",
         notes: "Insulation for the steam line.",
-        items: [{ ...ITEM.insulationRoll, size: '50mm', qty: 8, unitPrice: 145 }],
+        items: [{ ...ITEM.insulationRoll, qty: 8, unitPrice: 145 }],
         sign: true,
     });
     const delivery = await deliver({
@@ -1554,29 +1512,29 @@ await scenario("DETECT", "5 PDFs, one per detection voice", async () => {
     const open = await makeOrder({
         scenarioName: "DETECT",
         subTag: "DETECT_OPEN",
-        notes: "Structural angle for the platform.",
-        items: [{ ...ITEM.structuralAngle, size: '75x75x6', qty: 30, unitPrice: 42 }],
+        notes: "Structural steel for the platform.",
+        items: [{ ...ITEM.structuralSteel, qty: 30, unitPrice: 42 }],
         sign: true,
     });
     const withdrawn = await makeOrder({
         scenarioName: "DETECT",
         subTag: "DETECT_WITHDRAWN",
-        notes: "Base plates — cancelled, the fabricator is supplying these.",
-        items: [{ ...ITEM.basePlate, size: '200x200', qty: 10, unitPrice: 58 }],
+        notes: "Post bases — cancelled, the fabricator is supplying these.",
+        items: [{ ...ITEM.postBase, qty: 10, unitPrice: 58 }],
         sign: true,
     });
     await updatePO(withdrawn.po.id, { status: "Withdrawn", withdrawnAt: new Date().toISOString() });
     const unsigned = await makeOrder({
         scenarioName: "DETECT",
         subTag: "DETECT_UNSIGNED",
-        notes: "Shear studs for the deck.",
-        items: [{ ...ITEM.shearStud, size: '19mm', qty: 200, unitPrice: 1.1 }],
+        notes: "Stud bolts for the deck.",
+        items: [{ ...ITEM.studBolt, qty: 200, unitPrice: 1.1 }],
     });
     const closed = await makeOrder({
         scenarioName: "DETECT",
         subTag: "DETECT_CLOSED",
-        notes: "Grout for the base plates.",
-        items: [{ ...ITEM.groutBag, size: '25kg', qty: 20, unitPrice: 19 }],
+        notes: "Drop-in anchors for the post bases.",
+        items: [{ ...ITEM.dropInAnchor, qty: 20, unitPrice: 19 }],
         sign: true,
     });
     await invoice({
@@ -1611,8 +1569,10 @@ await scenario("DETECT", "5 PDFs, one per detection voice", async () => {
 // puts the caveat under the table, and the caveat is what makes `Lowest` honest.
 await scenario("PRICES", "one material, three vendors, Lowest and both caveats", async () => {
     // `priced` rather than `ITEM`, which is the module-level map since #358 — a
-    // local of that name shadows it and the spread then reads itself.
-    const priced = { ...ITEM.copperTube, size: '15mm', unit: UNIT };
+    // local of that name shadows it and the spread then reads itself. It names the
+    // catalog's own row, size and unit included (#723), so the three orders are of
+    // one material by construction rather than by three rows spelled alike.
+    const priced = ITEM.copperTube;
     // DEMO-NAMED VENDORS ONLY, AND A THIRD IS CREATED IF THERE IS NOT ONE. A first
     // pass took the first two vendors that were not the primary, which on this base
     // put `TESTQA Vendor A` on the price-comparison screen — somebody's test row,
@@ -1646,6 +1606,7 @@ await scenario("PRICES", "one material, three vendors, Lowest and both caveats",
             vendorId: v.id,
             notes: noteFor("PRICES", "Copper tube — quoting the same item from a second supplier."),
         });
+        seededPRRecordIds.push(pr.id);
         await createItem({
             prRecordId: pr.id,
             prId: pr.prId,
@@ -1672,34 +1633,23 @@ await scenario("PRICES", "one material, three vendors, Lowest and both caveats",
     }
 });
 
-// --- NO_SIZE — a material with neither size nor unit -----------------------
-await scenario("NO_SIZE", "a material with no size (a unit-less one cannot exist)", async () => {
-    const order = await makeOrder({
-        scenarioName: "NO_SIZE",
-        notes: "General site consumables for the month.",
-        // SIZE ONLY, AND THE UNIT STAYS — the brief's `No size, maker or unit recorded`
-        // needs all three blank, and that row cannot exist. `lib/materialsCache.js`
-        // skips a unit-less ordered item outright (#18): "a unit price without a unit
-        // cannot be compared to anything", so the item axis never gets one. Seeding it would
-        // mean hand-writing a Materials row AND a price row to surface a sentence the
-        // app argues should not exist — recorded as unreachable instead, beside
-        // `PO: {status}` and `priceUnknown`. What is reachable, and what this seeds,
-        // is a material with no SIZE: the subtitle renders the unit alone.
-        items: [{ ...ITEM.siteConsumables, size: "", qty: 1, unitPrice: 480 }],
-        sign: true,
-    });
-    ids.noSize = order.po.poId;
-});
+// NO_SIZE STOOD HERE AND IS GONE WITH #723: a material with no size, whose subtitle on
+// /prices rendered its unit alone. Every material a request orders is a row of the
+// catalog since #723, headed by its `Material Name` — which carries the size — with its
+// unit alone under it (`lib/materialPriceView.js:materialHeading`), so every material
+// this seed orders now shows what NO_SIZE was seeded to show, and a catalog row with no
+// size would show nothing different. A base seeded before #723 still holds its records,
+// and `--cleanup` takes them by their `[DEMO26:NO_SIZE]` tag like any other.
 
 // ---------------------------------------------------------------------------
 
 // VERIFICATION IS PART OF THE RUN (#358), the shape the import scripts already
-// use. `createItem` accepts a row with no category and must — a Draft saves
+// use. `createItem` accepts a row with no material and must — a Draft saves
 // half-picked — so nothing in the service layer can catch a scenario that forgot
-// one, and after #356 keys the material cache on the category such a row
-// generates a material with no identity. Every scenario here means to have one,
-// so the number is 0 and reads as a claim rather than a waiver.
-await assertItemsHaveCategories({ prRecordIds: seededPRRecordIds, allowMissing: 0 });
+// one, and since #723 such a row orders nothing the item axis counts. Every scenario
+// here means to have one, so the number is 0 and reads as a claim rather than a
+// waiver.
+await assertItemsHaveMaterials({ prRecordIds: seededPRRecordIds, allowMissing: 0 });
 
 await printGuide();
 
@@ -1739,7 +1689,7 @@ async function printGuide() {
 
     console.log("\nACT I — the request                                          (live)");
     row("duplicate fires against", get("DUP", "prs"));
-    row("  type two rows of", 'Gate Valve 4" — 5 EA @ 45, twice');
+    row("  type two rows of", `${ITEM.gateValve.itemName} — 5 ${ITEM.gateValve.unit} @ 45, twice`);
     row("four signing step states", get("CHAIN", "prs"));
     row("withdrawn request", get("WITHDRAWN_PR", "prs"));
 
@@ -1777,9 +1727,8 @@ async function printGuide() {
     row("Partly invoiced", get("CHIP_PARTLY", "pos"));
     row("Awaiting invoice", get("CHIP_AWAITING", "pos"));
     row("the dash, and the dimmed row", get("CHIP_DASH", "pos"));
-    row("Lowest + both caveats", "/prices → Copper Tube");
-    row("no size (unit only)", "/prices → Site Consumables");
-    row("PO unsigned / PO withdrawn", "/prices/… → Copper Tube");
+    row("Lowest + both caveats", `/prices → ${ITEM.copperTube.itemName}`);
+    row("PO unsigned / PO withdrawn", `/prices/… → ${ITEM.copperTube.itemName}`);
 
     console.log("\nACT VI — who sees what                                 (pre-made)");
     row("row-scoped, one job", "scoped-fixture@hanyangengusa.com");

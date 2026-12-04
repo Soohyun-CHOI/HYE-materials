@@ -37,7 +37,7 @@ import { getPRById } from "../../lib/airtable/purchaseRequests.js";
 import { getPOById, searchPOs } from "../../lib/airtable/purchaseOrders.js";
 import { getInvoiceById } from "../../lib/airtable/invoices.js";
 import { getUserByEmail } from "../../lib/airtable/users.js";
-import { getMaterialByKey } from "../../lib/airtable/materials.js";
+import { getMaterialsByMaterialIds } from "../../lib/airtable/materials.js";
 import { printProvenance } from "./_provenance.mjs";
 
 printProvenance({ title: "verify-formula-escaping-159 — formula escaping, read-only" });
@@ -186,16 +186,18 @@ const LOOKUPS = [
     ["getPOById", () => getPOById('" & {PO ID} & "')],
     ["getInvoiceById", () => getInvoiceById('" & {Invoice ID} & "')],
     ["getUserByEmail", () => getUserByEmail('" & {Email} & "')],
-    // THE HOSTILE VALUE MOVED FROM THE NAME TO THE SIZE (#356), and that is the
-    // more honest place for it: `Item Name` is a lookup of a picked category now,
-    // so nobody types it, and `Size` is the one axis of this key a person still
-    // fills in — which makes it the one a tautology could arrive on. The
-    // `categoryCode` beside it is what the reader needs before it will query at
-    // all, since an empty code short-circuits to null rather than matching every
-    // category-less row.
+    // THE HOSTILE VALUE IS A MATERIAL ID SINCE #723, which retired the key reader a
+    // typed size reached: a material is named by picking a catalog row now, and the
+    // one exact-match read of `Materials` left is by `Material ID`, the key every
+    // seed and verify run resolves its materials through (the catalog's searches
+    // are substrings, as searchPOs's below is). A Map rather than a row, so an empty
+    // one is this check's null — unescaped, the tautology matches every row.
     [
-        "getMaterialByKey",
-        () => getMaterialByKey({ categoryCode: "0101001001", size: '" & {Size} & "', unit: "EA" }),
+        "getMaterialsByMaterialIds",
+        async () => {
+            const found = await getMaterialsByMaterialIds(['" & {Material ID} & "']);
+            return found.size === 0 ? null : found;
+        },
     ],
 ];
 

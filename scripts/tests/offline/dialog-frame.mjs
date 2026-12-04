@@ -620,11 +620,13 @@ export function run({ check, assert, log }) {
             "app/(assets)/assets/[assetId]/JobChange.js",
             "app/(assets)/assets/[assetId]/TransitionForm.js",
             "app/deliveries/[deliveryId]/LinkOrderDialog.js",
+            // #723 — the material picker's one chip, the catalog's fourteen categories.
+            "app/components/MaterialPicker.js",
         ];
         check(
             "the lists whose options can grow past seven are marked lanes, a band's by facet, and the fixed short ones are not (0a.43, #696, #706), and none hands a height or gutter of its own (#656)",
             LANE_CALLERS.map((file) => laneMarks(parseFile(file))).join(" | "),
-            "Combobox lane, Combobox lane | FilterChip by facet | FilterChip by facet, FilterChip lane | Choice lane, FilterChip none, FilterChip lane | Choice lane | Choice none | Choice lane | Choice lane | Combobox lane | Choice lane"
+            "Combobox lane, Combobox lane | FilterChip by facet | FilterChip by facet, FilterChip lane | Choice lane, FilterChip none, FilterChip lane | Choice lane | Choice none | Choice lane | Choice lane | Combobox lane | Choice lane | FilterChip lane"
         );
         check(
             "  and a list left unmarked, a lane handed its own height and a gutter are seen",

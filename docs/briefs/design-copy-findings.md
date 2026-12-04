@@ -49,9 +49,10 @@ the design decides each.
 
 **What the drawing has nothing of is no row:** the activity line a link leaves (`Linked to
 HYE-PO-… · {item}` — the design's verb, the stored event keeping #680's `Order attached`),
-`Pick the order this delivery belongs to.` and the dialog's other refusals, the catalog the
-form names an item through and `The catalog could not be read.`, and `Every item needs a
-unit.` — the app's, in `lib/deliveryLink.js`.
+`Pick the order this delivery belongs to.` and the dialog's other refusals — the app's, in
+`lib/deliveryLink.js` — and the catalog the form picks an item from, the request form's
+picker since #723 (`lib/materialPick.js`), which took `The catalog could not be read.` and
+`Every item needs a unit.` away.
 
 **What moves when the design chooses:** `NO_ORDER_COPY` and `LINK_COPY` in
 `lib/deliveryLink.js`, `DELIVERY_ACTIVITY_COPY.orderAttached` in `lib/deliveryLog.js`, and

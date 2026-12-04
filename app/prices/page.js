@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/authz";
-import { anyMaterialIndexed } from "@/lib/airtable/materials";
-import { anyCategoryMatches } from "@/lib/airtable/materialCategories";
+import { anyCatalogMaterialMatches, anyMaterialIndexed } from "@/lib/airtable/materials";
 import { searchMaterialPrices } from "@/lib/materialPriceView.server";
 import {
     MATERIAL_SEARCH_COPY,
     lowestPriceRowIds,
+    materialHeading,
     qtyDiffersAcross,
     statusTag,
 } from "@/lib/materialPriceView";
@@ -60,10 +60,11 @@ async function renderMaterialPricesPage({ searchParams }) {
     const missed = searched && materials.length === 0;
 
     // Issue #357 — one operation, and only on a miss. The catalog is what tells
-    // "no category carries those words" apart from "a category does and nothing
-    // has been bought under it", which the label could not say while it held the
-    // words a requester typed. A query that found something asks nothing.
-    const inCatalog = missed ? await anyCategoryMatches(tokens) : false;
+    // "nothing is called that" apart from "something is and nothing has bought it",
+    // which the label could not say while it held the words a requester typed. A
+    // query that found something asks nothing. Its materials since #723, where it
+    // was the HQ tree's categories.
+    const inCatalog = missed ? await anyCatalogMaterialMatches(tokens) : false;
 
     return (
         <UndrawnPage measure="list">
@@ -131,6 +132,7 @@ async function renderMaterialPricesPage({ searchParams }) {
             {materials.map(({ material, rows }) => {
                 const lowest = lowestPriceRowIds(rows);
                 const qtyVaries = qtyDiffersAcross(rows);
+                const { heading, facts } = materialHeading(material);
 
                 return (
                     <section key={material.id} className="mt-8">
@@ -138,12 +140,11 @@ async function renderMaterialPricesPage({ searchParams }) {
                             <div>
                                 <h2 className="text-lg font-medium">
                                     <Link href={`/prices/${material.id}`} className="underline">
-                                        {material.itemName}
+                                        {heading}
                                     </Link>
                                 </h2>
                                 <p className="text-xs text-zinc-500">
-                                    {[material.size, material.maker, material.unit].filter(Boolean).join(" · ") ||
-                                        "No size, maker or unit recorded"}
+                                    {facts.join(" · ") || "No size, maker or unit recorded"}
                                 </p>
                             </div>
                             <Link

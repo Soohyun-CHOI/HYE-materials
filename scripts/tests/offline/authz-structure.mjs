@@ -275,15 +275,16 @@ const EXEMPTIONS = [
             `membership check lives in createDeliveryAction instead. And ${UPLOAD_CALLBACK_GATE}`,
     },
     {
-        file: "app/api/deliveries/catalog/route.js",
+        file: "app/api/material-catalog/route.js",
         name: "GET",
         mustCall: "getActiveUser",
         reason:
-            "Any-active-user rather than Admin (#277): the delivery form it backs is open to anyone assigned to a " +
-            "Job, and withAdminApi would refuse the site staff it exists for. Nothing it returns is a Job's — the " +
-            "material catalog is HQ's and the identity keys are of materials /prices lists to every reader — so " +
-            "the session is the whole gate, one gate and no field to select, which is what lets an exemption be " +
-            "the whole coverage.",
+            "Any-active-user rather than Admin (#723): every form that picks a material — a request, a delivery, " +
+            "a request to a GC — is open to anyone assigned to a Job, and withAdminApi would refuse the site staff " +
+            "the pickers exist for. Nothing it returns is a Job's — the materials catalog is the company's, and " +
+            "every material in it is one /prices may list to every reader — so the session is the whole gate, one " +
+            "gate and no field to select, which is what lets an exemption be the whole coverage. It replaced " +
+            "GET /api/deliveries/catalog (#277), which handed the delivery form the HQ tree.",
     },
     {
         file: "app/api/gc-material-codes/route.js",

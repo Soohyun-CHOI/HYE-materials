@@ -85,7 +85,7 @@ not mechanical; there is none since #542, which leads `/` to the Equipment & Too
 list.
 
 Every page gets a file. There is no exemption list, and length follows what the
-screen carries — the three admin create forms are short because a brief saying
+screen carries — the two admin create forms are short because a brief saying
 "one form, no distinctions, nothing conditional" is complete for them.
 
 **A page that becomes a dialog keeps its file (#456).** It says where the dialog

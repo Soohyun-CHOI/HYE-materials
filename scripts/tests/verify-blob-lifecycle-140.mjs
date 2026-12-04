@@ -39,7 +39,8 @@ import {
 import { isOurBlobUrl } from "../../lib/fileSource.js";
 import { createPR, updatePR, getPRByRecordId } from "../../lib/airtable/purchaseRequests.js";
 import { createItem } from "../../lib/airtable/prItems.js";
-import { resolveVerifyCategories } from "./_categories.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
+import { materialCopy } from "../../lib/materialIdentity.js";
 import { updatePO } from "../../lib/airtable/purchaseOrders.js";
 import { generatePOForApprovedPR } from "../../lib/poGeneration.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
@@ -91,13 +92,12 @@ check("confirm ceiling", INGEST_CONFIRM_TIMEOUT_MS, 10000);
 // the helper decides by `head()` afterwards — only `BlobNotFoundError` reads as
 // gone (#171 commit 5a).
 //
-// No Materials bucket, measured rather than assumed. The PO comes from
-// generatePOForApprovedPR, which writes the item axis as a side effect (#18), and
-// the item here even carries a Unit — but this PR has NO Vendor, so
+// No price rows to delete. The PO comes from generatePOForApprovedPR, which writes
+// the item axis as a side effect (#18), but this PR has NO Vendor, so
 // refreshMaterialsCacheForPO returns `skippedAll: "no Vendor on the PR"` before
-// writing an identity row, a price row or an ordered item's `Material` link. The run
-// log says so on every pass. Measured on the base: 0 Materials named
-// "#140 fixture item".
+// writing one; the run log says so on every pass. The ordered item still links the
+// catalog material its request item names (#723), and a catalog row is reference
+// data that no run makes or deletes.
 const fixtures = createFixtures({
     tag: "V140",
     buckets: [
@@ -124,10 +124,9 @@ const fixtures = createFixtures({
     ],
 });
 const TAG = fixtures.TAG;
-// #356 — identity is Category + Size + Maker + Unit, so a fixture item carries one even
-// where this script never looks at the item axis: without it PO generation
-// reports `no Category` and the ordered item is never linked to a material.
-const CATEGORY = (await resolveVerifyCategories())[0];
+// #723 — a request item names a catalog material, so a fixture item names one even
+// where this script never looks at the item axis, as every submitted one does.
+const MATERIAL = (await resolveVerifyMaterials())[0];
 const track = fixtures.track;
 const trackBlob = fixtures.trackBlob;
 
@@ -143,10 +142,7 @@ try {
     await createItem({
         prRecordId: pr.id,
         prId: pr.prId,
-        itemName: "#140 fixture item",
-        categoryRecordId: CATEGORY.recordId,
-        size: "",
-        unit: "EA",
+        ...materialCopy(MATERIAL),
         qty: 1,
         unitPrice: 1,
         remark: "",

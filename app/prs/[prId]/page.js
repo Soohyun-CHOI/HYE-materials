@@ -14,12 +14,12 @@ import { getUsersByRecordIds } from "@/lib/airtable/users";
 import { getAllVendors } from "@/lib/airtable/vendors";
 import { getAllJobs } from "@/lib/airtable/jobs";
 import { getPOByRecordId } from "@/lib/airtable/purchaseOrders";
-import { getCategoryTree } from "@/lib/airtable/materialCategories";
 import { getCurrentTurn, getReturnTargets } from "@/lib/prSigning";
 import { PR_KIND, PR_KIND_COPY, prKind } from "@/lib/prKind";
 import { awaitingPOCopy } from "@/lib/poListView";
 import { getInvoicesByRecordIds } from "@/lib/airtable/invoices";
 import { formatUSD } from "@/lib/format";
+import { itemLabel } from "@/lib/materialIdentity";
 import { withOpsLabel } from "@/lib/airtableOps";
 import ItemsSummaryRows from "@/app/components/ItemsSummaryRows";
 import Instant from "@/app/components/Instant";
@@ -96,9 +96,8 @@ async function renderPRDetailPage({ params }) {
     const kind = prKind(pr);
     const [invoice] = kind === PR_KIND.retroactive ? await getInvoicesByRecordIds(pr.invoice) : [];
 
-    // Whose turn it is, computed here rather than below the reads because the
-    // category tree's cost hangs off it (#367). Pure — `pr` and `signers` are
-    // both in hand, and `getCurrentTurn` reaches nothing.
+    // Whose turn it is. Pure — `pr` and `signers` are both in hand, and
+    // `getCurrentTurn` reaches nothing.
     const turn = pr.status === "In Review" ? getCurrentTurn(pr, signers) : null;
     const isMyTurn = !!turn && turn.userId === user.id;
 
@@ -115,21 +114,10 @@ async function renderPRDetailPage({ params }) {
     // reader's exact shape. The body of #193 names this fan-out only for the PR
     // LIST; it is on this page too, over four sources instead of one.
     //
-    // #367 — THE CATEGORY TREE IS READ ONLY FOR THE READER WHO CAN EDIT, AND
-    // THAT IS WHERE THIS PAGE'S MEASUREMENT PARTS FROM `/prs/new`'s. There the
-    // 8 list operations (777 rows at Airtable's 100-record page) are paid by
-    // every visitor, because everyone on that screen is there to enter items.
-    // This page is a READING surface that everyone passing `canViewPR` opens —
-    // the requester checking status, the office, anyone on the job, the signers
-    // who are not up — and exactly one of them can open the edit form. So the
-    // cost follows the turn: a reader pays nothing and the actor pays 8. It
-    // joins this await rather than the levels above because `isMyTurn` needs
-    // `signers`, which those levels are what fetch; the round trip is the one
-    // that was already here.
-    const [userList, categories] = await Promise.all([
-        getUsersByRecordIds([...userIds]),
-        isMyTurn ? getCategoryTree() : Promise.resolve([]),
-    ]);
+    // #723 — the signer's edit form reads nothing here: its material picker loads
+    // the catalog from `/api/material-catalog` when it is first opened, so a
+    // reader who only reads pays nothing for it, as #367 had the HQ tree.
+    const userList = await getUsersByRecordIds([...userIds]);
     const usersById = Object.fromEntries(userList.map((u) => [u.id, u]));
 
     const vendorsById = Object.fromEntries(vendors.map((v) => [v.id, v]));
@@ -288,8 +276,6 @@ async function renderPRDetailPage({ params }) {
                     <thead>
                         <tr className="text-left text-zinc-500">
                             <th className="pr-2">Item</th>
-                            <th className="pr-2">Size</th>
-                            <th className="pr-2">Maker</th>
                             <th className="pr-2">Unit</th>
                             <th className="pr-2 text-right">Qty</th>
                             <th className="pr-2 text-right">Unit Price</th>
@@ -304,9 +290,9 @@ async function renderPRDetailPage({ params }) {
                     <tbody>
                         {items.map((it) => (
                             <tr key={it.id} className="border-t border-zinc-200">
-                                <td className="py-1 pr-2">{it.itemName}</td>
-                                <td className="py-1 pr-2">{it.size}</td>
-                                <td className="py-1 pr-2">{it.maker}</td>
+                                {/* #723 — one line, the material's name; a row from before
+                                    the catalog reads its typed name, size and maker in it. */}
+                                <td className="py-1 pr-2">{itemLabel(it)}</td>
                                 <td className="py-1 pr-2">{it.unit}</td>
                                 <td className="py-1 pr-2 text-right">{it.qty}</td>
                                 <td className="py-1 pr-2 text-right">{it.unitPrice}</td>
@@ -324,7 +310,7 @@ async function renderPRDetailPage({ params }) {
                         itemsSubtotal={pr.itemsSubtotal}
                         shippingFee={pr.shippingFee}
                         totalAmount={pr.totalAmount}
-                        labelColSpan={6}
+                        labelColSpan={4}
                         trailingColSpan={quotations.length >= 2 ? 2 : 1}
                     />
                 </table>
@@ -437,7 +423,6 @@ async function renderPRDetailPage({ params }) {
                             items={items}
                             quotations={quotations}
                             shippingFee={pr.shippingFee}
-                            categories={categories}
                             returnTargets={
                                 turn.type === "signer" ? getReturnTargets(pr, signers, turn.sequenceOrder) : []
                             }

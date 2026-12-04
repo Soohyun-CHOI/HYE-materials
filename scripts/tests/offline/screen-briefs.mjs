@@ -464,15 +464,17 @@ const PINNED = [
     // #357 — the search box's hidden label and the two sentences a miss chooses
     // between. The label is pinned because it is the one place the screen states
     // what the box actually matches, and it said `item name` until the name
-    // stopped being anybody's typing, and gained `maker` when the label carried one
-    // (#629). The two sentences are pinned because the brief's whole point about
+    // stopped being anybody's typing, gained `maker` when the label carried one
+    // (#629), and gave up `category` and `unit` for `part #` when a catalog row's
+    // name became what it searches (#723). The two sentences are pinned because the
+    // brief's whole point about
     // them is that they must not read alike, and a
     // rewording that collapsed them would leave the brief describing a
     // distinction the screen no longer makes. Clauses rather than whole
     // sentences, so a brief's own 72-character wrap cannot break a pin.
-    "Search by item name, category, size, maker or unit",
-    "no purchase order has put an item under it yet",
-    "No category in the catalog carries all of those words",
+    "Search by name, size, maker or part #",
+    "but no purchase order has bought it yet",
+    "No material in the catalog matches all of those words",
     // The truncation line, pinned on the half a redesign would drop: the brief
     // says it is load-bearing for keeping substring matching, and it is the only
     // sentence telling a reader how to recover from a word that matched too much.

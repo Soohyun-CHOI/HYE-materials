@@ -18,12 +18,13 @@
 // callable, so the form previewing the same rule proves nothing about what is
 // written.
 //
-// THE NORMALIZATION IS #18's AND THE ASYMMETRY IS THE POINT. Name and Size compare
-// case-insensitively because `getMaterialByKey` looks a material up with
-// `LOWER(TRIM(...))`, so two spellings are ONE material and leaving them as two rows
-// would produce the very state this issue removes. A Remark keeps its case, because
-// nothing forces otherwise and it is prose a vendor reads. Both directions are
-// asserted, since a later pass "tidying" one into the other is the plausible edit.
+// THE MATERIAL IS EXACT AND THE REMARK KEEPS ITS CASE, AND THE ASYMMETRY IS THE
+// POINT. A row names its material by picking a catalog row (#723), so two rows
+// naming one material name it exactly and nothing on the key is typed but the
+// remark — the size and the maker that #18's lookup folded went into the material
+// with the HQ tree. The unit is a canonical select, folded all the same. A Remark
+// keeps its case, because it is prose a vendor reads. Both directions are asserted,
+// since a later pass "tidying" one into the other is the plausible edit.
 
 import { callsFunction, parseFile, resolveFunction } from "./_ast.mjs";
 import { normalizeItemText } from "../../../lib/typedText.js";
@@ -41,34 +42,30 @@ export const title = "Identical PR item rows merge on save (#170)";
 /**
  * One form row, in the shape `PRForm`'s `itemsJson` carries.
  *
- * `categoryCodes` REPLACED `itemName` ON THE KEY IN #355, and the fixture says
- * so by taking the four codes rather than a name. A helper takes the leaf,
- * since three of the four never vary in these cases: what identifies a category
- * is its leaf code, and the levels above it are the path that led there.
+ * `materialRecordId` REPLACED THE CATEGORY'S FOUR CODES ON THE KEY IN #723, as
+ * the codes had replaced a typed name in #355: what identifies an item is the
+ * catalog row it is, and the line it prints is that row's `Material Name`.
  */
-const codes = (leaf, prefix = ["01", "0101", "0101001"]) => [...prefix, leaf];
 const row = ({
-    categoryCodes = codes("0101001001"),
-    itemName = "Stainless Steel (SUS) > Tube > SUS 304 > AP",
-    size = '1"',
-    maker = "",
+    materialRecordId = "recMatBallValve2",
+    itemName = 'Ball Valve 2", CPVC, Asahi (1613020)',
     unit = "EA",
     qty = "5",
     unitPrice = "12",
     remark = "",
     quotationIndex = null,
-} = {}) => ({ categoryCodes, itemName, size, maker, unit, qty, unitPrice, remark, quotationIndex });
+    invoiceItemRecordId = "",
+} = {}) => ({ materialRecordId, itemName, unit, qty, unitPrice, remark, quotationIndex, invoiceItemRecordId });
 
 const EMPTY = {
-    categoryCodes: ["", "", "", ""],
+    materialRecordId: "",
     itemName: "",
-    size: "",
-    maker: "",
     unit: "",
     qty: "",
     unitPrice: "",
     remark: "",
     quotationIndex: null,
+    invoiceItemRecordId: "",
 };
 
 export function run({ check, assert, log }) {
@@ -91,16 +88,15 @@ export function run({ check, assert, log }) {
 
     // -----------------------------------------------------------------------
     log("");
-    log("the seven fields, one at a time — each difference keeps two rows:");
+    log("the six fields, one at a time — each difference keeps two rows:");
     const base = row();
     const cases = [
-        ["category", row({ categoryCodes: codes("0101001099") })],
-        ["size", row({ size: '2"' })],
-        ["maker (#629)", row({ maker: "Kitz" })],
+        ["material", row({ materialRecordId: "recMatBallValve3" })],
         ["unit", row({ unit: "FT" })],
         ["unit price", row({ unitPrice: "13" })],
         ["remark", row({ remark: "urgent" })],
         ["quotation", row({ quotationIndex: 1 })],
+        ["invoice item covered (#674)", row({ invoiceItemRecordId: "recInvItem2" })],
     ];
     for (const [name, other] of cases) {
         check(`  a different ${name}`, mergeIdenticalItems([base, other]).length, 2);
@@ -109,68 +105,33 @@ export function run({ check, assert, log }) {
         "and nothing else does — a difference outside the key merges anyway",
         mergeIdenticalItems([row({ qty: "5" }), row({ qty: "9" })]).length === 1
     );
+    // The line a row prints is its material's, so two rows naming one material
+    // cannot disagree about it; were they to, the key would not see it.
+    check(
+        "  a different line on one material is still one item",
+        mergeIdenticalItems([row(), row({ itemName: "Ball Valve" })]).length,
+        1
+    );
 
     // -----------------------------------------------------------------------
     log("");
-    log("the category is exact, because it is picked rather than typed (#355):");
+    log("the material is exact, because it is picked rather than typed (#723):");
     check(
-        "a leaf code differing by one digit is a different item",
-        mergeIdenticalItems([row(), row({ categoryCodes: codes("0101001002") })]).length,
+        "two materials are two items, however alike their lines",
+        mergeIdenticalItems([row(), row({ materialRecordId: "recMatBallValve2b" })]).length,
         2
     );
+    check("  and one material named twice is one", mergeIdenticalItems([row(), row()]).length, 1);
     check(
-        "  and the same leaf reached by the same path is one",
-        mergeIdenticalItems([row(), row()]).length,
-        1
-    );
-    // The whole point of the change: two rows CANNOT disagree about the item's
-    // text any more, because neither of them carries a typed one. What used to
-    // need `normalizeItemText` plus a lower-case pass on the name is now
-    // equality on a code.
-    check(
-        "  a row whose four levels are not settled merges with nothing",
-        mergeIdenticalItems([
-            row({ categoryCodes: ["01", "0101", "", ""] }),
-            row({ categoryCodes: ["01", "0101", "", ""] }),
-        ]).length,
+        "  a row naming no material merges with nothing",
+        mergeIdenticalItems([row({ materialRecordId: "" }), row({ materialRecordId: "" })]).length,
         2
     );
-    check(
-        "  even though every other field on it agrees",
-        mergeKey(row({ categoryCodes: ["01", "0101", "", ""] })),
-        null
-    );
+    check("  even though every other field on it agrees", mergeKey(row({ materialRecordId: "" })), null);
 
     log("");
-    log("normalization follows #18's lookup on the one free text left, and the remark does not:");
-    check(
-        "  nor is a doubled internal space",
-        mergeIdenticalItems([row({ size: "1/2 in" }), row({ size: "1/2  in" })]).length,
-        1
-    );
-    check(
-        "size is case-insensitive too, being half the same key",
-        mergeIdenticalItems([row({ size: "SCH 40" }), row({ size: "sch 40" })]).length,
-        1
-    );
-    // #629 — the maker is the same kind of text as the size and folds the same way,
-    // because `getMaterialByKey` folds it: two rows that would be one material are
-    // one item.
-    check(
-        "maker is case-insensitive and its spacing normalized, as the size is",
-        mergeIdenticalItems([row({ maker: "KITZ  Corp" }), row({ maker: " kitz corp " })]).length,
-        1
-    );
-    check(
-        "  and the first spelling survives, as the size's does",
-        mergeIdenticalItems([row({ maker: "KITZ  Corp" }), row({ maker: " kitz corp " })])[0].maker,
-        "KITZ  Corp"
-    );
-    check(
-        "two makers are two items, and a maker is not none",
-        mergeIdenticalItems([row({ maker: "Kitz" }), row({ maker: "Nibco" }), row()]).length,
-        3
-    );
+    log("the unit folds, and the remark, the one free text left, keeps its case:");
+    check("a unit compares trimmed and lower-cased", mergeIdenticalItems([row({ unit: "EA" }), row({ unit: " ea " })]).length, 1);
     // An unset quotation index is the first quotation — the save links it there —
     // so a row added to a resumed Draft merges with the hydrated row it repeats.
     check(
@@ -184,11 +145,6 @@ export function run({ check, assert, log }) {
         2
     );
     check(
-        "  while two rows naming no maker still merge",
-        mergeIdenticalItems([row(), row({ maker: "  " })]).length,
-        1
-    );
-    check(
         "a remark keeps its case — two voices are not one",
         mergeIdenticalItems([row({ remark: "URGENT" }), row({ remark: "urgent" })]).length,
         2
@@ -199,20 +155,17 @@ export function run({ check, assert, log }) {
         1
     );
     // The two rules are read off one another here, so a later pass that lower-cases
-    // the remark or preserves the name's case fails on this line rather than on a
-    // string somewhere.
+    // the remark or keeps the unit's case fails on this line rather than on a string
+    // somewhere.
     assert(
         "the asymmetry is the assertion, not a side effect",
-        mergeKey(row({ itemName: "Pipe" })) === mergeKey(row({ itemName: "pipe" })) &&
+        mergeKey(row({ unit: "EA" })) === mergeKey(row({ unit: "ea" })) &&
             mergeKey(row({ remark: "A" })) !== mergeKey(row({ remark: "a" }))
     );
-    // The key opens with the leaf code now, so #18's normalizer is checked
-    // where it still runs — on `Size`, the one free text left on the key.
+    // #18's normalizer still runs on the remark, the one typed text on the key.
     assert(
         "and the text rule is #18's own function, not a copy of it",
-        mergeKey(row({ size: "  1/2  in  " })).includes(
-            normalizeItemText("  1/2  in  ").toLowerCase()
-        )
+        mergeKey(row({ remark: "  hold  it  " })).includes(normalizeItemText("  hold  it  "))
     );
 
     // -----------------------------------------------------------------------
@@ -260,8 +213,8 @@ export function run({ check, assert, log }) {
     check("  and are keyed as nothing", mergeKey({ ...EMPTY }), null);
     assert("  which is the write path's own test, moved rather than restated", isEmptyItemRow({ ...EMPTY }));
     assert("  a row with only a Unit picked is NOT empty", !isEmptyItemRow({ ...EMPTY, unit: "EA" }));
-    assert("  nor is one with only a Maker typed (#629)", !isEmptyItemRow({ ...EMPTY, maker: "Kitz" }));
-    assert("  while a Maker of spaces alone is untouched", isEmptyItemRow({ ...EMPTY, maker: "   " }));
+    assert("  nor is one with only a material picked (#723)", !isEmptyItemRow({ ...EMPTY, materialRecordId: "recMatBallValve2" }));
+    assert("  while a Remark of spaces alone is untouched", isEmptyItemRow({ ...EMPTY, remark: "   " }));
     check(
         "an empty row between two identical ones does not block the merge",
         mergeIdenticalItems([row({ qty: "5" }), { ...EMPTY }, row({ qty: "5" })]).length,
@@ -274,15 +227,11 @@ export function run({ check, assert, log }) {
     log("");
     log("order is the requester's own:");
     const ordered = mergeIdenticalItems([
-        row({ categoryCodes: codes("0101001001"), qty: "1" }),
-        row({ categoryCodes: codes("0101001002"), qty: "2" }),
-        row({ categoryCodes: codes("0101001001"), qty: "3" }),
+        row({ materialRecordId: "recMatA", qty: "1" }),
+        row({ materialRecordId: "recMatB", qty: "2" }),
+        row({ materialRecordId: "recMatA", qty: "3" }),
     ]);
-    check(
-        "first appearance wins",
-        ordered.map((r) => r.categoryCodes[3]).join(","),
-        "0101001001,0101001002"
-    );
+    check("first appearance wins", ordered.map((r) => r.materialRecordId).join(","), "recMatA,recMatB");
     check("  and the later row folded into the first", ordered[0].qty, 4);
 
     // -----------------------------------------------------------------------

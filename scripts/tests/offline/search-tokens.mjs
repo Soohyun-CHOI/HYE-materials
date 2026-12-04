@@ -5,7 +5,7 @@
 // second tokenizer — the duplication CLAUDE.md's own "one rule, one implementation"
 // section forbids, and the kind that diverges quietly because both halves keep working.
 // So the rule moved to `lib/typedText.js` and what is pinned here is that it is ONE
-// rule with two arguments rather than two rules that currently agree.
+// rule with an argument rather than two rules that currently agree.
 //
 // THE MATCH SIDE IS NECESSARILY TWO AND THAT IS NOT A DEFECT. `/prices` asks
 // Airtable through `andSearchAll`, because it queries a table its screen does not
@@ -46,24 +46,17 @@ export function run({ check, assert, log }) {
     check("undefined", searchTokens(undefined).length, 0);
     check("null becomes nothing, never the word", searchTokens(null).join(","), "");
 
-    // ── 2: the two arguments, which are `/prices`' and not the rule's ─────
+    // ── 2: the argument, which is `/prices`' and not the rule's ─────────
     log("");
-    log("the two steps that belong to one screen are arguments, not the rule:");
-    check("nothing is dropped by default", searchTokens("a > b").join(","), "a,>,b");
-    check("  `drop` removes a whole token and only a whole one", searchTokens("a > b", { drop: [">"] }).join(","), "a,b");
-    check(
-        "  a token merely CONTAINING the dropped text survives",
-        searchTokens("a >b c", { drop: [">"] }).join(","),
-        "a,>b,c"
-    );
+    log("the step that belongs to one screen is an argument, not the rule:");
+    // A separator is a token like any word since #723, which retired the HQ tree's
+    // `>` and the `drop` list /prices took it out with (#357).
+    check("nothing is dropped", searchTokens("a > b").join(","), "a,>,b");
     check("nothing is capped by default", searchTokens("a b c d e").length, 5);
     check("  `max` caps what survives", searchTokens("a b c d e", { max: 3 }).join(","), "a,b,c");
-    // THE ORDER OF THE TWO MATTERS. Dropping after the cap would let a separator occupy
-    // a slot and push a real word out — which is the failure #357 measured when the cap
-    // was 6 and a pasted category path did not narrow at all.
     check(
-        "the drop happens before the cap, so a separator never costs a slot",
-        searchTokens("a > b", { drop: [">"], max: 2 }).join(","),
+        "the duplicates go before the cap, so a repeated word never costs a slot",
+        searchTokens("a a b", { max: 2 }).join(","),
         "a,b"
     );
 
@@ -85,17 +78,17 @@ export function run({ check, assert, log }) {
 
     // ── 4: one rule, two callers ────────────────────────────────────────────
     log("");
-    log("both boxes call it, and `/prices`' two steps are the only difference:");
-    for (const query of ["ball valve 2\"", "Stainless Steel (SUS) > Tee", "  PIPE  ", ""]) {
+    log("both boxes call it, and `/prices`' cap is the only difference:");
+    for (const query of ["ball valve 2\"", "Coaxial 45 Elbow 1/4\" x 1/2\"", "  PIPE  ", ""]) {
         check(
-            `\`${query}\` tokenizes the same for /prices as the arguments say`,
+            `\`${query}\` tokenizes the same for /prices as the argument says`,
             buildSearchTokens(query).join("|"),
-            searchTokens(query, { drop: [">"], max: MAX_SEARCH_TOKENS }).join("|")
+            searchTokens(query, { max: MAX_SEARCH_TOKENS }).join("|")
         );
     }
-    // THE LISTS PASS NEITHER ARGUMENT, and both absences are decisions. Their haystack
-    // carries no separator a reader can type, and their query never reaches Airtable, so
-    // the formula-length ceiling MAX_SEARCH_TOKENS is derived from bounds nothing here.
+    // THE LISTS PASS NO ARGUMENT, and the absence is a decision: their query never
+    // reaches Airtable, so the formula-length ceiling MAX_SEARCH_TOKENS is derived from
+    // bounds nothing here.
     const long = Array.from({ length: MAX_SEARCH_TOKENS + 5 }, (_, i) => `t${i}`).join(" ");
     assert(
         "a list query is not capped at the materials ceiling",

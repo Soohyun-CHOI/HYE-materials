@@ -27,7 +27,7 @@
 
 import { createPR, updatePR } from "../../lib/airtable/purchaseRequests.js";
 import { createItem, getItemsByPR } from "../../lib/airtable/prItems.js";
-import { resolveVerifyCategories } from "./_categories.mjs";
+import { resolveVerifyMaterials } from "./_materials.mjs";
 import { createInvoice } from "../../lib/airtable/invoices.js";
 import { createInvoiceItem } from "../../lib/airtable/invoiceItems.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
@@ -54,8 +54,8 @@ function assert(label, ok) {
 // Fixtures (#171). Bucket order IS deletion order: Invoice Items before the
 // Invoice, PRs last because a PR's items are discovered through its own link.
 //
-// No Materials bucket: these PRs carry no Vendor, so refreshMaterialsCacheForPO
-// never runs — and nothing here generates a PO in any case. The fixture Invoice
+// No Material Prices bucket: nothing here generates a PO, which is the one writer
+// of a price row — and these PRs carry no Vendor in any case. The fixture Invoice
 // does name a vendor, because an Invoice needs one, but no code path writes the
 // item axis from an invoice.
 const fixtures = createFixtures({
@@ -89,10 +89,11 @@ const track = fixtures.track;
 console.log(`run tag: ${TAG} — every fixture below is prefixed with it`);
 
 const ITEM_NAME = `${TAG} probe`;
-// #356 — identity is Category + Size + Maker + Unit, so a fixture item carries one even
-// where this script never looks at the item axis: without it PO generation
-// reports `no Category` and the ordered item is never linked to a material.
-const CATEGORY = (await resolveVerifyCategories())[0];
+// #723 — a request item names a catalog material, so a fixture item names one even
+// where this script never looks at the item axis, as every submitted one does. Its
+// `Item Name` stays the run's tag: the copy is free text, and the invoice items below
+// carry the same name for the census to find.
+const MATERIAL = (await resolveVerifyMaterials())[0];
 
 /**
  * Read until the batched query returns every id, or give up.
@@ -128,7 +129,7 @@ async function makePRWithItems(userId, note, n) {
             prRecordId: pr.id,
             prId: pr.prId,
             itemName: ITEM_NAME,
-            categoryRecordId: CATEGORY.recordId,
+            materialRecordId: MATERIAL.id,
             qty: i + 1,
             unitPrice: 10,
         });
@@ -194,7 +195,7 @@ try {
             prRecordId: pr.id,
             prId: pr.prId,
             itemName: ITEM_NAME,
-            categoryRecordId: CATEGORY.recordId,
+            materialRecordId: MATERIAL.id,
             qty: 1,
             unitPrice: 1,
         });
