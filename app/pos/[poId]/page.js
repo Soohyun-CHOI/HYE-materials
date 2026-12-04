@@ -707,19 +707,6 @@ async function renderPODetailPage({ params }) {
                                         <span className="text-zinc-500">{inv.vendorInvoiceCode}</span>
                                     )}
                                     <span className="text-zinc-500">{inv.issueDate || "—"}</span>
-                                    {/* #648 — an accepted totals difference reads as
-                                        accepted, green, where an open one keeps the
-                                        amber this page gives it. */}
-                                    {inv.totalsVariance === "open" && (
-                                        <span className="rounded bg-amber-100 px-1 text-xs text-amber-700">
-                                            {VARIANCE_COPY.totalsDiffer}
-                                        </span>
-                                    )}
-                                    {inv.totalsVariance === "accepted" && (
-                                        <span className="rounded bg-green-100 px-1 text-xs text-green-700">
-                                            {ACCEPTANCE_COPY.badge.totals}
-                                        </span>
-                                    )}
                                     {/* NOTHING IN THIS SECTION IS GATED ANY MORE
                                         (#309). Payment was the last thing that was
                                         — President-or-Admin under #211, on its own

@@ -17,7 +17,9 @@
 // qualifier each, so the property held here is that they do not share one; the totals
 // pair shares its subject and differs in the verb. #179 had named the item kind
 // `⚠ Order variance` over a flag that held either cause, and the totals kind
-// `⚠ Check the total`, an instruction.
+// `⚠ Check the total`, an instruction. Since #673 the totals pair is the two invoice
+// forms' alone: a difference is settled as the invoice is entered, so no stored invoice
+// wears it.
 //
 // THE SECOND FAILURE IS SLOWER AND IS CHECKED ON THE SOURCE: a call site going back
 // to a literal, or to a word since retired. So no file under `app/` or `lib/` may
@@ -169,7 +171,6 @@ export function run({ check, assert, log }) {
     log("the retired words are gone from the copy:");
     const everyString = [
         ...all,
-        VARIANCE_COPY.totalsDetail("$1.00", "$2.00"),
         VARIANCE_COPY.totalsBeforeSaving("1.00", "2.00"),
         VARIANCE_COPY.itemPrompt().text,
         ...Object.values(STATUS_COPY.column.invoice).map((f) => f().text),
@@ -183,15 +184,14 @@ export function run({ check, assert, log }) {
 
     // -----------------------------------------------------------------------
     log("");
-    log("the sentences and the badge cannot drift apart:");
-    const detail = VARIANCE_COPY.totalsDetail("$17,576.24", "$18,596.84");
-    assert("the detail sentence leads with the badge's own label", detail.startsWith(differ));
-    assert("  and states both figures", detail.includes("$17,576.24") && detail.includes("$18,596.84"));
-    assert("  naming which is the vendor's and which is ours", /Invoice Total/.test(detail) && /Calculated Total/.test(detail));
+    log("the form's sentence and its mark cannot drift apart:");
     const typing = VARIANCE_COPY.totalsBeforeSaving("670.00", "660.00");
-    assert("the form's sentence leads with the same label", typing.startsWith(differ));
+    assert("the form's sentence leads with the mark's own words", typing.startsWith(differ));
     assert("  names the figure as its field is labeled", /Invoice Total \(670\.00\)/.test(typing));
-    assert("  and still addresses the person typing", /before submitting/.test(typing));
+    assert("  states the sum it is held against", typing.includes("660.00"));
+    // #673 — and what the save needs, since an invoice no longer saves with a difference
+    // nobody explained.
+    assert("  and says what the save needs", /Correct the figures, or choose a reason/.test(typing));
 
     // -----------------------------------------------------------------------
     log("");
@@ -200,7 +200,7 @@ export function run({ check, assert, log }) {
     check("its key is stable for a call site", VARIANCE_COPY.itemPrompt().key, "item-variance-prompt");
     assert("it names the order, which both item kinds are compared against", /order/i.test(prompt));
     assert(
-        "  it does not name the totals, which the red box states with figures",
+        "  it does not name the totals, whose reason the page states under them",
         !/calculated total|invoice total/i.test(prompt)
     );
     // #211 lifted this out of the Payment section, so most of its readers cannot pay.

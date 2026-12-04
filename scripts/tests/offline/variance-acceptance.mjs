@@ -14,9 +14,9 @@
 //      and an overage's split each had until here — which would move a figure and leave the
 //      cache saying `accepted`. So a flag is written in two places in `app/` and `lib/`: the
 //      create action, on rows no acceptance can stand on yet, and `lib/variance.server.js`. The
-//      two acceptance caches are written there alone, each after its `Invoice Variance Log` row —
-//      since #672 a quantity variance has none — and so is `Site Asked At`, by `writeSiteAsk`
-//      alone, after its `Site asked` row and with whatever ends it.
+//      acceptance cache is written there alone, after its `Invoice Variance Log` row — since #672
+//      a quantity variance has none, and since #673 the totals none — and so is `Site Asked At`,
+//      by `writeSiteAsk` alone, after its `Site asked` row and with whatever ends it.
 //   3. THE PAIR (#185). The control is behind `canAccept`, the page hands it `user.isAdmin`, and
 //      the action is `withAdminAction`; what an acceptance says — the badge and who, when and why
 //      — is behind neither, because it is a fact of the invoice for every reader (#309's grade).
@@ -25,8 +25,9 @@
 //   4. THE PAYMENT CHECK asks and never refuses, and states the delivery wait without a warning's
 //      color.
 //   5. THE WORDS. An accepted badge leads with its kind's word and carries no `⚠` — a price
-//      variance's and the totals', a quantity variance having none since #672 — and the selects
-//      the schema scripts made hold the same words the code writes, choice for choice.
+//      variance's alone, a quantity variance having none since #672 and the totals none since
+//      #673 — and the selects the schema scripts made hold the words the code writes, choice for
+//      choice, and `Totals differ`, which #673 stopped writing.
 //   6. A REFUSED REASON TAKES THE CARET BACK (#522's rule). The submit is disabled while the action
 //      runs, which drops focus to the page, so the reason's form hands itself to `useRefusalFocus`
 //      once a refusal its action marks as the reason's has rendered, and its box says it refuses
@@ -56,6 +57,7 @@ import {
 import { foldInvoiceItems } from "../../../lib/invoiceItemFold.js";
 import {
     callPassesProperty,
+    calleeName,
     callsTo,
     insideCallTo,
     listJsFiles,
@@ -81,12 +83,22 @@ function writesOf(files, fn, props) {
         const { ast } = parseSource(source, rel);
         const parents = parentMap(ast);
         for (const call of callsTo(ast, fn)) {
-            if (!props.some((p) => callPassesProperty(call, p))) continue;
+            if (!props.some((p) => (p === ACCEPTED_FIELD ? keysAcceptedField(call) : callPassesProperty(call, p)))) continue;
             found.push(`${rel}:${enclosingName(parents, call)}`);
         }
     }
     return found;
 }
+
+/**
+ * The acceptance cache as `lib/variance.server.js` writes it: a computed key, `[acceptedFieldOf(kind)]`,
+ * which names no field a property match could find. Until #673 the totals cache, written by name
+ * beside it, was what found both of its writers.
+ */
+const ACCEPTED_FIELD = Symbol("acceptedFieldOf");
+const keysAcceptedField = (call) =>
+    callPassesProperty(call, "priceVarianceAccepted") ||
+    (call.arguments[1]?.properties ?? []).some((p) => p.computed && calleeName(p.key) === "acceptedFieldOf");
 
 /** The name of the function or `const` a node sits in, outermost-named. */
 function enclosingName(parents, node) {
@@ -236,7 +248,14 @@ export function run({ check, assert, log }) {
     const before = { qty: 12, unitPrice: 9 };
     check("price: the item's unit price and the order's", JSON.stringify(varianceFigures("price", { item: before, orderedItem: ordered })), JSON.stringify({ vendor: 9, ours: 8.5 }));
     check("quantity: the item's own Qty and the order's — never Invoiced Qty", JSON.stringify(varianceFigures("quantity", { item: before, orderedItem: ordered })), JSON.stringify({ vendor: 12, ours: 10 }));
-    check("totals: Invoice Total and Calculated Total", JSON.stringify(varianceFigures("totals", { invoice: { invoiceTotal: 100, calculatedTotal: 99 } })), JSON.stringify({ vendor: 100, ours: 99 }));
+    // #673 — the totals are no kind: a difference is settled as the invoice is entered.
+    let totalsFigures = "a kind";
+    try {
+        varianceFigures("totals", { invoice: { invoiceTotal: 100, calculatedTotal: 99 } });
+    } catch {
+        totalsFigures = "refused";
+    }
+    check("totals: no kind since #673, so no figures", totalsFigures, "refused");
     const qtyEdited = { ...before, qty: 13 };
     const priceEdited = { ...before, unitPrice: 9.5 };
     const after = (kind, item, orderedItem = ordered) => {
@@ -257,7 +276,7 @@ export function run({ check, assert, log }) {
     log("   a row's state, and a folded row's:");
     check("a flag clear with a cache set draws nothing", varianceState({ hasPriceVariance: false, priceVarianceAccepted: true }, "price"), null);
     check("a flag set and accepted", varianceState({ hasPriceVariance: true, priceVarianceAccepted: true }, "price"), "accepted");
-    check("a flag set and not", varianceState({ totalsDiffer: true }, "totals"), "open");
+    check("a flag set and not", varianceState({ hasPriceVariance: true }, "price"), "open");
     check("a fold is open while a half nobody accepted carries one", foldVarianceStates(["accepted", "open"]), "open");
     check("  accepted once every half carrying one is", foldVarianceStates(["accepted", null]), "accepted");
     check("  and nothing where no half carries one", foldVarianceStates([null, null]), null);
@@ -273,16 +292,9 @@ export function run({ check, assert, log }) {
         entry(999, "price", VARIANCE_EVENTS.accepted, "itA"),
         entry(1000, "price", VARIANCE_EVENTS.reopened, "itA"),
         entry(2, "price", VARIANCE_EVENTS.accepted, "itB"),
-        entry(3, "totals", VARIANCE_EVENTS.accepted, null),
     ];
     check("the latest is by sequence, -1000 after -999 and not before it", latestVarianceEntry(rows, "price", "itA")?.event, VARIANCE_EVENTS.reopened);
     check("  one item's rows are not another's", latestVarianceEntry(rows, "price", "itB")?.invoiceVarianceLogId, "HYE-INV-261113-01-002");
-    check("  and the invoice's totals rows name no item", latestVarianceEntry(rows, "totals")?.invoiceVarianceLogId, "HYE-INV-261113-01-003");
-    check(
-        "  so a totals row naming an item is not the invoice's",
-        latestVarianceEntry([...rows, entry(7, "totals", VARIANCE_EVENTS.reopened, "itA")], "totals")?.invoiceVarianceLogId,
-        "HYE-INV-261113-01-003"
-    );
     check("an open mark reopened says when", varianceNote(rows, "price", ["itA"], "open")?.kind, "reopened");
     check("an accepted mark says who, when and why", JSON.stringify(varianceNote(rows, "price", ["itB"], "accepted")), JSON.stringify({ kind: "accepted", by: "usrA", at: rows[2].eventAt, reason: "agreed with the vendor" }));
     check("an accepted mark whose last row is not an Accepted one names nobody", varianceNote(rows, "price", ["itA"], "accepted"), null);
@@ -303,12 +315,9 @@ export function run({ check, assert, log }) {
         "none"
     );
     check("  and both are found writing one", ALLOWED_FLAGS.filter((w) => flagWrites.includes(w)).length, 2);
-    const cacheWrites = [
-        ...writesOf(files, "updateInvoiceItem", ["priceVarianceAccepted"]),
-        ...writesOf(files, "updateInvoice", ["totalsDifferAccepted"]),
-    ];
+    const cacheWrites = writesOf(files, "updateInvoiceItem", [ACCEPTED_FIELD]);
     check(
-        "the two acceptance caches are written in lib/variance.server.js alone",
+        "the acceptance cache is written in lib/variance.server.js alone",
         [...new Set(cacheWrites.map((w) => w.split(":")[0]))].join(", "),
         "/lib/variance.server.js"
     );
@@ -316,6 +325,7 @@ export function run({ check, assert, log }) {
     // #672 — the retired cache has no writer, and the ask's has one: the function that writes the
     // row it copies, so the strip's copy cannot stand apart from the log.
     check("  and the retired quantity cache none", writesOf(files, "updateInvoiceItem", ["quantityVarianceAccepted"]).join(", ") || "none", "none");
+    check("  nor the retired totals cache (#673)", writesOf(files, "updateInvoice", ["totalsDifferAccepted"]).join(", ") || "none", "none");
     check(
         "Site Asked At is written by writeSiteAsk alone",
         [...new Set(writesOf(files, "updateInvoiceItem", ["siteAskedAt"]))].join(", ") || "none",
@@ -339,16 +349,16 @@ export function run({ check, assert, log }) {
     const position = (fn, name) => callsTo(fn, name)[0]?.start ?? -1;
     const cacheClears = (fn) =>
         [...callsTo(fn, "updateInvoiceItem"), ...callsTo(fn, "updateInvoice")].filter((c) =>
-            ["priceVarianceAccepted", "totalsDifferAccepted"].some((p) => callPassesProperty(c, p)) ||
+            callPassesProperty(c, "priceVarianceAccepted") ||
             c.arguments[1]?.properties?.some((p) => p.computed)
         );
     assert(
         "an ending's row is written before its cache is cleared",
-        Boolean(judge) && cacheClears(judge).length >= 2 && cacheClears(judge).every((c) => position(judge, "recordEnding") < c.start)
+        Boolean(judge) && cacheClears(judge).length >= 1 && cacheClears(judge).every((c) => position(judge, "recordEnding") < c.start)
     );
     assert(
         "an acceptance's row is written before its cache is set",
-        Boolean(accept) && cacheClears(accept).length >= 2 && cacheClears(accept).every((c) => position(accept, "createInvoiceVarianceLogEntry") < c.start)
+        Boolean(accept) && cacheClears(accept).length >= 1 && cacheClears(accept).every((c) => position(accept, "createInvoiceVarianceLogEntry") < c.start)
     );
     assert("  and a cache that fails takes the row back out", Boolean(accept) && callsTo(accept, "destroyInvoiceVarianceLogEntries").length === 1);
     const siteAsk = resolveFunction(serverAst, "writeSiteAsk");
@@ -364,7 +374,7 @@ export function run({ check, assert, log }) {
     log("");
     log("3. the control is the office's and the fact is everybody's (#185):");
     const marks = parseFile("app/invoices/[invoiceId]/VarianceAcceptance.js").ast;
-    for (const name of ["VarianceMark", "TotalsVariance"]) {
+    for (const name of ["VarianceMark"]) {
         const fn = resolveFunction(marks, name);
         assert(`${name} resolves`, Boolean(fn));
         if (!fn) continue;
@@ -392,7 +402,7 @@ export function run({ check, assert, log }) {
             handed.push(v?.type === "MemberExpression" ? `${v.object.name}.${v.property.name}` : "?");
         }
     });
-    check("the page hands every mark user.isAdmin", `${handed.length} ${[...new Set(handed)].join(",")}`, "2 user.isAdmin");
+    check("the page hands every mark user.isAdmin", `${handed.length} ${[...new Set(handed)].join(",")}`, "1 user.isAdmin");
     // #672 — the three controls a wait brings are each behind what the page decided.
     const mark = resolveFunction(marks, "VarianceMark");
     const waitControls = mark
@@ -440,14 +450,15 @@ export function run({ check, assert, log }) {
             { key: "a", label: "Gate valve 2 in", priceVariance: "open", quantityVariance: "accepted" },
             { key: "b", label: "Elbow", priceVariance: "accepted", quantityVariance: null },
         ],
-        invoice: { totalsDiffer: true, totalsDifferAccepted: false },
+        invoice: { totalsDiffer: true },
     });
     check(
         "an open variance is listed by its badge and its item, an accepted one is not",
         lines.map((l) => l.text).join(" | "),
-        `${VARIANCE_COPY.price} — Gate valve 2 in | ${VARIANCE_COPY.totalsDiffer}`
+        `${VARIANCE_COPY.price} — Gate valve 2 in`
     );
-    check("  an accepted totals difference is not either", openVariances({ folded: [], invoice: { totalsDiffer: true, totalsDifferAccepted: true } }).length, 0);
+    // #673 — an invoice saves with its totals differing only with the reason for them.
+    check("  nor a totals difference", openVariances({ folded: [], invoice: { totalsDiffer: true } }).length, 0);
     const payment = parseFile("app/invoices/[invoiceId]/PaymentSection.js");
     let ask = null;
     walk(payment.ast, (node) => {
@@ -489,12 +500,12 @@ export function run({ check, assert, log }) {
     // -----------------------------------------------------------------------
     log("");
     log("5. the words:");
-    check("the kinds an Admin may accept", ACCEPTABLE_KINDS.join(", "), "price, totals");
+    check("the kinds an Admin may accept", ACCEPTABLE_KINDS.join(", "), "price");
     assert("  a quantity variance is not one of them (#672)", !isAcceptableKind("quantity") && !ACCEPTANCE_COPY.badge.quantity);
     assert("  nor is a word that is no kind", !isAcceptableKind("other"));
     check("  and a stored quantity cache draws open, not accepted", varianceState({ hasQuantityVariance: true, quantityVarianceAccepted: true }, "quantity"), "open");
     for (const kind of ACCEPTABLE_KINDS) {
-        const open = kind === "totals" ? VARIANCE_COPY.totalsDiffer : VARIANCE_COPY[kind];
+        const open = VARIANCE_COPY[kind];
         const accepted = ACCEPTANCE_COPY.badge[kind];
         assert(`${kind}: the open badge is the kind's word marked`, open === `⚠ ${VARIANCE_KINDS[kind]}`);
         assert(`  the accepted badge leads with the same word`, accepted.startsWith(VARIANCE_KINDS[kind]));
@@ -502,7 +513,13 @@ export function run({ check, assert, log }) {
         assert(`  and is not the open badge`, accepted !== open);
     }
     const choices = schemaChoices();
-    check("the schema's Variance choices are the words the code writes", (choices.VARIANCE_CHOICES || []).join(", "), VARIANCE_KIND_VALUES.join(", "));
+    // #673 stopped writing `Totals differ`; the choice stays on the base until Soo deletes it
+    // after the deploy, which is why the script that made it still lists it.
+    check(
+        "the schema's Variance choices are the words the code writes, and the one #673 retired",
+        (choices.VARIANCE_CHOICES || []).join(", "),
+        [...VARIANCE_KIND_VALUES, "Totals differ"].join(", ")
+    );
     check("the schema's Event choices are the events the code writes", (choices.EVENT_CHOICES || []).join(", "), VARIANCE_EVENT_VALUES.join(", "));
     assert(`quantity: the open badge is the kind's word marked`, VARIANCE_COPY.quantity === `⚠ ${VARIANCE_KINDS.quantity}`);
     check(
@@ -573,6 +590,10 @@ export function run({ check, assert, log }) {
     assert(
         "the controls' rule finds a text box in a refused field",
         selectors.some((s) => s.split(",").map((part) => part.trim()).includes("textarea"))
+    );
+    assert(
+        "  and a select, which a totals reason is (#673)",
+        selectors.some((s) => s.split(",").map((part) => part.trim()).includes("select"))
     );
     // Each form that holds a reason, by the action it posts to; and each of those actions marks its
     // blank reason's refusal as the reason's, the only one ReasonFields takes the caret back for.

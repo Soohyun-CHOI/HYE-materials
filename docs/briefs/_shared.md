@@ -245,9 +245,10 @@ happens is two *different* chip vocabularies for one predicate on one screen;
 `STATUS_COPY.column.po` records that the two sets sharing three words never meet.
 
 **Which grade demands a person.** No tone, since #640: `partial`, `none` and
-`waiting` are waits, not problems. What demands a person is the variance badges and
-the totals box (`⚠ Price variance`, `⚠ Quantity variance`, `⚠ Totals differ`), which
-say what to do beside them. This is the distinction most worth keeping legible under a
+`waiting` are waits, not problems. What demands a person is the variance badges
+(`⚠ Price variance`, `⚠ Quantity variance`), which say what to do beside them, and
+`⚠ Totals differ` on the two invoice forms, which asks for the figures corrected or a
+reason before the save. This is the distinction most worth keeping legible under a
 new palette: a redesign in which "waiting" and "wrong" are equally loud loses the only
 signal the app has for "stop". **One an Admin has accepted demands nobody**: it reads
 `· Accepted` after its word, in green, with who accepted it and why on the invoice's own
@@ -344,9 +345,10 @@ recoverable without counting.
 **The three-way match, in three names and a wait.** `⚠ Price variance` is an item
 whose unit price differs from its order's, `⚠ Quantity variance` an ordered item
 invoiced past what it ordered, across every invoice, and `⚠ Totals differ` one
-document's Invoice Total not matching its own Calculated Total — `Totals agree` when
-it does, said only on the form where both are typed. Different facts with different
-remedies, all of which can be on one invoice at once; each variance's qualifier is
+document's Invoice Total not matching the sum of its own figures — `Totals agree` when
+it does, said only on the two forms where both are typed, and settled there with a
+reason before the save, so no saved invoice carries it as a mark. Different facts with
+different remedies, all of which can be on one invoice at once; each variance's qualifier is
 what tells it from the others, so no two may share one. **Delivery is not a variance
 (#640):** invoices and deliveries meet only through the ordered items both name, what
 has been delivered on an ordered item answers its invoices oldest first in entry
@@ -483,7 +485,7 @@ here compared an invoice with the one delivery it named and went with that link
 `⚠ Quantity variance` — what every invoice has charged against an ordered item,
 against what it ordered.
 `⚠ Totals differ` / `Totals agree` — a document's Invoice Total against its own
-Calculated Total.
+Calculated Total, on the two invoice forms while the figures are typed.
 A fourth, `Delivery variance`, was the delivery axis's until #640. They are pinned by
 `offline/variance-copy.mjs` as well: one noun and a qualifier each for the two
 variances, one subject with two verbs for the totals, and `Delivery variance` barred.

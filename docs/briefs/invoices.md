@@ -193,35 +193,19 @@ on both write paths. Both render the payment word alone, with the `Due Date` col
 showing the date or an em dash.
 
 **The badge fits the column as it stands.** Measured at 832px: the `Status` column is
-106px, `⚠ Overdue · 10d` is 98px, `⚠ Overdue · 1d` is 92px and `⚠ Totals differ`
-is 83px, so the widest mark the cell holds fits with 8px to spare and no other column
-gave anything up. Each extra digit is about 7px,
+106px, `⚠ Overdue · 10d` is 98px and `⚠ Overdue · 1d` is 92px, so the widest mark
+the cell holds fits with 8px to spare and no other column gave anything up. Each extra digit is about 7px,
 so a three-digit count is the last that fits. **It also costs no row height today**,
 and only because Vendor is already wrapping every row to two lines; give that column
 its width back and this cell becomes the tallest thing in the row.
 
-**When the invoice fails its own arithmetic:** a red `⚠ Totals differ` badge
-**stacked underneath** the payment word rather than beside it, in the same cell.
-
-**When an Admin has accepted that difference:** the badge reads
-`Totals differ · Accepted`, in green — settled, and no longer the red a reader is meant
-to act on. It stays rather than going, since the invoice still carries the difference,
-and who accepted it and why are on the invoice's own page. **It does not fit the column
-on one line**: at 1024px in a 106px `Status` cell it wraps to two, and a row carrying it
-measured 63px against the 49px of a row carrying `⚠ Totals differ` — the one mark in this
-cell that costs height, which is the design pass's to re-cut.
-
-This badge is **not** the kind of variance an employee is on this screen to
-catch. It is the totals flag — the vendor's Invoice Total against what its items
-add up to — which means the entry missed something, and it is the office's to
-check and the office's to fix since only an Admin can edit an invoice. **It is
-readable by every reader anyway**, and the reason is worth carrying into a redesign:
-the same fact is stated on the invoice's own page, ungated, in a red box under the
-totals with both figures in it. A mark on the row a reader clicks and no mark on the
-page they land on is the state #309 ended.
-The kind an employee cares about, an item differing from what its order agreed,
-has **no mark in this list at all**: it is on the invoice's own page, per item,
-where the order it disagrees with is one click away.
+**An invoice whose Invoice Total differs from what its items add up to carries no
+mark here.** The difference is settled as the invoice is entered or edited — the
+figures corrected, or a reason chosen — so no saved invoice is left with one to catch,
+and the invoice's own page states the reason under its total. The kind an employee
+cares about, an item differing from what its order agreed, has **no mark in this list
+at all** either: it is on the invoice's own page, per item, where the order it
+disagrees with is one click away.
 
 **What the column's width assumes, because a redesign will want to re-cut it.** The
 `Status` column was declared at 176px and the stack is what that figure was chosen
@@ -336,10 +320,10 @@ both print `Nd`; a design that redraws one redraws the other.
 delivery it named and left with that link (#640); less delivered than invoiced is a
 wait. The variances are `Price` and `Quantity`, against the order.
 
-**`⚠ Totals differ` is one of three badges.** The others are `⚠ Price variance`
-and `⚠ Quantity variance`, which appear on the invoice detail and on the
-purchase order detail. The purchase order
-detail is the one screen showing both at once. They change together or not at all.
+**`⚠ Totals differ` is said on no list.** It is the two invoice forms' warning while
+the figures are typed. The badges are `⚠ Price variance` and `⚠ Quantity variance`,
+which appear on the invoice detail and on the purchase order detail, and they change
+together or not at all.
 
 **`⚠ Overdue` is one word at three places** — this cell, the order list's payment
 cell, and the order detail's `Invoices` heading — and here it carries a day count the

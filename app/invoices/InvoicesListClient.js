@@ -112,7 +112,8 @@ export default function InvoicesListClient({ rows, options, initialFilters, init
                         invoice's own page. #179 relied on that box being outside the
                         payment gate when it narrowed the amber prompt; a mark on the row
                         a reader clicks and no mark on the page they land on was the
-                        inconsistency, not the fix.
+                        inconsistency, not the fix. #673 took the badge and the box off
+                        again: a totals difference is settled as the invoice is entered.
 
                         SO THE 11rem COMES BACK OFF VENDOR, which returns to 8rem — the
                         width every measurement in this comment was taken against, and
@@ -341,19 +342,27 @@ export default function InvoicesListClient({ rows, options, initialFilters, init
                                         is the state that hid a figure on one screen and
                                         showed it on another.
 
+                                        #673 TOOK THAT BADGE OFF THE ROW AND THE BOX OFF
+                                        THE PAGE. A totals difference is settled as the
+                                        invoice is entered — the figures corrected or a
+                                        reason chosen — and the page states the reason
+                                        under its total, so neither is a mark to act on.
+                                        The cell holds the payment word and its overdue
+                                        badge.
+
                                         THE ITEM KIND STILL HAS NO MARK IN THIS LIST, and
                                         that is #179's and unchanged: an item differing
                                         from what its order agreed is on the invoice's own
                                         page, per item, where the order it disagrees with
                                         is one click away.
 
-                                        THE BADGE STACKS UNDER THE PAYMENT WORD rather than
-                                        sitting beside it. That was measured when the word
+                                        THE BADGE STACKED UNDER THE PAYMENT WORD rather than
+                                        sitting beside it, until #673. That was measured when the word
                                         was `Paid 2026-07-27` at 104px against a 176px
                                         column, with `⚠ Check the total` at 102px, so the
                                         pair needed 210px on one line. #309 took the date
                                         off, so `Paid` is far narrower and the pair would
-                                        now fit — the stack is KEPT because the column's
+                                        now fit — the stack was KEPT because the column's
                                         width is the design work's to re-cut and a
                                         visibility change is not the place to spend slack
                                         it happens to create.
@@ -420,9 +429,9 @@ export default function InvoicesListClient({ rows, options, initialFilters, init
                                             {row.paymentWord}
                                         </span>
                                         {/* #316 — THE BADGE QUALIFIES THE WORD ABOVE IT,
-                                            so it sits directly under it and above the
-                                            variance badge, which qualifies the invoice
-                                            rather than its payment. `/pos` stacks the same
+                                            so it sits directly under it, where it sat above
+                                            the variance badge, which qualified the invoice
+                                            rather than its payment, until #673. `/pos` stacks the same
                                             badge under the same axis's chip; this row is
                                             one invoice rather than a set, so it carries
                                             how many days as well — the reason that badge
@@ -442,35 +451,6 @@ export default function InvoicesListClient({ rows, options, initialFilters, init
                                         {row.overdueBadge && (
                                             <span className="mt-0.5 block w-fit rounded bg-red-100 px-1 text-xs text-red-700">
                                                 {row.overdueBadge}
-                                            </span>
-                                        )}
-                                        {/* THE VARIANCE BADGE IS NOT A FILTER, AND #324
-                                            DECIDED THAT DELIBERATELY RATHER THAN BY
-                                            OMISSION. `Invoices."Totals Differ"` is a state
-                                            this invoice holds, so that issue's rule
-                                            produces the axis — what it has no name for is
-                                            the fact on THIS list: the design pass merges
-                                            the marks of this family into one textless
-                                            symbol and moves the kind distinction to the
-                                            detail, and a separate issue groups them as
-                                            tabs. A filter label would then be the only
-                                            word this screen has for the fact, which is
-                                            code naming a symbol before design has said
-                                            what it asserts. `docs/notes/backlog.md` and
-                                            `deliveries-and-invoices.md` carry it. */}
-                                        {/* #648 — GREEN ONCE ACCEPTED. A totals difference an
-                                            Admin accepted is settled, so it stops wearing the
-                                            red a reader is meant to act on; the badge stays,
-                                            since the row's invoice still carries the fact. */}
-                                        {row.varianceBadge && (
-                                            <span
-                                                className={`mt-0.5 block w-fit rounded px-1 text-xs ${
-                                                    row.varianceAccepted
-                                                        ? "bg-green-100 text-green-700"
-                                                        : "bg-red-100 text-red-700"
-                                                }`}
-                                            >
-                                                {row.varianceBadge}
                                             </span>
                                         )}
                                     </td>

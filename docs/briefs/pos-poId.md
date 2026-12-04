@@ -195,17 +195,14 @@ same color as the badge two lines above it, and as the same mark on the delivery
 own screen. Two facts, both true at once, and a reader needs to be able to tell
 which one they are looking at.
 
-**When an invoice's own total does not match its computed total:** a
-`⚠ Totals differ` badge on that invoice's row.
-
 **When one item on an invoice differs from what this order agreed:** a
 `⚠ Price variance` or `⚠ Quantity variance` badge on that child row, or both,
-inside the indented list. This is the one screen in the app that can show the
-invoice's kind and the item's at once, which is why each keeps a word of its own.
+inside the indented list. An invoice whose own total differs from what its figures add
+up to carries no mark here: that difference is settled with its reason as the invoice
+is entered, and the invoice's own page states it.
 
-**When an Admin has accepted one:** it reads `Totals differ · Accepted` or
-`Price variance · Accepted` in green, the words the invoice's own page uses — a quantity
-variance is not accepted since #672. Who accepted it and why are stated there and not
+**When an Admin has accepted one:** it reads `Price variance · Accepted` in green, the
+words the invoice's own page uses — a quantity variance is not accepted since #672. Who accepted it and why are stated there and not
 here; this screen marks it, one click away from the reason. What a variance waits on,
 the site or the vendor, is the invoice's page's alone.
 

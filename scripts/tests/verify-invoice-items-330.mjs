@@ -303,7 +303,6 @@ try {
             ok("the sentence stands where the table was", without.includes(ITEMS_MISSING_COPY.absent));
             ok("  the totals footer is gone", !without.includes("Items Subtotal"));
             ok("  the column heads are gone", !without.includes("Unit Price"));
-            ok("  the totals box is gone", !without.includes("Totals differ"));
             ok("  the orders heading is not drawn over nothing", !/Purchase Order(s)?<\/h2>/.test(without));
             // AND WHAT MUST SURVIVE. The `Invoice total` at the top is the vendor's own
             // claim and is what makes this state legible rather than blank.

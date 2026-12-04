@@ -28,6 +28,10 @@
 //      against the document in their hand before saving, and a term missing from
 //      it reads low in exactly the way the formula's would. This one IS in the
 //      repository, so it is asserted on the declaration by name.
+//      #673 MADE THE SUM ONE FUNCTION, `lib/invoiceTotals.js:invoiceSum`, which
+//      both forms show and both actions judge a save with before its first
+//      write. A term missing from it is the same mutant in four places at once, so
+//      it is asked for every term too, and each of the four is asked to call it.
 //   2. THE TERMS TRAVEL TOGETHER. `Tariff` and `Sales Tax` are the same kind of
 //      figure — #283's whole premise — so every site that carries one carries the
 //      other. Asked as a parallel-structure question rather than as six separate
@@ -51,6 +55,7 @@ const EDIT_ACTION = "app/invoices/[invoiceId]/actions.js";
 const CREATE_FORM = "app/invoices/new/InvoiceForm.js";
 const EDIT_FORM = "app/invoices/[invoiceId]/edit/EditInvoiceForm.js";
 const DETAIL = "app/invoices/[invoiceId]/page.js";
+const SUM = "lib/invoiceTotals.js";
 
 /**
  * The optional currency terms on `Invoices`, each in the three spellings the
@@ -158,6 +163,18 @@ export function run({ check, assert, log }) {
         "  and says no to the figure the total is compared against",
         !totalNames.has("invoiceTotal")
     );
+    // #673 — the sum itself, which the declaration above hands its terms to.
+    check("  and it is the shared sum", totalNames.has("invoiceSum"), true);
+    const sum = resolveFunction(parseFile(SUM).ast, "invoiceSum");
+    assert("invoiceSum resolves", sum !== null);
+    // Its body alone: a term still destructured in the parameters and dropped from the sum is
+    // the mutant, and the parameter list would name it either way.
+    const sumNames = sum ? namesIn(sum.body) : new Set();
+    for (const term of TERMS) {
+        check(`  invoiceSum adds ${term.field} (${term.since})`, sumNames.has(term.prop), true);
+    }
+    assert("  the sum walk read the real function", sumNames.has("itemsSubtotal") && sumNames.has("shippingFee"));
+    assert("  and says no to the figure it is compared against", !sumNames.has("invoiceTotal"));
 
     // ── 2. the service layer writes each term ───────────────────────────────
     log("");
@@ -212,6 +229,8 @@ export function run({ check, assert, log }) {
             check(`  ${handler} reads "${term.control}" off the form`, literals.includes(term.control), true);
             check(`  ${handler} passes ${term.prop} on`, names.has(term.prop), true);
         }
+        // #673 — and judges the save with the sum the form showed.
+        check(`  ${handler} sums with invoiceSum`, names.has("invoiceSum"), true);
         // ANTI-VACUITY: the literal walk has to be inside the handler's own body,
         // which the wrapper would otherwise hide (#147's shape).
         assert(`  the walk reached ${handler}'s body`, literals.includes("shippingFee"));
@@ -250,13 +269,14 @@ export function run({ check, assert, log }) {
         if (TERMS.some((t) => t.prop === left)) conditional += 1;
     });
     check("  each optional term's row is conditional on it", conditional, TERMS.length);
-    // And the two rows that are NOT optional are still there, or the check above
-    // would pass on a footer that had lost them.
+    // And the rows that are NOT optional are still there, or the check above
+    // would pass on a footer that had lost them. The last is the vendor's Invoice
+    // Total since #673, which took `Calculated Total` off the footer.
     assert(
         "  while the unconditional rows are unchanged",
         literalsIn(rows ?? {}).includes("Items Subtotal") &&
             literalsIn(rows ?? {}).includes("Shipping Fee") &&
-            literalsIn(rows ?? {}).includes("Calculated Total")
+            literalsIn(rows ?? {}).includes("Invoice Total")
     );
 
     // ── 6. the label states no term list ────────────────────────────────────

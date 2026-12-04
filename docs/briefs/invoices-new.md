@@ -124,9 +124,9 @@ ordered item was picked, not that the value needs correcting.
 `Invoice Total` is the vendor's own figure and the app never overwrites it.
 
 **evidence — a calculated total,** stated under the money row as
-`Calculated total:` and nothing more. It is a **sanity check rather than
-enforcement** — the form does not refuse a disagreement, it shows the reader both
-numbers.
+`Calculated total:` and nothing more. **It is the figure the save is judged
+with**: where it differs from the Invoice Total, the form asks why before the save
+(below), and the action judges with the same sum.
 
 **The label names the figure and not its terms, which is a decision and not an
 omission.** It used to enumerate them — `Calculated total (Items + Shipping):`,
@@ -142,15 +142,27 @@ opposite sides of one comparison. A redesign that wants to say more here should
 say it on the Invoice Total field, not by putting a term list back on this one.
 
 **When the two totals disagree:** a warning under the calculated total, reading
-`⚠ Totals differ — Invoice Total (N) doesn't match the calculated total (N);
-double-check before submitting.` **The threshold is half a cent, which is the same
-rule the saved record's own red box uses** — so a reader warned here finds the mark
-on the invoice afterwards. **When they agree, the same place says
-`Totals agree`**, in gray, once an Invoice Total is typed: the comparison has two
-answers and the form gives either, rather than leaving silence to mean the app
-decided the gap was small enough to ignore. The form carried its own looser
-threshold until #254 and the two could disagree. It does not block: the vendor's
-figure is what gets stored either way.
+`⚠ Totals differ — Invoice Total (N) doesn't match the calculated total (N).
+Correct the figures, or choose a reason below.` — and under it
+`Reason for the difference`, a select
+reading `Choose a reason` until one is chosen: `Discount or credit`,
+`Surcharge or fee`, `Rounding`, `Vendor's math error`, `Other`. `Other` opens a
+box, `Describe the reason`. **The threshold is half a cent**, the rule the action
+judges with. **When they agree, the same place says `Totals agree`**, in gray, once
+an Invoice Total is typed: the comparison has two answers and the form gives either,
+rather than leaving silence to mean the app decided the gap was small enough to
+ignore. The form carried its own looser threshold until #254 and the two could
+disagree.
+
+**When the reader saves with them disagreeing and no reason, or `Other` with
+nothing described:** the save is refused with
+`Choose a reason for the difference, or correct the figures.` or
+`Describe the reason.`, in red beside the control it names rather than at the head
+of the form, and focus goes to that control. Neither is `required`, so the words are
+the app's. Correcting the figures takes the select away, and nothing chosen in it is
+saved. **The vendor's figure is stored either way, and nothing about the difference is
+left open once the invoice is saved**: the invoice's own page states the reason under
+its total.
 
 **action — the submit button,** full width, and its label is the form's validation
 state: `Attach the invoice file to continue` until a file is attached,
@@ -330,7 +342,8 @@ between them (#303).
 Every other is pre-empted by a `required` control or by the submit button being
 disabled, so the words a reader meets on a bad submit are the browser's rather
 than this app's. A design should not lay out room for that error list; the
-exceptions are this one and the whole-number pair below.
+exceptions are this one, the whole-number pair below, and the totals reason's two,
+which stand beside their own controls.
 
 **While a picked order's items are still loading:** every row's item control is a
 disabled dropdown reading `Select a PO above` (`Pick this item's PO first` went
@@ -370,8 +383,7 @@ has to rename them all.
 keeps equal to the current value, so any figure sits on its own base and
 `checkValidity()` is true for all of them. Measured. So these sentences are the
 only place this screen states the rule, and a design should not read `step` as
-enforcing it. The edit screen's copies of these controls behave differently and
-no better; its brief has the measurement.
+enforcing it. The edit screen's copies are bound to state the same way.
 
 ## What must agree elsewhere
 
@@ -379,12 +391,13 @@ no better; its brief has the measurement.
 field and the same word, and the list's column says it too. `Amount due` is said
 on no screen: it is the same figure.
 
-**`Calculated Total` is the invoice detail's word** for the same computation, and
-the two must not diverge — the detail's red `⚠ Totals differ` box is what fires
-when the two figures disagree after saving. This form shows the same comparison
-before saving, **at the same threshold since #254**, and does not block on it. The
-two sentences differ in tense on purpose and only in tense: this one addresses the
-person still typing, and the stored one has no such reader.
+**The sum is the edit screen's and both actions' too**, and Airtable's
+`Calculated Total` adds the same four terms: the form decides whether to ask from
+the figure it shows and the action refuses from the same figure, so a save the form
+showed as agreeing is never refused for a difference. **The invoice detail shows no
+`Calculated Total`**: its totals end on the Invoice Total, and an invoice saved with
+a difference carries one line under them — what the figures add up to, how far from
+the Invoice Total, and the reason with who chose it and when.
 
 **Every figure on both sides of that comparison is a whole number of cents** —
 an item's quantity and unit price, the three terms of the money row, and the

@@ -170,6 +170,9 @@ try {
         // app's Blob store since #438 — this was a w3.org sample PDF, which Airtable
         // fetched and kept. The app requires a file; Airtable does not.
         file: [],
+        // #673 — and the reason for the difference, which createInvoiceAction refuses to
+        // save one without; read back below, the one check of the four fields' names.
+        totalsReason: { reason: "Other", notes: `${TAG} variance test`, byUserId: null },
     });
     fixtures.track("invoices", invoice.id);
     console.log("Created invoice", invoice.invoiceId, invoice.id);
@@ -256,16 +259,26 @@ try {
     const finalItem = finalItems.find((i) => i.id === createdItemId);
 
     console.log("Invoice Totals Differ:", finalInvoice.totalsDiffer, "(expected true)");
+    console.log(
+        "Invoice Totals Reason:",
+        finalInvoice.totalsReason,
+        JSON.stringify(finalInvoice.totalsReasonNotes),
+        finalInvoice.totalsExplainedAt,
+        "(expected Other, the tag's note, a moment)"
+    );
     console.log("Invoice Item Has Price Variance:", finalItem.hasPriceVariance, `(expected ${hasPriceVariance})`);
     console.log("Invoice Item Has Quantity Variance:", finalItem.hasQuantityVariance, `(expected ${hasQuantityVariance})`);
 
     if (
         finalInvoice.totalsDiffer !== true ||
+        finalInvoice.totalsReason !== "Other" ||
+        finalInvoice.totalsReasonNotes !== `${TAG} variance test` ||
+        !finalInvoice.totalsExplainedAt ||
         !(hasPriceVariance || hasQuantityVariance) ||
         finalItem.hasPriceVariance !== hasPriceVariance ||
         finalItem.hasQuantityVariance !== hasQuantityVariance
     ) {
-        throw new Error("Variance flags did not persist as expected");
+        throw new Error("Variance flags or the totals reason did not persist as expected");
     }
 
     // -----------------------------------------------------------------------

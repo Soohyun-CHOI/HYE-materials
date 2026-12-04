@@ -48,7 +48,8 @@ export function VarianceMark({ kind, state, invoiceId, itemRecordIds, note, canA
     // Which reason form is open — `accept` or `decline` — or none.
     const [opened, setOpened] = useState(null);
     const accepted = state === "accepted";
-    // #672 — a price variance or the totals, open: a quantity variance is not accepted.
+    // #672 — a price variance, open: a quantity variance is not accepted, and since #673 the
+    // totals are not a variance this marks.
     const acceptable = !accepted && isAcceptableKind(kind);
     const controls = waits?.controls ?? {};
     return (
@@ -186,35 +187,6 @@ function PressFields({ state, formAction, pending, fields, label, pendingLabel }
                 </span>
             )}
         </form>
-    );
-}
-
-/**
- * The totals box: red while the vendor's total and ours differ and nobody has accepted it,
- * green once an Admin has. Both sentences arrive resolved — the page formats the figures.
- */
-export function TotalsVariance({ state, invoiceId, openText, acceptedText, note, canAccept }) {
-    const [opened, setOpened] = useState(false);
-    const accepted = state === "accepted";
-    return (
-        <div
-            className={`mt-2 rounded border px-3 py-2 text-sm ${
-                accepted ? "border-green-300 bg-green-50 text-green-800" : "border-red-300 bg-red-50 text-red-700"
-            }`}
-        >
-            <p>
-                {accepted ? acceptedText : openText}
-                {canAccept && !accepted && !opened && (
-                    <button type="button" onClick={() => setOpened(true)} className="ml-2 text-xs text-zinc-600 underline">
-                        {ACCEPTANCE_COPY.open}
-                    </button>
-                )}
-            </p>
-            <AcceptanceNote note={note} />
-            {canAccept && !accepted && opened && (
-                <AcceptForm invoiceId={invoiceId} kind="totals" itemRecordIds={[]} onCancel={() => setOpened(false)} />
-            )}
-        </div>
     );
 }
 
