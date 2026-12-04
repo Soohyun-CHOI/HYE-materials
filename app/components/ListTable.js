@@ -95,7 +95,9 @@ export const TABLE_ROW_LINK = "after:absolute after:inset-0";
  * with the title's top, as 1d draws it since 2026-10-16 (#538), where it was centered on the
  * title's line, 2 higher, until then.
  *
- * TWO CONTROLS IN ONE HEAD STAND 12 APART (1a, #519): the job's chip and `Add items`.
+ * A HEAD'S CONTROLS STAND 8 APART, 0b's Gap within a cluster (1a, 1l; #566): `Catalog`, `Export`
+ * and the registration's opener. 1a drew 12 between the job's chip and the opener from #519 until
+ * the chip moved to the band.
  *
  * A HEAD WITH NO BAR OVER IT IS AT LEAST A 36 CONTROL'S LINE TALL (1a, #519), whatever it holds,
  * since it holds at the top of the list's one scroll and the column head holds under it at that
@@ -108,11 +110,11 @@ export const TABLE_ROW_LINK = "after:absolute after:inset-0";
  * `fill` IS A LIST ON FILL'S HEAD (1l, #538): the column's whole width rather than the measure.
  *
  * `stacked` IS A CATEGORY'S OWN HEAD SINCE #540 (1c, 1d, 1e): its controls in a column at the
- * head's right, `Add items` — or its room — centered on the title's line (Invoices 0b.9) and the
- * sort 8 under it (0b.7), and the column head 20 under the caption and 8 under the sort, whichever
- * stands lower, so the rows start in one place with the sort and without it (0b.8). From #540 the
- * column stood at the head's foot, as tall as the title and its caption, the sort 14 over the
- * column head, until the files of 2026-11-17 (#670).
+ * head's right, the registration's opener — or its room — centered on the title's line (Invoices
+ * 0b.9) and the sort 8 under it (0b.7), and the column head 20 under the caption and 8 under the
+ * sort, whichever stands lower, so the rows start in one place with the sort and without it
+ * (0b.8). From #540 the column stood at the head's foot, as tall as the title and its caption,
+ * the sort 14 over the column head, until the files of 2026-11-17 (#670).
  */
 export function ListHeader({ title, count, noun, caption, underBreadcrumb = false, fill = false, stacked = false, children }) {
     return (

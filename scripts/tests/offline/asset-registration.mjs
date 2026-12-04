@@ -86,11 +86,12 @@ import {
     readRegistration,
     readRegistrationAccount,
     REGISTRATION_SENT_KEY,
+    registrationHeading,
     registrationJobs,
     searchedIn,
 } from "../../../lib/assetRegistration.js";
 import { ASSET_JOB_COPY, assignedJobsFor, chosenJobId } from "../../../lib/assetJob.js";
-import { walkDetails } from "../../../lib/assetCategory.js";
+import { ASSET_TYPE_VALUES, walkDetails } from "../../../lib/assetCategory.js";
 import { assetListScope } from "../../../lib/assetListView.js";
 import { ALL_JOBS, assetCategoryPath } from "../../../lib/assetRoutes.js";
 import { createInBatches } from "../../../lib/airtableBatch.js";
@@ -315,9 +316,31 @@ export async function run({ check, assert, log }) {
         ""
     );
     // THE DESIGN'S WORDS, BY VALUE (#455, #456), AND THE ACT'S VERB `add` (#485). The title
-    // is also the list's and a category's page's opener, so the three are one string; the submit
+    // is also the opener of the page that opens it, so the two are one string; the submit
     // names what it adds.
-    check("the title, which both openers that begin a registration say", ASSET_REGISTRATION_COPY.heading, "Add items");
+    //
+    // AND SINCE #737 WHAT IT ADDS: both types on no kind — the list's opener and its dialog
+    // (1a, 1b) — and a kind's own type on its page (1d `Add tools`, 1d2 `Add equipment`), one
+    // judgment for both, `registrationHeading`. `Add items` on every page from #519 until then.
+    check("the title and the opener on no kind, the list's, say both types", registrationHeading(null), "Add equipment & tools");
+    check("  and the same with nothing handed", registrationHeading(), "Add equipment & tools");
+    check("  on a kind whose type is Tool", registrationHeading({ id: "rec1", itemName: "Drill", level1: "Tool" }), "Add tools");
+    check("  on a kind whose type is Equipment", registrationHeading({ id: "rec2", itemName: "Generator", level1: "Equipment" }), "Add equipment");
+    // A kind with no type the catalog offers takes no registration (`listRecording`), so its
+    // answer is one no page draws: the list's, and never a throw or `undefined`.
+    check(
+        "  and on a kind whose type the catalog does not offer, the list's: none, empty, another, another case, an object's own key, not a string",
+        [{}, { level1: "" }, { level1: "Vehicle" }, { level1: "tool" }, { level1: "constructor" }, { level1: ["Tool"] }].map((kind) => registrationHeading(kind)).join(" | "),
+        Array(6).fill("Add equipment & tools").join(" | ")
+    );
+    // EVERY TYPE THE CATALOG OFFERS HAS WORDS OF ITS OWN, AND NO OTHER WORD IS KEYED: the keys
+    // against `Level 1`'s own list, so a type added to the base is a failing check here rather
+    // than a kind's page saying both types.
+    check(
+        "  every type the catalog offers has words of its own, and nothing else does",
+        Object.keys(ASSET_REGISTRATION_COPY.typeHeading).sort().join(", "),
+        [...ASSET_TYPE_VALUES].sort().join(", ")
+    );
     // THE FIRST STEP HAS NO LINE UNDER THE TITLE (1b, #520), and the way back from the second is
     // 1b's `Back` — `Change`, the sign-in steps' word on that line, from #507.
     check("  no line under it while the dialog picks, and no `Change`", ["intro", "changeName"].filter((key) => key in ASSET_REGISTRATION_COPY).join(", "), "");
@@ -952,6 +975,8 @@ export async function run({ check, assert, log }) {
             address: null,
             gate: null,
             opener: null,
+            openerSays: null,
+            titleSays: "none",
             formUnder: "nothing",
             nameField: [],
             commitment: null,
@@ -1039,6 +1064,8 @@ export async function run({ check, assert, log }) {
             if (n.type === "JSXOpeningElement" && n.name?.name === "DialogFrame") {
                 const attribute = (name) => n.attributes.find((a) => a.name?.name === name)?.value?.expression;
                 facts.submitsThrough = nameOf(attribute("onSubmit") ?? {});
+                // The title (#737): the expression it says, which the opener's words must be too.
+                facts.titleSays = text(attribute("title")) || "none";
                 const subtitle = attribute("subtitle");
                 facts.subtitle = summarize(subtitle?.type === "Identifier" ? declared(subtitle.name) : subtitle);
                 // The frame's build (#520): 0l's 480 for a dialog that searches, held at 1b's 490
@@ -1175,6 +1202,9 @@ export async function run({ check, assert, log }) {
             if (n.type === "FunctionDeclaration" && n.id?.name === "RegistrationDialog")
                 walk(n, (inner) => {
                     if (!facts.opener && inner.type === "JSXOpeningElement" && inner.name?.name === "Button") facts.opener = `Button ${attributesOf(inner)}`;
+                    // What that opener says (#737), the expression its words are.
+                    if (!facts.openerSays && inner.type === "JSXElement" && inner.openingElement.name?.name === "Button")
+                        facts.openerSays = text(inner.children.find((child) => child.type === "JSXExpressionContainer")?.expression) || "none";
                     if (inner.type === "LogicalExpression" && inner.right?.type === "JSXElement" && inner.right.openingElement.name?.name === "RegistrationForm")
                         facts.formUnder = text(inner.left);
                 });
@@ -1381,6 +1411,14 @@ export async function run({ check, assert, log }) {
         // In the look its opener asks for (#463): an empty list's second opener is secondary.
         "Button variant: variant, onClick: registration.start | no gate | nothing"
     );
+    // THE OPENER AND THE TITLE SAY ONE ANSWER, ASKED OF THE KIND THE DIALOG OPENS ON (#737): both
+    // `registrationHeading(category)`, so no page hands an opener words and the two cannot part.
+    // Until #737 the opener said the `opener` its page handed and the title `COPY.heading`.
+    check(
+        "  its opener and its title say what is added, both asked of the kind it opens on (#737)",
+        `${dialog.openerSays} | ${dialog.titleSays}`,
+        "registrationHeading(category) | registrationHeading(category)"
+    );
     check(
         "and it is open only while the address is the one it was opened at",
         `${dialog.openWhile} where address = ${dialog.address}`,
@@ -1430,7 +1468,7 @@ export async function run({ check, assert, log }) {
                 "  const submit = (event) => { startTransition(() => formAction(new FormData(event.currentTarget))); const reading = readRegistration({}, []);" +
                 ' if (step === "name") { const found = findCatalogName(catalog, { typed }); setPicked(found); }' +
                 " if (!reading.registration) { setGuarded(reading); return; } };\n" +
-                "  return <DialogFrame onSubmit={submit} subtitle={COPY.intro}><form action={formAction}>{said?.error}{said?.assetIds}" +
+                "  return <DialogFrame onSubmit={submit} title={COPY.heading} subtitle={COPY.intro}><form action={formAction}>{said?.error}{said?.assetIds}" +
                 '{step === "name" ? <><DialogSearch results={tools.map((x) => ({ label: x.itemName }))} /><FilterChip label={CATALOG.levelLabel.level1} onChange={setFilters} /></> : null}' +
                 '{false ? <input type="hidden" name="categoryRecordId" value={category.id} /> : <Choice name="categoryRecordId" />}' +
                 "{details.levels.filter(() => true).map(({ level }) => <Field label={level}><Choice options={[]} /></Field>)}" +
@@ -1471,6 +1509,11 @@ export async function run({ check, assert, log }) {
         "  an opener drawn disabled behind a gate, and a form drawn under it, are seen (#610)",
         `${plantedDialog.opener} | ${plantedDialog.gate} | ${plantedDialog.formUnder}`,
         "Button disabled | canRegister === false → Button disabled | canRegister"
+    );
+    check(
+        "  an opener saying the words its page handed, and a title saying one key whatever the kind, are seen (#737)",
+        `${plantedDialog.openerSays} | ${plantedDialog.titleSays}`,
+        "opener | COPY.heading"
     );
     check(
         "  and a dialog that stays open over a moved address is seen",

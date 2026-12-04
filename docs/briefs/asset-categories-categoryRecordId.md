@@ -1,7 +1,7 @@
 # Item detail
 
 Route: `/asset-categories/[categoryRecordId]`
-Design: Tools 1d and 1c, on Invoices 0b and 0i.
+Design: Tools 1d, 1d2 and 1c, on Invoices 0b and 0i.
 Who reaches it: anyone signed in, with no Role and no Job gate. What a reader DOES
 here is a site manager's: adding items, on the list's own job or on all jobs, to a
 kind neither discontinued nor set aside for a level, and selecting and printing

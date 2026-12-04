@@ -12,7 +12,7 @@ import {
 } from "@/lib/assetListView";
 import { registrationCatalog } from "@/lib/assetCategory";
 import { ASSET_CATALOG_COPY } from "@/lib/assetCatalog";
-import { ASSET_REGISTRATION_COPY, registrationJobs } from "@/lib/assetRegistration";
+import { registrationJobs } from "@/lib/assetRegistration";
 import { ASSET_CATALOG_PATH } from "@/lib/assetRoutes";
 import { withOpsLabel } from "@/lib/airtableOps";
 import { ButtonLink } from "@/app/components/Controls";
@@ -108,7 +108,7 @@ export const metadata = { title: COPY.heading };
  * #566 until #617 it stood the band's 46 lower.
  *
  * THE OFFICE IS OFFERED THE CATALOG (1a, #527): `Catalog`, a faced action led by a book since #566
- * where it was bordered, in the head 12 before `Export` or `Add items`, in every state the list
+ * where it was bordered, in the head 8 before `Export` or the registration's opener, in every state the list
  * takes. The office is asked through `requireAdmin`, the gate the catalog's page and its actions
  * ask — one read, since a render reads the person once — and nothing here reads the flag itself
  * (`offline/site-manager.mjs`).
@@ -154,9 +154,10 @@ async function renderCategoriesPage({ searchParams }) {
     // while the list is on all of them (#548).
     const choosable = scope.jobs.length > 1 ? scope.jobs.map(({ id, jobCode }) => ({ id, jobCode })) : null;
 
-    // The control that opens the registration dialog, carrying that dialog's own title so
-    // the two cannot drift (#338). It is in the list's head rather than under it because a
-    // reader with no assets yet needs it most, and it opens on no kind (#456). What it picks
+    // The control that opens the registration dialog, which says that dialog's own title so
+    // the two cannot drift (#338) — both types, since it opens on no kind (#456, #737), and the
+    // dialog's to say (`registrationHeading`), so nothing here hands it words. It is in the list's
+    // head rather than under it because a reader with no assets yet needs it most. What it picks
     // from is the whole catalog, whatever the job (#509, #507): a kind is the company's, and
     // one off this job, or with nothing under it yet, is still one to add to. Its job starts on
     // the one the list stands on when that is one of the reader's own (#565) — none on all of
@@ -173,7 +174,6 @@ async function renderCategoriesPage({ searchParams }) {
     // there, where React asked a key of them and warned on every load of the list without one —
     // the registration's opener alone did, measured for a reader the catalog's is not drawn for.
     const registration = {
-        opener: ASSET_REGISTRATION_COPY.heading,
         jobs: registrationJobs(user, allJobs).map(({ id, jobCode, jobName }) => ({ id, jobCode, jobName })),
         listJobId: scope.job?.id ?? null,
         catalog: registrationCatalog(categories),

@@ -1,7 +1,7 @@
-# Add items
+# Add equipment & tools
 
 Opens from: `/asset-categories` and `/asset-categories/[categoryRecordId]`, as a dialog over the page that opens it.
-Design: Tools 1b and 1c, on Invoices 0l.
+Design: Tools 1b, 1c, 1d and 1d2, on Invoices 0l.
 Who reaches it: a site manager holding an open job, from a list standing on one of
 their own open jobs or on all jobs (`lib/assetListView.js:listRecording`); nobody else
 is drawn a control that opens it — not on another job's list, not on a closed job's,
@@ -78,8 +78,9 @@ nothing, since it says who made a model and not which.
   is said by its code and its name, listed by code.
 
 **The submission names what it will add by its count**
-(`ASSET_REGISTRATION_COPY.submit`), and the heading while the count is one a
-submission would refuse.
+(`ASSET_REGISTRATION_COPY.submit`), and the act alone while the count is one a
+submission would refuse. It says `item` whatever the kind, since `equipment` takes
+no count.
 
 **What it reads:** nothing of its own. The catalog it picks from is the category
 list's read already in hand, and the jobs are the page's. A registration writes its
@@ -142,7 +143,10 @@ or the type, or any category. It is not a refusal: the first step refuses nothin
 **Every control that opens this dialog takes its words from
 `ASSET_REGISTRATION_COPY`** — the category list's and a category's own, which begin a
 registration, and a shortfall's, which finishes one at the count it names — so none
-can drift from the dialog it opens.
+can drift from the dialog it opens. **The two that begin one, and the title, say what
+is added by one answer** (`lib/assetRegistration.js:registrationHeading`): both types
+where it opens on no kind (`ASSET_REGISTRATION_COPY.heading`), and the kind's own type
+where it opens on one, a shortfall's title too (`ASSET_REGISTRATION_COPY.typeHeading`).
 
 **The act is `add` on screen and `register` in the code** (`naming.md`); no string an
 asset screen renders says registration.

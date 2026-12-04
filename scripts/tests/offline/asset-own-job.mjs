@@ -6,7 +6,7 @@
 // every item, and a check-out or a check-in asked which of their jobs it was on and could move the
 // item there. The rule has one judgment, `lib/assetJob.js:recordsOn`, and four places it reaches:
 // the asset page's plan, the three actions behind its controls on a fresh read, a list's
-// `Add items` and label boxes, and the label read. Each could be written apart from the others and
+// registration opener and label boxes, and the label read. Each could be written apart from the others and
 // drift without anything failing, so this file holds them to the one answer.
 //
 // SO IT HOLDS FOUR THINGS:

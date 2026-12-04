@@ -16,7 +16,7 @@ import {
     listRecording,
 } from "@/lib/assetListView";
 import { itemCountOf, registrationCatalog } from "@/lib/assetCategory";
-import { ASSET_REGISTRATION_COPY, readRegistrationAccount, registrationJobs } from "@/lib/assetRegistration";
+import { readRegistrationAccount, registrationJobs } from "@/lib/assetRegistration";
 import { LIST_SORTS, assetCategoriesPath, readSort } from "@/lib/assetRoutes";
 import { FILTERED_LISTS, axesFor } from "@/lib/listFilters";
 import { withOpsLabel } from "@/lib/airtableOps";
@@ -290,14 +290,15 @@ async function renderCategoryPage({ params, searchParams }) {
     // The dialog on this kind (#507): the row as the page read it, and the catalog it may pick
     // from, which is this row alone — a row the catalog no longer offers draws no opener and no
     // offer at all (`listRecording`, #620) — so each level its second step asks has this row's
-    // value already chosen (#514).
-    const opened = { id: category.id, itemName: category.itemName };
+    // value already chosen (#514). Its type goes with it, which every opener here and the dialog's
+    // title say by (`registrationHeading`, #737): `Add tools` or `Add equipment`.
+    const opened = { id: category.id, itemName: category.itemName, level1: category.level1 };
     const catalog = registrationCatalog([category]);
-    const registration = { opener: ASSET_REGISTRATION_COPY.heading, jobs: registrableJobs, listJobId, category: opened, catalog };
+    const registration = { jobs: registrableJobs, listJobId, category: opened, catalog };
     // THE JOB THE LIST STANDS ON, FIRST IN THE LINE UNDER THE TITLE (1d, Invoices 0m.14, #710): its
     // code, or `All jobs` on every job, as 1d writes it — off the job list already read.
     const listedJob = scope.allJobs ? ALL_JOBS_LABEL : (scope.job?.jobCode ?? null);
-    // The head's controls stand in a column at its right (1c, 1d, 1e; #540): `Add items` for a site
+    // The head's controls stand in a column at its right (1c, 1d, 1e; #540): the opener for a site
     // manager, or its room for anybody else since #617 and on a kind the catalog no longer offers since
     // #620, centered on the title's line, and 8 under it, while the list has rows to order, the sort —
     // pulled out past the content's edge by its own room, so its chevron meets it, 8 over the column

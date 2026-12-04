@@ -1,5 +1,6 @@
 // The asset screens never say `register`, say `create` only where it is named (#455, #485),
-// say `tool` only in the axis's own name (#519), and end a one-line notice without a period (#667).
+// say `tool` only in the axis's own name and an opener's (#519, #737), and end a one-line notice
+// without a period (#667).
 //
 // AND SINCE #667 THE PERIOD. The files of 2026-11-17 end a title, a label and a one-line notice
 // bare and a sentence under them with a period, so a one-sentence string an asset screen renders
@@ -50,6 +51,12 @@
 // of it — `Equipment & Tools` and `Go to Equipment & Tools`, the one place the site's word
 // stands (#513).
 //
+// AND SINCE #737 THE OPENERS' WORDS. The button that opens the registration dialog, and its
+// title, name what is added — `Add equipment & tools` on the list, `Add tools` or `Add equipment`
+// on a kind by its type — so the site's word stands there too, said whole. Each is excused as
+// `registrationHeading` answers it and only whole: the word beside one is caught, and the
+// count's button and the empty lists' sentences still say `item`.
+//
 // AND SINCE #655 THE COLLECTOR READS A COPY KEY WHOSE VALUE IS ANOTHER CONSTANT'S KEY, which is
 // how `/[...address]` came to list its way to the list: `ASSET_LIST_COPY.goToTools` is
 // `ASSET_COPY.goToTools`, and that page names the first constant alone. This holds the reading
@@ -61,14 +68,14 @@
 
 import { stringsForRoute, stringsInFile } from "../../screen-strings.mjs";
 import { ASSET_ROUTES } from "../../../lib/assetRoutes.js";
-import { ASSET_REGISTRATION_COPY } from "../../../lib/assetRegistration.js";
+import { ASSET_REGISTRATION_COPY, registrationHeading } from "../../../lib/assetRegistration.js";
 import { ASSET_LIST_COPY } from "../../../lib/assetListView.js";
 import { ASSET_COPY } from "../../../lib/assetView.js";
-import { ASSET_CATEGORY_COPY } from "../../../lib/assetCategory.js";
+import { ASSET_CATEGORY_COPY, ASSET_TYPE_VALUES } from "../../../lib/assetCategory.js";
 import { ASSET_TRANSITION_COPY } from "../../../lib/assetTransition.js";
 import { isMain, standalone } from "./_harness.mjs";
 
-export const title = "The asset screens never say `register`, say `create` only where it is named, say `tool` only in the axis's name, and end a one-line notice bare (#455, #485, #519, #667)";
+export const title = "The asset screens never say `register`, say `create` only where it is named, say `tool` only in the axis's name and an opener's, and end a one-line notice bare (#455, #485, #519, #667, #737)";
 
 /** The verb the design replaced, in every form a sentence takes it. */
 const REGISTER = /regist/i;
@@ -141,8 +148,14 @@ const unnamedPeriod = (strings) => strings.filter((s) => oneSentenceWithPeriod(S
 /** The noun #519 replaced, as a word in either number. */
 const TOOL = /\btools?\b/i;
 
-/** Whether a string says `tool` anywhere but in the axis's own name, which is taken out first. */
-const saysTool = (text) => TOOL.test(String(text).split(ASSET_LIST_COPY.heading).join(""));
+/** The words opening the registration dialog (#737): the list's, and each type's on a kind's page. */
+const OPENER_WORDS = new Set([registrationHeading(null), ...ASSET_TYPE_VALUES.map((level1) => registrationHeading({ level1 }))]);
+
+/**
+ * Whether a string says `tool` anywhere but in the axis's own name, which is taken out first,
+ * and in an opener's words, said whole.
+ */
+const saysTool = (text) => !OPENER_WORDS.has(String(text)) && TOOL.test(String(text).split(ASSET_LIST_COPY.heading).join(""));
 
 /** The strings saying `create` that `STILL_CREATE` does not name. */
 const unnamedCreate = (strings) => strings.filter((s) => CREATE.test(s.text) && !STILL_CREATE.has(s.text));
@@ -235,7 +248,7 @@ export function run({ check, assert, log }) {
 
     // ── 3: the noun ─────────────────────────────────────────────────────────
     log("");
-    log("no string an asset screen renders says tool, the axis's own name aside (#519):");
+    log("no string an asset screen renders says tool, the axis's own name and an opener's aside (#519, #737):");
     for (const route of ROUTES) {
         const said = stringsForRoute(route).strings.filter((s) => saysTool(s.text));
         check(
@@ -309,14 +322,16 @@ export function run({ check, assert, log }) {
             list.includes(ASSET_REGISTRATION_COPY.back)
     );
     // The noun's matcher, on what the screens said until #519 and on what they say now — the
-    // axis's name, in a sentence and alone, passing.
-    for (const planted of ["Add tools", "Add 1 tool", "Tool ID", "Retire this tool", "No tools yet", "Tool not found", "QR label for this tool"])
+    // axis's name, in a sentence and alone, and an opener's words, passing.
+    for (const planted of ["Add 1 tool", "Add 3 tools", "Tool ID", "Retire this tool", "No tools yet", "Tool not found", "QR label for this tool"])
         assert(`  the noun matcher catches ${JSON.stringify(planted)}`, saysTool(planted));
-    for (const passed of ["Add items", "Item ID", "Retire this item", ASSET_LIST_COPY.heading, ASSET_COPY.goToTools, "Toolbox"])
+    for (const passed of ["Add 1 item", "Item ID", "Retire this item", ASSET_LIST_COPY.heading, ASSET_COPY.goToTools, "Toolbox", "Add equipment & tools", "Add tools"])
         assert(`  and passes ${JSON.stringify(passed)}`, !saysTool(passed));
     assert("  but catches the word beside the axis's name", saysTool(`${ASSET_LIST_COPY.heading} tools`));
+    assert("  and beside an opener's words, which pass only whole (#737)", saysTool(`${registrationHeading(null)} here`) && saysTool(`${registrationHeading({ level1: "Tool" })} now`));
     const landing = stringsForRoute("/asset-categories/[categoryRecordId]").strings.map((s) => s.text);
     assert("  and the pieces of a builder on the page a registration lands on", landing.some((t) => t.includes("couldn't be added")));
+    assert("  and every opener's words on a kind's page, so each word excused is one a screen says (#737)", [...OPENER_WORDS].every((words) => landing.includes(words)));
     assert(`  ${total} strings read across ${ROUTES.length} screens`, total > 100);
 }
 

@@ -17,6 +17,7 @@ import {
     readQuantity,
     readRegistration,
     REGISTRATION_SENT_KEY,
+    registrationHeading,
     searchedIn,
 } from "@/lib/assetRegistration";
 import { matchedPart } from "@/lib/assetTransition";
@@ -115,6 +116,13 @@ function markSent() {
  * of these beside the head's, `variant` its one difference — since a list with nothing in it
  * is where the reader who needs the dialog most is looking.
  *
+ * EVERY OPENER AND THE TITLE SAY WHAT IS ADDED, BY THE KIND THE DIALOG OPENS ON (#737):
+ * `registrationHeading` of the `category` handed here — both types on none, a kind's own type on
+ * one — so an opener, the dialog it opens and the shortfall's dialog read one answer, and no page
+ * hands the words. The title stays the list's while its first step picks a name, as 1b draws it:
+ * what it names is where the dialog was opened. Until #737 each page handed the opener
+ * `ASSET_REGISTRATION_COPY.heading` and the title read the same key, `Add items` on every page.
+ *
  * EVERY OPENER IS DRAWN WHERE THE READER MAY USE IT AND NOWHERE ELSE, SO NONE IS EVER DISABLED
  * (#610). Each page draws this under `lib/assetListView.js:listRecording`'s `adds`: a site
  * manager on the list's job, or on all jobs one holding a job (`canRegisterAssets`) — and on a
@@ -163,13 +171,13 @@ function markSent() {
  * while it is open, because a modal dialog leaves the page behind it inert. Each opening
  * starts from what the opener hands over, and not from what the last one was left holding.
  */
-export default function RegistrationDialog({ opener, variant = "filled", jobs, listJobId, category = null, catalog = [], quantity }) {
+export default function RegistrationDialog({ variant = "filled", jobs, listJobId, category = null, catalog = [], quantity }) {
     const registration = useRegistrationOpening();
 
     return (
         <>
             <Button variant={variant} onClick={registration.start}>
-                {opener}
+                {registrationHeading(category)}
             </Button>
             <RegistrationForm
                 key={registration.opening}
@@ -212,7 +220,8 @@ export function useRegistrationOpening() {
  *
  * `catalog` is the rows a registration may pick (`registrationCatalog`) — every one on the
  * list's dialog, and on a category's own page that category alone while the catalog offers it.
- * `category` is the row a page opened it on, which skips the first step. `listJobId` is the
+ * `category` is the row a page opened it on, which skips the first step and whose type its title
+ * says (`registrationHeading`, #737) — its `id`, `itemName` and `level1`. `listJobId` is the
  * Job record id of the job the list it opens over stands on, and nothing on all of a reader's
  * jobs (#565).
  */
@@ -370,7 +379,7 @@ export function RegistrationForm({ open, onClose, jobs, listJobId, category, cat
     );
 
     return (
-        <DialogFrame open={open} onClose={onClose} busy={pending} title={COPY.heading} subtitle={subtitle} onSubmit={submit} wide fixed={!category}>
+        <DialogFrame open={open} onClose={onClose} busy={pending} title={registrationHeading(category)} subtitle={subtitle} onSubmit={submit} wide fixed={!category}>
             {step === "name" ? (
                 <DialogSearch
                     label={COPY.searchLabel}
