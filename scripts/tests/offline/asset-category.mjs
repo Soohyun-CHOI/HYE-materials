@@ -359,9 +359,9 @@ export function run({ check, assert, log }) {
     );
     check("  the separator a path is said with, `lib/materialCategory.js`' own", ASSET_PATH_SEPARATOR, " > ");
     check(
-        "the expression `Item Name` computes: the name and the size, a comma and the maker, the part number in parentheses",
+        "the expression `Item Name` computes: the name and the size, a comma and the maker's name through its lookup (#714), the part number in parentheses",
         ITEM_NAME_FORMULA,
-        'TRIM(TRIM(TRIM({Level 3}) & " " & TRIM({Size})) & IF(AND(TRIM(TRIM({Level 3}) & " " & TRIM({Size})), TRIM({Maker})), ", ") & TRIM({Maker}) & IF(TRIM({Part Number}), " (" & TRIM({Part Number}) & ")"))'
+        'TRIM(TRIM(TRIM({Level 3}) & " " & TRIM({Size})) & IF(AND(TRIM(TRIM({Level 3}) & " " & TRIM({Size})), TRIM(ARRAYJOIN({Maker Name}, ""))), ", ") & TRIM(ARRAYJOIN({Maker Name}, "")) & IF(TRIM({Part Number}), " (" & TRIM({Part Number}) & ")"))'
     );
     // ITS JAVASCRIPT TWIN, ON EVERY SHAPE A ROW TAKES: each empty level leaves out what stands
     // before it — no maker, no comma; no part number, no parentheses — and a part number with no

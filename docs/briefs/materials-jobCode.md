@@ -15,7 +15,8 @@ now.
 
 - The job's code and name.
 - One row per material ordered, requested from GC, delivered, issued, sent or received
-  on the job, or on its way to it, by the material's name, size and maker, with four figures in its
+  on the job, or on its way to it, by the material's name, size and maker — a catalog material's
+  name, which carries them (#722) — with four figures in its
   unit: `Ordered`, `Delivered`, `Issued`, `In stock`. Each row opens the material's
   page on this job.
 - **Ordered** counts every order raised on the job that was not withdrawn, signed or

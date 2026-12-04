@@ -14,7 +14,9 @@
 // something else:
 //   1. An object literal or pattern with a `size` key has a `maker` key, and one with
 //      a `Size` key — a record write — a `Maker` key.
-//   2. A file reading `record.get("Size")` reads `record.get("Maker")` as often.
+//   2. A file reading `record.get("Size")` reads the maker as often: `record.get("Maker")`,
+//      or since #714 `makerNameOf(...)`, where `Maker` is a link to `Makers` and its name a
+//      lookup beside it (`lib/maker.js`) — `.get("Maker")` reads a material's as record ids.
 //   3. An array holding an item's `.size` holds its `.maker` — the subtitle a price
 //      screen joins, the fallback key a delivery groups on.
 //   4. A screen with a `Size` column head, a `Size` placeholder, the order
@@ -64,11 +66,13 @@ function objectsMissingMaker(ast) {
     return { seen, missing };
 }
 
-/** `.get("Size")` and `.get("Maker")` calls in one tree. */
+/** `.get("Size")` calls in one tree, and the maker's reads: `.get("Maker")` and `makerNameOf(...)` (#714). */
 function fieldReads(ast) {
     const reads = { Size: 0, Maker: 0 };
     walk(ast, (node) => {
-        if (node.type !== "CallExpression" || node.callee?.property?.name !== "get") return;
+        if (node.type !== "CallExpression") return;
+        if (node.callee?.type === "Identifier" && node.callee.name === "makerNameOf") reads.Maker++;
+        if (node.callee?.property?.name !== "get") return;
         const name = node.arguments[0]?.value;
         if (name in reads) reads[name]++;
     });
@@ -179,6 +183,11 @@ export function run({ check, assert, log }) {
         "  and the counter tells them apart",
         JSON.stringify(fieldReads(parseSource(`x = { size: r.get("Size"), maker: r.get("Size") };`, "<planted>").ast)),
         JSON.stringify({ Size: 2, Maker: 0 })
+    );
+    check(
+        "  and counts a maker read through its lookup as one (#714)",
+        JSON.stringify(fieldReads(parseSource(`x = { size: r.get("Size"), maker: makerNameOf(r.fields), unit: r.get("Unit") };`, "<planted>").ast)),
+        JSON.stringify({ Size: 1, Maker: 1 })
     );
 
     log("");

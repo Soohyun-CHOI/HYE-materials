@@ -15,7 +15,8 @@ that no longer matches what is there?
 
 ## What it always carries
 
-- The material's name, size and maker, and the job's code.
+- The material's name, size and maker — a catalog material's name, which carries
+  them (#722) — and the job's code.
 - **Ordered** on the job, in its unit — the same figure as the job's list — and, once
   some of it is requested from GC, how it splits between orders and requests
   (`PO 80 + requested from GC 40`).

@@ -7,7 +7,7 @@ import { getAllJobs } from "@/lib/airtable/jobs";
 import { getUsersByRecordIds } from "@/lib/airtable/users";
 import { getGcsByRecordIds } from "@/lib/airtable/gcs";
 import { GC_FURNISHED_COPY, GC_REQUEST_COPY, deliveryGc, gcRequestActivityWords, isGcFurnished } from "@/lib/gcRequest";
-import { itemLabel } from "@/lib/materialIdentity";
+import { materialNameOf } from "@/lib/materialIdentity";
 import {
     INVENTORY_COPY,
     activityWords,
@@ -148,7 +148,7 @@ async function renderJobMaterialPage({ params }) {
             <Link href={inventoryPath(job.jobCode)} className="text-sm underline">
                 {COPY.back(job.jobCode)}
             </Link>
-            <h1 className="mt-4 text-2xl font-semibold">{itemLabel(material)}</h1>
+            <h1 className="mt-4 text-2xl font-semibold">{materialNameOf(material)}</h1>
             <p className="mt-1 text-sm text-zinc-600">{job.jobCode}</p>
             <p className="mt-4 text-sm">
                 {GC_REQUEST_COPY.ordered(stock.ordered, unit)}

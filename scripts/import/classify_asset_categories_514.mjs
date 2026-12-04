@@ -62,6 +62,13 @@
 // is a hand step due — after `keep_asset_class_552.mjs` has kept its values in a ledger — and a
 // base still holding it does not match the spec. Its name is that script's plan's alone.
 //
+// AND SINCE #714 IT CHECKS THE MAKER'S LINK. `Maker` links one row of `Makers` and `Maker Name`
+// looks its name up, both `add_makers_714.mjs`'s to make and fill, which renames the typed text
+// `Maker (typed)` first; so on a base where `Maker` is still text it names that script and counts
+// it due, and holds `Item Name`'s expression back until the lookup it reads exists. The link's
+// one-record toggle and the typed field's deletion are hand steps, the second only once the
+// production deployment reading the link is ready on that base (`lib/maker.js`).
+//
 // IT WRITES NO RECORD, SO IT KEEPS NO LEDGER. What it changes is schema, each step printed as
 // it is made; the demo catalog #514 rewrote is `scripts/demo/seed_asset_catalog_514.mjs`'s,
 // which carries its own way back.
@@ -97,6 +104,7 @@ import {
     readCategoryGroups,
 } from "../../lib/assetCategory.js";
 import { resolveAirtableBase } from "../../lib/airtableBase.js";
+import { MAKER_FIELD, MAKER_NAME_FIELD } from "../../lib/maker.js";
 import { CLASS_FIELD, DELETE_STEP, classFieldOf } from "./keep_asset_class_552_plan.mjs";
 import { INVERSE_DESCRIPTION, INVERSE_NAME, LINK_DESCRIPTION, SINGLE_LINK_STEP } from "./link_category_groups_539_plan.mjs";
 
@@ -108,6 +116,21 @@ const NAME_FIELD = "Item Name";
 
 /** The types and categories the catalog files under (#528). */
 const GROUPS_TABLE = "Asset Category Groups";
+
+/** Who makes an item (#714), one row per maker, which a row links through `Maker`. */
+const MAKERS_TABLE = "Makers";
+
+/** The maker as typed until #714, kept beside the link until the hand deletes it. */
+const TYPED_MAKER = "Maker (typed)";
+
+/** What makes the maker's link and lookup and links every row (#714). */
+const MAKERS_SCRIPT = "scripts/import/ran/add_makers_714.mjs --asset-categories --apply";
+
+/** The hand step that holds a row to one maker, the Metadata API refusing to (#714). */
+const MAKER_SINGLE_STEP = `In ${TABLE_NAME}, open ${MAKER_FIELD}'s settings, turn off "Allow linking to multiple records", and save.`;
+
+/** The hand step that takes the typed maker off once nothing reads it (#714). */
+const TYPED_MAKER_STEP = `delete ${TYPED_MAKER} in Airtable once the production deployment holding #714 is ready on this base — nothing reads it.`;
 
 /**
  * The two renames, by field id, in the order they must run: `Level 2` out of the way first.
@@ -130,7 +153,7 @@ const TABLE_DESCRIPTION =
     "The asset categories (#507; Tools until #513): one row per kind, named by its path in six levels (#514) — " +
     "Level 1 the type, Equipment or Tool, and Level 2 the category, a field of work such as machining or welding, " +
     "both read from the group the row is filed under, Category Group (#539); Level 3 the name; then Size, Maker " +
-    "and Part Number, which a row leaves empty where they do not apply. " +
+    "— a row of Makers since #714 — and Part Number, which a row leaves empty where they do not apply. " +
     "Leave an empty level empty: N/A, -, None and the like read as values, and a row holding one " +
     "is not offered. The office keeps it here and on the app's Catalog page (#527), the one place the app writes a " +
     "row of it: a registration picks a row and writes assets under it. One path is one kind; two rows naming one path are one choice, and only the first is " +
@@ -144,18 +167,20 @@ const NAME_DESCRIPTION =
     "scripts/import/classify_asset_categories_514.mjs; edit it there.";
 
 /**
- * The eight fields, as the base should hold them once this has run: the six a path is, in the
- * order a path says them, the mark #527 added after them, and the link #539 files a row by. The
- * class stood after the path from #507 until #552. The first two are lookups of the group's own
- * two fields through that link (`lookup`), each a hand conversion of the field it was typed as
- * (`typedAs`); the link is `link_category_groups_539.mjs`'s (`link`), which this checks and does
- * not make.
+ * The nine fields, as the base should hold them once this has run: the six a path is, in the
+ * order a path says them, with the maker's name beside its link (#714), the mark #527 added after
+ * them, and the link #539 files a row by. The class stood after the path from #507 until #552.
+ * The first two are lookups of the group's own two fields through that link (`lookup`), each a
+ * hand conversion of the field it was typed as (`typedAs`). The two links are made by other
+ * scripts (`link.madeBy`), which this checks and does not make: `Category Group` by
+ * `link_category_groups_539.mjs`, and `Maker` with `Maker Name` by `add_makers_714.mjs`, before
+ * which `Maker` is typed text (`link.typedAs`).
  */
 const FIELDS = [
     {
         name: ASSET_CATEGORY_FIELDS.level1,
         type: "multipleLookupValues",
-        lookup: ASSET_CATEGORY_FIELDS.level1,
+        lookup: { through: CATEGORY_GROUP_FIELD, from: GROUPS_TABLE, field: ASSET_CATEGORY_FIELDS.level1 },
         typedAs: "singleSelect",
         description:
             "The type, the catalog's first level (#514), said Type on screen: Equipment or Tool, looked up from the " +
@@ -166,7 +191,7 @@ const FIELDS = [
     {
         name: ASSET_CATEGORY_FIELDS.level2,
         type: "multipleLookupValues",
-        lookup: ASSET_CATEGORY_FIELDS.level2,
+        lookup: { through: CATEGORY_GROUP_FIELD, from: GROUPS_TABLE, field: ASSET_CATEGORY_FIELDS.level2 },
         typedAs: "singleLineText",
         description:
             "The category, the catalog's second level, said Category on screen: a field of work such as machining or " +
@@ -191,10 +216,22 @@ const FIELDS = [
     },
     {
         name: ASSET_CATEGORY_FIELDS.maker,
-        type: "singleLineText",
+        type: "multipleRecordLinks",
+        link: { table: MAKERS_TABLE, typedAs: "singleLineText", madeBy: MAKERS_SCRIPT, single: MAKER_SINGLE_STEP },
         description:
-            "The maker, said Maker on screen (#514), and what follows Item Name's comma. Leave it empty for a " +
-            "generic kind: a generic row beside rows by a maker is what lets a registration leave the maker empty.",
+            "The maker, said Maker on screen (#514): a link to one row of Makers since #714, read through Maker Name, " +
+            "which follows Item Name's comma. Leave it empty for a generic kind: a generic row beside rows by a maker is " +
+            "what lets a registration leave the maker empty. The Catalog page links the maker typed, finding its row " +
+            "by name or making it.",
+    },
+    {
+        name: MAKER_NAME_FIELD,
+        type: "multipleLookupValues",
+        lookup: { through: MAKER_FIELD, from: MAKERS_TABLE, field: MAKER_NAME_FIELD },
+        madeBy: MAKERS_SCRIPT,
+        description:
+            "The maker's name, looked up from Maker (#714): what Item Name and every screen read. Correct a maker's " +
+            "spelling in Makers and every row linking it follows.",
     },
     {
         name: ASSET_CATEGORY_FIELDS.partNumber,
@@ -215,7 +252,7 @@ const FIELDS = [
     {
         name: CATEGORY_GROUP_FIELD,
         type: "multipleRecordLinks",
-        link: true,
+        link: { table: GROUPS_TABLE, madeBy: "scripts/import/ran/link_category_groups_539.mjs --apply", single: SINGLE_LINK_STEP },
         description: LINK_DESCRIPTION,
     },
 ];
@@ -348,16 +385,23 @@ function categoryOf(record) {
     };
 }
 
-/** Whether a lookup is the group's own field of its name, through the link (#539). */
-function looksUp(live, spec, table, groupsTable) {
-    const link = table.fields.find((f) => f.name === CATEGORY_GROUP_FIELD);
-    const source = groupsTable?.fields.find((f) => f.name === spec.lookup);
+/**
+ * Whether a lookup reads the far table's field it names through the link it names — a group's
+ * own field through `Category Group` (#539), a maker's name through `Maker` (#714). `sources`
+ * holds the far tables by name.
+ */
+function looksUp(live, spec, table, sources) {
+    const link = table.fields.find((f) => f.name === spec.lookup.through);
+    const source = sources[spec.lookup.from]?.fields.find((f) => f.name === spec.lookup.field);
     return live?.type === spec.type && Boolean(link) && Boolean(source) && live.options?.recordLinkFieldId === link.id && live.options?.fieldIdInLinkedTable === source.id;
 }
 
+/** What a lookup reads, as a line says it. */
+const lookupOf = (spec) => `${spec.lookup.through}'s ${spec.lookup.field}`;
+
 /** The hand step that turns a typed level into its lookup (#539). */
 const conversionStep = (spec) =>
-    `In ${TABLE_NAME}, open ${spec.name}'s settings and make it a Lookup of ${CATEGORY_GROUP_FIELD}'s ${spec.lookup} — ` +
+    `In ${TABLE_NAME}, open ${spec.name}'s settings and make it a Lookup of ${lookupOf(spec)} — ` +
     `once link_category_groups_539.mjs reports every row linked, since the conversion replaces every typed value.`;
 
 /** A row of `Asset Category Groups` in the shape lib/assetCategory.js reads, from a REST record. */
@@ -440,30 +484,35 @@ async function main() {
     // --- the fields a row of six levels needs, and the link that files it ---
     log("\nthe fields a row of six levels needs, and the link that files it (#539):");
     let groupsTable = await air.table(GROUPS_TABLE);
+    const sources = { [GROUPS_TABLE]: groupsTable, [MAKERS_TABLE]: await air.table(MAKERS_TABLE) };
     for (const spec of FIELDS) {
         const live = table.fields.find((f) => f.name === spec.name);
-        // The link is the link script's to make and fill, and its one-record toggle a hand step.
+        // A link is another script's to make and fill, and its one-record toggle a hand step.
         if (spec.link) {
-            if (!live) {
+            if (!live || live.type === spec.link.typedAs) {
                 due++;
-                log(`  [STEP]   ${spec.name} is missing: scripts/import/ran/link_category_groups_539.mjs --apply makes it and links every row`);
-            } else if (live.type !== spec.type || live.options?.linkedTableId !== groupsTable?.id) {
-                log(`  ${spec.name} is a ${live.type} to ${live.options?.linkedTableId ?? "nothing"}, not a link to ${GROUPS_TABLE} — stopping.`);
+                log(`  [STEP]   ${spec.name} is ${live ? `still a ${live.type}` : "missing"}: ${spec.link.madeBy} makes it and links every row`);
+            } else if (live.type !== spec.type || live.options?.linkedTableId !== sources[spec.link.table]?.id) {
+                log(`  ${spec.name} is a ${live.type} to ${live.options?.linkedTableId ?? "nothing"}, not a link to ${spec.link.table} — stopping.`);
                 return finish(air, 1, "a field is in the way");
             } else if (live.options?.prefersSingleRecordLink !== true) {
                 due++;
-                log(`  [HAND]   ${SINGLE_LINK_STEP}`);
-            } else log(`  [SKIP]   ${spec.name} (${live.id}) links one ${GROUPS_TABLE} row`);
+                log(`  [HAND]   ${spec.link.single}`);
+            } else log(`  [SKIP]   ${spec.name} (${live.id}) links one ${spec.link.table} row`);
             continue;
         }
-        // A level the group gives is converted by hand from the field it was typed as.
+        // A level the group gives is converted by hand from the field it was typed as; the
+        // maker's name is made with its link (#714).
         if (spec.lookup) {
-            if (looksUp(live, spec, table, groupsTable)) log(`  [SKIP]   ${spec.name} (${live.id}) looks up ${CATEGORY_GROUP_FIELD}'s ${spec.lookup}`);
-            else if (live?.type === spec.typedAs) {
+            if (looksUp(live, spec, table, sources)) log(`  [SKIP]   ${spec.name} (${live.id}) looks up ${lookupOf(spec)}`);
+            else if (spec.typedAs && live?.type === spec.typedAs) {
                 due++;
                 log(`  [HAND]   ${conversionStep(spec)}`);
+            } else if (spec.madeBy && !live) {
+                due++;
+                log(`  [STEP]   ${spec.name} is missing: ${spec.madeBy} makes it`);
             } else {
-                log(`  ${spec.name} is ${live ? `a ${live.type}` : "missing"}, neither typed as a ${spec.typedAs} nor a lookup of ${CATEGORY_GROUP_FIELD}'s ${spec.lookup} — stopping.`);
+                log(`  ${spec.name} is ${live ? `a ${live.type}` : "missing"}, not a lookup of ${lookupOf(spec)} — stopping.`);
                 return finish(air, 1, "a field is in the way");
             }
             continue;
@@ -489,12 +538,21 @@ async function main() {
         due++;
         log(`  [HAND]   ${CLASS_FIELD.name} stands, and nothing reads it: ${DELETE_STEP}`);
     } else log(`  [GONE]   ${CLASS_FIELD.name}, which #552 took off the catalog`);
+    // The maker as typed until #714: a hand step while it stands, the same way.
+    if (table.fields.some((f) => f.name === TYPED_MAKER)) {
+        due++;
+        log(`  [HAND]   ${TYPED_MAKER} stands: ${TYPED_MAKER_STEP}`);
+    } else if (table.fields.some((f) => f.name === MAKER_FIELD && f.type === "multipleRecordLinks")) log(`  [GONE]   ${TYPED_MAKER}, which #714 replaced with the link`);
     if (apply) table = await air.table();
 
     // --- the formula and the words ------------------------------------------
     log(`\n${NAME_FIELD}'s expression and the descriptions:`);
     if (byName(table, nameField.options?.formula) === ITEM_NAME_FORMULA) {
         log(`  its expression is already ${ITEM_NAME_FORMULA}`);
+    } else if (!table.fields.some((f) => f.name === MAKER_NAME_FIELD)) {
+        // The expression reads the maker's lookup, which the API refuses to name before it exists.
+        due++;
+        log(`  [WAIT]   its expression reads ${MAKER_NAME_FIELD}, which ${MAKERS_SCRIPT} makes first`);
     } else if (!apply) {
         due++;
         log(`  [WOULD]  PATCH its expression to ${ITEM_NAME_FORMULA}`);
@@ -507,8 +565,14 @@ async function main() {
     // Descriptions are synced, not only set on create: the base's copy is the one somebody
     // reads while typing into the cell (create_material_categories_354.mjs has the reason). A
     // field a dry run has not made yet has none to compare, and a level still typed keeps the
-    // words it has until its hand step makes the lookup they describe (#539).
-    const described = [[NAME_FIELD, NAME_DESCRIPTION], ...FIELDS.filter((f) => !f.lookup || looksUp(table.fields.find((each) => each.name === f.name), f, table, groupsTable)).map((f) => [f.name, f.description])];
+    // words it has until its hand step makes the lookup they describe (#539), as a maker still
+    // typed does until its link is made (#714).
+    const shaped = (f) => {
+        const live = table.fields.find((each) => each.name === f.name);
+        if (f.lookup) return looksUp(live, f, table, sources);
+        return !f.link || live?.type === f.type;
+    };
+    const described = [[NAME_FIELD, NAME_DESCRIPTION], ...FIELDS.filter(shaped).map((f) => [f.name, f.description])];
     for (const [name, description] of described) {
         const live = table.fields.find((f) => f.name === name);
         if (!live || (live.description ?? "") === description) continue;
@@ -590,6 +654,7 @@ async function main() {
     log(`\nverifying against the base it wrote:`);
     table = await air.table();
     const groupsLive = await air.table(GROUPS_TABLE);
+    const sourcesLive = { [GROUPS_TABLE]: groupsLive, [MAKERS_TABLE]: await air.table(MAKERS_TABLE) };
     const failures = [];
     const field = (name) => table.fields.find((f) => f.name === name);
     if (field(NAME_FIELD)?.type !== "formula") failures.push(`${NAME_FIELD} is ${field(NAME_FIELD)?.type}, not a formula`);
@@ -601,16 +666,17 @@ async function main() {
         if (!live) failures.push(`${spec.name} is missing`);
         else if (live.type !== spec.type) failures.push(`${spec.name} is ${live.type}, not ${spec.type}`);
         else if (spec.options && choiceList(live) !== choiceList(spec)) failures.push(`${spec.name}'s choices are ${choiceList(live)}, not ${choiceList(spec)}`);
-        else if (spec.lookup && !looksUp(live, spec, table, groupsLive)) failures.push(`${spec.name} is not a lookup of ${GROUPS_TABLE}.${spec.lookup} through ${CATEGORY_GROUP_FIELD}`);
-        else if (spec.link && live.options?.linkedTableId !== groupsLive?.id) failures.push(`${spec.name} does not link ${GROUPS_TABLE}`);
-        else if (spec.link && live.options?.prefersSingleRecordLink !== true) failures.push(`${spec.name} allows several records — ${SINGLE_LINK_STEP}`);
+        else if (spec.lookup && !looksUp(live, spec, table, sourcesLive)) failures.push(`${spec.name} is not a lookup of ${spec.lookup.from}.${spec.lookup.field} through ${spec.lookup.through}`);
+        else if (spec.link && live.options?.linkedTableId !== sourcesLive[spec.link.table]?.id) failures.push(`${spec.name} does not link ${spec.link.table}`);
+        else if (spec.link && live.options?.prefersSingleRecordLink !== true) failures.push(`${spec.name} allows several records — ${spec.link.single}`);
     }
     if (classFieldOf(table).field) failures.push(`${CLASS_FIELD.name} still stands — ${DELETE_STEP}`);
+    if (field(TYPED_MAKER)) failures.push(`${TYPED_MAKER} still stands — ${TYPED_MAKER_STEP}`);
     for (const rename of RENAMES) {
         if (field(rename.to)?.id !== rename.id) failures.push(`${rename.to} is ${field(rename.to)?.id ?? "missing"}, not ${rename.id}, the field it was renamed from`);
     }
 
-    const records = await air.listRecords(table.id, [NAME_FIELD, ...Object.values(ASSET_CATEGORY_FIELDS), DISCONTINUED_FIELD, CATEGORY_GROUP_FIELD]);
+    const records = await air.listRecords(table.id, [NAME_FIELD, ...Object.values(ASSET_CATEGORY_FIELDS), MAKER_NAME_FIELD, DISCONTINUED_FIELD, CATEGORY_GROUP_FIELD]);
     const categories = records.map(categoryOf);
     for (const category of categories) {
         const expected = composeItemName(category);
@@ -668,7 +734,7 @@ async function main() {
         for (const line of failures) log(`    ${line}`);
         return finish(air, 1, "the base does not match the spec");
     }
-    log(`  the fields, the type's choices, no class, the expression, the link and its two lookups and every name match, every row is filed under one group, and every type and category a registration offers is a group.`);
+    log(`  the fields, the type's choices, no class and no typed maker, the expression, the two links and their three lookups and every name match, every row is filed under one group, and every type and category a registration offers is a group.`);
     return finish(air, 0, "the base matches the spec");
 }
 

@@ -27,7 +27,8 @@ elsewhere, and this records it.
   - **A number the GC has** lists the materials it stands for under the field, labeled
     `Test GC's number for`: each by its line, its part number where it has one
     (`Part # NU-8`) and its unit — one product from several makers is one number for
-    several materials (#725). The one alone starts picked; several start on
+    several materials (#725), and a catalog material's line is its name, which ends on
+    its part number, so its option says that once (#722). The one alone starts picked; several start on
     `Select a material…`, and the reader picks the one the GC was asked for. Nothing else
     about the material is asked. The list's last option, `Another material…`, names a
     material the number does not stand for yet through the catalog, as below, and the

@@ -42,7 +42,10 @@ export const ORDER = [
     // The item axis. Prices before materials: a price row is keyed on a material and
     // a vendor, so clearing the cache first leaves nothing pointing at a gap. A GC's
     // numbers (#699) are keyed on a material and a GC the same way, and are written by the
-    // requests and deliveries cleared above.
+    // requests and deliveries cleared above. SINCE #722 BOTH TABLES HOLD THE MATERIALS CATALOG
+    // TOO — 3,955 materials and Samsung C&T's numbers for 2,024 of them — which only
+    // `scripts/import/ran/load_material_catalog_722.mjs` puts back, from Soo's file, which is in no
+    // folder of this repository. A wipe takes them with the rest; nothing here tells them apart.
     TABLES.GC_MATERIAL_CODES,
     TABLES.MATERIAL_PRICES,
     TABLES.MATERIALS,
@@ -106,6 +109,10 @@ export const KEPT = [
     // #699's GCs: added and linked to a job by the office in Airtable, a hand edit in no
     // file, and no script in this directory makes one — so reference data, as the catalog is.
     TABLES.GCS,
+    // #714's makers: linked from `Asset Categories`, kept above, as well as from `Materials`, so
+    // emptying the table would clear the maker off every catalog row; and a maker the office or
+    // the materials catalog's load (#722) spelled is in no file here.
+    TABLES.MAKERS,
 ];
 
 /**
