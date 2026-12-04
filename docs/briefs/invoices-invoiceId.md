@@ -130,11 +130,12 @@ not say what stands in its place, nothing does — no empty box, no placeholder,
 no reserved space.
 
 **When the reader is an Admin:** an `Edit` link beside the heading, an `Accept` control
-beside each price variance nobody has accepted, `Ask site` and
+beside each price variance nobody has accepted and `Reopen` beside each one accepted
+(#666), `Ask site` and
 `Raise with vendor` beside a variance waiting on neither (#672), an `Edit payment`
 control in the `Payment` section, and a delete button at the foot of the page behind a
 top border. For everyone else none of them exists, and no disabled control marks where
-they were. **Only `Accept` and `Edit payment` edit in place**; `Ask site` and
+they were. **Only `Accept` and `Edit payment` edit in place**; `Reopen`, `Ask site` and
 `Raise with vendor` act in one press, and the other two open another screen and a
 confirmation.
 
@@ -354,6 +355,16 @@ the site raises, or by a corrected invoice from the vendor, and has no `Accept`.
 the invoice, who accepted it, the day and why: `Accepted by {name} · {day} — {reason}`.
 **What the office decided about an invoice is a fact of the invoice**, of the grade
 payment is, so the line is not behind the control; only `Accept` is the Admin's.
+
+**When an Admin presses `Reopen` beside an accepted variance (#666):** it is open again at
+once — red, its figures, `Accept` and `Raise with vendor` beside it for an Admin — with
+`Reopened by {name} · {day}` under it, for every reader. One press and no reason: the
+acceptance is taken back, not a new decision made, and the variance waits to be accepted
+again with a reason or settled. **`Reopen` is there the moment an acceptance lands**, so
+undoing one made by mistake and reopening one accepted long ago are the same control. A
+mark `Raise with vendor` left, which the acceptance ended, does not come back; the office
+raises it again if it still stands. The open variance is in the amber prompt and the
+payment check again, and red on the order's page.
 
 **When an edit moves what an accepted variance was accepted on:** it is open again — red,
 `Accept` beside it for an Admin — with `Reopened · {day} — the figures it was accepted

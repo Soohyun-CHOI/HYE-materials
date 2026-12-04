@@ -346,14 +346,13 @@ async function renderInvoiceDetailPage({ params }) {
     const file = invoice.file?.[0];
 
     // #648 — what each mark says beside its badge: who accepted it, when and why, or when it
-    // was reopened. Resolved here with the name, so the Client Component draws words and a
-    // day, and nobody's record reaches the browser.
+    // was reopened, and since #666 by whom where an Admin took the acceptance back. Resolved
+    // here with the name, so the Client Component draws words and a day, and nobody's record
+    // reaches the browser; the person is one the log's batch above has read.
     const noteFor = (kind, rowIds, state) => {
         const note = varianceNote(invoiceVarianceLog, kind, rowIds, state);
         if (!note) return null;
-        return note.kind === "accepted"
-            ? { ...note, byName: userName(personById.get(note.by)) || null }
-            : note;
+        return "by" in note ? { ...note, byName: userName(personById.get(note.by)) || null } : note;
     };
     // #672 — what each price or quantity variance waits on, and what the reader may do about it:
     // `lib/varianceWait.js` decides, from the log this page already read, each item's
@@ -1001,11 +1000,13 @@ async function renderInvoiceDetailPage({ params }) {
                 RATHER THAN ASSUMED. This carried a `key` on the record's payment values
                 first, on the reasoning that a save changes the props and a changed key
                 remounts the section closed. It does close — and it closes with the key
-                removed too, because `updatePaidAction` REDIRECTS, and a redirect from a
-                Server Action replaces the segment rather than re-rendering it in place,
-                so the Client Component remounts whatever its key says. Read in a browser
-                both ways, including a save that changed nothing. The key went rather
-                than stay with a comment explaining a property it did not have.
+                removed too, because `updatePaidAction` REDIRECTS, and Next hands that
+                redirect to `RedirectBoundary` through the component holding the action,
+                which here is the section itself, still drawn, so it remounts whatever
+                its key says (a holder the new page no longer draws remounts nothing,
+                #666). Read in a browser both ways, including a save that changed
+                nothing. The key went rather than stay with a comment explaining a
+                property it did not have.
 
                 ONE PROP CARRIES THE PAYMENT SINCE #318. It was `paid` and `paidDate`,
                 a flag and a date that could disagree; the flag is gone from the base

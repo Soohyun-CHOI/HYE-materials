@@ -7,7 +7,7 @@ import Instant from "@/app/components/Instant";
 import { DAY_FORMAT } from "@/lib/format";
 import { ACCEPTANCE_COPY, VARIANCE_COPY, isAcceptableKind } from "@/lib/variance";
 import { VARIANCE_WAIT_COPY } from "@/lib/varianceWait";
-import { acceptVarianceAction, askSiteAction, declineSiteAskAction, raiseWithVendorAction } from "./actions";
+import { acceptVarianceAction, askSiteAction, declineSiteAskAction, raiseWithVendorAction, reopenVarianceAction } from "./actions";
 
 // AN INVOICE'S VARIANCE AND, FOR AN ADMIN, THE CONTROL THAT ACCEPTS IT (#648).
 //
@@ -20,9 +20,15 @@ import { acceptVarianceAction, askSiteAction, declineSiteAskAction, raiseWithVen
 // side and nothing on the other. Only the `Accept` button and its form are behind it.
 //
 // THE FORM OPENS WHERE THE MARK IS, `Edit payment`'s shape: the opener goes while it is open,
-// `Cancel` closes it, and a save closes it because the action redirects and the segment is
-// replaced. `Reason` is not `required`: the action refuses a blank one — and one of spaces,
-// which the attribute would let through — in the app's own words, inside the form.
+// `Cancel` closes it, and a save closes it by taking its control away — the variance reads
+// accepted. The segment is NOT replaced: Next rejects the action's promise with the redirect so
+// that `RedirectBoundary` remounts what is under it, and that reaches the boundary only through a
+// component still drawn, which `AcceptForm` is not once the new page lands. So this mark keeps
+// its state across the press, and since #666 closes a form whose control has gone as it draws,
+// or `Reopen` pressed straight after `Accept` brings the reason form back open in place of
+// `Accept` and `Raise with vendor` (read in a browser). `Reason` is not `required`: the action
+// refuses a blank one — and one of spaces, which the attribute would let through — in the app's
+// own words, inside the form.
 //
 // A REFUSED REASON TAKES THE CARET BACK (#522's rule, `useRefusalFocus`). The submit is disabled
 // while the action runs, which drops focus to the page, so the refusal would leave the reader
@@ -37,6 +43,12 @@ import { acceptVarianceAction, askSiteAction, declineSiteAskAction, raiseWithVen
 // `Ask site` and `Raise with vendor` are one press each — nothing is typed — and `Decline`,
 // the site's answer, opens the reason form `Accept` does. Every control arrives decided as
 // `waits.controls`: the page knows who the reader is, and each action asks again.
+//
+// #666 — `Reopen` BESIDE AN ACCEPTED BADGE, behind `canAccept` as `Accept` is: one press, no
+// reason, the one-press form `Ask site` uses. It is there the moment an acceptance lands, since
+// the action's redirect draws the accepted badge with it, so undoing an acceptance made by
+// mistake and reopening one accepted long ago are the same control. The line under a badge an
+// Admin opened again names them, `Reopened by {name} · {day}`, in `Accepted by`'s shape.
 
 /**
  * The badge, the line under it, and the control — for an item's price or quantity variance.
@@ -51,7 +63,15 @@ export function VarianceMark({ kind, state, invoiceId, itemRecordIds, note, canA
     // #672 — a price variance, open: a quantity variance is not accepted, and since #673 the
     // totals are not a variance this marks.
     const acceptable = !accepted && isAcceptableKind(kind);
+    // #666 — the same kinds, accepted: what an Admin accepted, an Admin may take back.
+    const reopenable = accepted && isAcceptableKind(kind);
     const controls = waits?.controls ?? {};
+    // #666 — A FORM WHOSE CONTROL HAS GONE IS CLOSED, as the mark draws, so it does not come back
+    // open when the control does (the header says why the state outlives a press). `Decline`'s
+    // too: the ask it answers ends with it, and its `opened` would hide the office's controls.
+    if ((opened === "accept" && !(canAccept && acceptable)) || (opened === "decline" && !controls.decline)) {
+        setOpened(null);
+    }
     return (
         <>
             <span
@@ -69,6 +89,9 @@ export function VarianceMark({ kind, state, invoiceId, itemRecordIds, note, canA
                 <button type="button" onClick={() => setOpened("accept")} className="ml-1 text-xs text-zinc-500 underline">
                     {ACCEPTANCE_COPY.open}
                 </button>
+            )}
+            {canAccept && reopenable && (
+                <ReopenForm invoiceId={invoiceId} kind={kind} itemRecordIds={itemRecordIds} />
             )}
             {controls.askSite && !opened && (
                 <AskSiteForm invoiceId={invoiceId} itemRecordId={itemRecordIds[0]} />
@@ -171,12 +194,37 @@ function RaiseWithVendorForm({ invoiceId, kind, itemRecordId }) {
     );
 }
 
-/** A one-press form: its hidden fields, the button, and the refusal under it. */
-function PressFields({ state, formAction, pending, fields, label, pendingLabel }) {
+/**
+ * Taking an acceptance back (#666), one press: every member of the row, as `AcceptForm` sends
+ * them, since an acceptance was made on all of them at once.
+ */
+function ReopenForm({ invoiceId, kind, itemRecordIds }) {
+    const [state, formAction, pending] = useActionState(reopenVarianceAction, null);
+    return (
+        <PressFields
+            state={state}
+            formAction={formAction}
+            pending={pending}
+            fields={{ invoiceId, kind }}
+            itemRecordIds={itemRecordIds}
+            label={ACCEPTANCE_COPY.reopen}
+            pendingLabel={ACCEPTANCE_COPY.reopening}
+        />
+    );
+}
+
+/**
+ * A one-press form: its hidden fields, the button, and the refusal under it. `itemRecordIds`, for
+ * a press on a row's every member, `ReasonFields`' own.
+ */
+function PressFields({ state, formAction, pending, fields, itemRecordIds = [], label, pendingLabel }) {
     return (
         <form action={formAction} className="inline">
             {Object.entries(fields).map(([name, value]) => (
                 <input key={name} type="hidden" name={name} value={value ?? ""} />
+            ))}
+            {itemRecordIds.map((id) => (
+                <input key={id} type="hidden" name="invoiceItemId" value={id} />
             ))}
             <button type="submit" disabled={pending} className="ml-1 text-xs text-zinc-500 underline disabled:opacity-50">
                 {pending ? pendingLabel : label}
@@ -191,16 +239,16 @@ function PressFields({ state, formAction, pending, fields, label, pendingLabel }
 }
 
 /**
- * Who accepted it, when and why — or, for a variance open again, when it was reopened. The day
- * is the reader's own, as `Recorded by` draws it. `byName` is resolved on the server by
- * `lib/userName.js`, an em dash where the row names nobody.
+ * Who accepted it, when and why — or, for a variance open again, when it was reopened, and who
+ * reopened it where an Admin did (#666). The day is the reader's own, as `Recorded by` draws it.
+ * `byName` is resolved on the server by `lib/userName.js`, an em dash where the row names nobody.
  */
 function AcceptanceNote({ note }) {
     if (!note) return null;
-    if (note.kind === "accepted") {
+    if (note.kind === "accepted" || note.kind === "undone") {
         return (
             <span className="block text-xs text-zinc-500">
-                {ACCEPTANCE_COPY.acceptedBy} {note.byName || "—"}
+                {note.kind === "accepted" ? ACCEPTANCE_COPY.acceptedBy : ACCEPTANCE_COPY.reopenedBy} {note.byName || "—"}
                 {note.at && (
                     <>
                         {" "}
