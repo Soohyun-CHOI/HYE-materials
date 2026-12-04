@@ -66,14 +66,12 @@ const invoice = ({
     invoiceId = "HYE-INV-260716-03",
     code = "V-118",
     issueDate = "2026-07-16",
-    variance = false,
     paidDate = null,
 } = {}) => ({
     id,
     invoiceId,
     vendorInvoiceCode: code,
     issueDate,
-    totalsDiffer: variance,
     paidDate,
 });
 
@@ -317,11 +315,10 @@ export function run({ check, assert, log }) {
             invoiceItem({ id: "recII2", ordered: "recPOI_B" }),
             invoiceItem({ id: "recII3", ordered: "recPOI_C" }),
         ],
-        invoices: [invoice({ paidDate: "2026-08-14", variance: true })],
+        invoices: [invoice({ paidDate: "2026-08-14" })],
     });
     check("three charges, one entry", paidTwice.length, 1);
     check("  carrying one `paid`", [paidTwice[0]?.paid].filter(Boolean).length, 1);
-    check("  and one header variance", [paidTwice[0]?.totalsDiffer].filter(Boolean).length, 1);
     check("  while the three charges survive as three", paidTwice[0]?.charges.length, 3);
 
     // -----------------------------------------------------------------------

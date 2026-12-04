@@ -44,22 +44,22 @@ import { getInvoiceVarianceLogEntries } from "@/lib/airtable/invoiceVarianceLog"
 // #382 — the first name, which is what a screen REPORTING a person prints. The
 // delivery detail's `Recorded by` line takes it from here for the same reason.
 import { userName } from "@/lib/userName";
+// #673 — why the totals differ, where an invoice was saved with them differing.
+import { TOTALS_REASON_COPY, totalsExplanation } from "@/lib/invoiceTotals";
 import { DAY_FORMAT, formatUSD } from "@/lib/format";
 import Instant from "@/app/components/Instant";
 // #179 — the variance kinds are named in one place, beside the predicates that set
 // them; #623 gave them the design's names.
 import {
-    ACCEPTANCE_COPY,
     ITEM_VARIANCE_KINDS,
     PAYMENT_CHECK_COPY,
     VARIANCE_COPY,
     openVariances,
     varianceNote,
-    varianceState,
 } from "@/lib/variance";
 import { withOpsLabel } from "@/lib/airtableOps";
 import PaymentSection from "./PaymentSection";
-import { TotalsVariance, VarianceMark } from "./VarianceAcceptance";
+import { VarianceMark } from "./VarianceAcceptance";
 import DeleteInvoiceButton from "./DeleteInvoiceButton";
 import RaiseRetroactiveButton from "./RaiseRetroactiveButton";
 
@@ -157,8 +157,8 @@ async function renderInvoiceDetailPage({ params }) {
     // #382 — the person who entered this invoice, read BESIDE the orders rather than
     // before the gate above: a reader who is refused the record pays nothing for a
     // name they will not see, and folding it into a round trip the page was already
-    // making costs no wall-clock time. One operation, and none at all on an invoice
-    // entered before the field existed.
+    // making costs no wall-clock time. One operation at most: none on an invoice entered
+    // before the field existed, and none where its reader entered it (#673).
     //
     // #648 — AND WHO ACCEPTED EACH VARIANCE, which is the one read this page can add. The
     // `Invoice Variance Log` rows come off the ids the invoice already carries, in the same round trip
@@ -166,23 +166,35 @@ async function renderInvoiceDetailPage({ params }) {
     // — every invoice until an Admin accepts one. Where there are rows, the people they name
     // are read in ONE batch with the recorder rather than beside it, so the people cost the
     // one operation the recorder always did and the log is the only operation added.
+    //
+    // #673 — AND WHO GAVE THE REASON THE TOTALS DIFFER, read with the recorder: one `find` where
+    // the two are one person or there is no reason, one batched read where they are two, and
+    // inside the log's batch where there is a log. The reader is held already, so a person who
+    // is the reader is not read again. The line under the total adds an operation only on an
+    // invoice naming no recorder, and only where somebody other than its reader gave the reason:
+    // every invoice the app has entered since #382 names one.
     const logIds = invoice.invoiceVarianceLog || [];
     const recorderId = invoice.recordedBy?.[0] ?? null;
-    const [poRecords, invoiceVarianceLog, recorderAlone] = await Promise.all([
+    const explanation = totalsExplanation(invoice);
+    const notReader = (id) => Boolean(id) && id !== user.id;
+    const ownIds = [...new Set([recorderId, explanation?.by].filter(notReader))];
+    const [poRecords, invoiceVarianceLog, ownPeople] = await Promise.all([
         Promise.all(poRecordIds.map((id) => getPOByRecordId(id))),
         getInvoiceVarianceLogEntries(logIds),
-        logIds.length === 0 && recorderId ? getUserByRecordId(recorderId) : null,
+        logIds.length > 0 || ownIds.length === 0
+            ? null
+            : ownIds.length === 1
+              ? getUserByRecordId(ownIds[0]).then((person) => (person ? [person] : []))
+              : getUsersByRecordIds(ownIds),
     ]);
-    const peopleIds = [recorderId, ...invoiceVarianceLog.flatMap((e) => e.recordedBy)].filter(Boolean);
+    const peopleIds = [...ownIds, ...invoiceVarianceLog.flatMap((e) => e.recordedBy)].filter(notReader);
     const people =
         logIds.length === 0
-            ? recorderAlone
-                ? [recorderAlone]
-                : []
+            ? ownPeople ?? []
             : peopleIds.length > 0
               ? await getUsersByRecordIds([...new Set(peopleIds)])
               : [];
-    const personById = new Map(people.map((p) => [p.id, p]));
+    const personById = new Map([[user.id, user], ...people.map((p) => [p.id, p])]);
     const recorder = recorderId ? personById.get(recorderId) ?? null : null;
 
     // Issue #166 — the delivery side of this invoice, as the three-way match reads it
@@ -398,11 +410,6 @@ async function renderInvoiceDetailPage({ params }) {
     const retroactiveOrders = new Map(
         raised.flatMap((pr) => (pr.purchaseOrders || []).map((id) => [id, PR_KIND_COPY.chip[prKind(pr)]]))
     );
-    const totalsState = varianceState(invoice, "totals");
-    const totalsFigures = [
-        formatUSD(invoice.invoiceTotal),
-        formatUSD(invoice.calculatedTotal ?? invoice.itemsSubtotal),
-    ];
 
     // #316 — the server's day, for the two judgments on this page that need one: the
     // payment's lateness and, since #640, how long the invoice has waited on a delivery.
@@ -420,7 +427,7 @@ async function renderInvoiceDetailPage({ params }) {
     // itemizes one, because customs duty is often invoiced separately, so a
     // blank Tariff means "no duty line on this invoice", not "$0.00 of duty";
     // showing "Tariff: $0.00" would wrongly assert the latter. Hiding the row
-    // doesn't affect Calculated Total: it's the Airtable formula (Items
+    // doesn't affect the sum: `Calculated Total` is the Airtable formula (Items
     // Subtotal + Shipping Fee + Tariff + Sales Tax, blank = 0), so an absent
     // Tariff contributes 0 whether or not the row is shown.
     //
@@ -438,6 +445,11 @@ async function renderInvoiceDetailPage({ params }) {
     // line". Nothing in the app currently stores that 0 — both forms coerce a
     // typed zero to blank — so the row is reachable today only from a hand edit
     // in Airtable, and the reading side is right either way.
+    //
+    // #673 — THE LAST ROW IS THE INVOICE TOTAL, the vendor's figure, and no `Calculated Total`
+    // row stands under it. A difference between the two is settled as the invoice is entered,
+    // so it is no reading to make here; where the invoice was saved with one, the line under
+    // the table says what the rows add up to and why.
     const summaryRows = [
         { label: "Items Subtotal", value: invoice.itemsSubtotal, strong: false },
         { label: "Shipping Fee", value: invoice.shippingFee, strong: false },
@@ -447,11 +459,7 @@ async function renderInvoiceDetailPage({ params }) {
         ...(invoice.salesTax != null
             ? [{ label: "Sales Tax", value: invoice.salesTax, strong: false }]
             : []),
-        {
-            label: "Calculated Total",
-            value: invoice.calculatedTotal ?? invoice.itemsSubtotal,
-            strong: true,
-        },
+        { label: "Invoice Total", value: invoice.invoiceTotal, strong: true },
     ];
 
     return (
@@ -769,28 +777,34 @@ async function renderInvoiceDetailPage({ params }) {
                         ))}
                     </tfoot>
                 </table>
-                {/* #179 — THE SAME LABEL THE LIST'S BADGE CARRIES, leading the
-                    sentence that states the two figures. One kind, one word, on the
-                    row a reader clicks and the page they land on.
+                {/* #673 — WHY THE TOTALS DIFFER, where the invoice was saved with them
+                    differing: what the rows above add up to, how far that is from the
+                    Invoice Total, and the reason with who chose it and when, in the shape
+                    of the notes under a variance. Neutral, as `Recorded by` is: it reports
+                    what was decided as the invoice was entered, and asks nothing.
 
-                    #330 PUT IT INSIDE THE BRANCH ABOVE, so it goes with the totals it
-                    is a reading of. This box compares the vendor's stated total
-                    against what the items add up to; with no items there is nothing
-                    they add up to, and the stored flag was computed when there were —
-                    so it would print a red disagreement about the vendor's arithmetic
-                    on a record whose own contents are missing. */}
-                {/* #648 — GREEN ONCE AN ADMIN HAS ACCEPTED IT, with who, when and why under
-                    it, and the same comparison after the accepted badge's words; red with an
-                    `Accept` beside it for an Admin until then. */}
-                {totalsState && (
-                    <TotalsVariance
-                        state={totalsState}
-                        invoiceId={invoice.invoiceId}
-                        openText={VARIANCE_COPY.totalsDetail(...totalsFigures)}
-                        acceptedText={ACCEPTANCE_COPY.totalsDetail(...totalsFigures)}
-                        note={noteFor("totals", [], totalsState)}
-                        canAccept={user.isAdmin}
-                    />
+                    INSIDE THE BRANCH ABOVE, as #330 put the totals box it replaces: with no
+                    items there is nothing the rows add up to. */}
+                {explanation && (
+                    <p className="mt-2 text-xs text-zinc-500">
+                        {TOTALS_REASON_COPY.detail({
+                            sum: formatUSD(explanation.sum),
+                            gap: formatUSD(explanation.gap),
+                            more: explanation.more,
+                        })}
+                        <span className="block">
+                            {TOTALS_REASON_COPY.explainedBy}{" "}
+                            {userName(personById.get(explanation.by)) || "—"}
+                            {explanation.at && (
+                                <>
+                                    {" "}
+                                    <span aria-hidden="true">·</span>{" "}
+                                    <Instant at={explanation.at} format={DAY_FORMAT} />
+                                </>
+                            )}{" "}
+                            — {explanation.reason}
+                        </span>
+                    </p>
                 )}
                 </>
                 )}
@@ -1010,7 +1024,7 @@ async function renderInvoiceDetailPage({ params }) {
                     paidDate={invoice.paidDate}
                     overdue={describeInvoiceOverdue(invoicePayment(invoice, today)).sentence}
                     outstanding={{
-                        variances: openVariances({ folded: varianceRows, invoice }),
+                        variances: openVariances({ folded: varianceRows }),
                         delivery:
                             asksDelivery && reconciliation.summary?.key === "awaiting-delivery"
                                 ? PAYMENT_CHECK_COPY.delivery(

@@ -43,6 +43,9 @@ import {
 } from "@/lib/invoiceSpread";
 // #665 — an item's split by PO, drawn as the edit form draws it.
 import InvoiceItemSplit from "../InvoiceItemSplit";
+// #673 — why the totals differ, asked under them while they do.
+import TotalsReason from "../TotalsReason";
+import { invoiceSum, refusesTotalsReason } from "@/lib/invoiceTotals";
 // #674 — pure, same category again: the words for an item no order stands behind, and an
 // invoice charging none, which the office records as it is.
 import { RETROACTIVE_COPY } from "@/lib/retroactiveRequest";
@@ -359,6 +362,9 @@ export default function InvoiceForm({ vendors, pos }) {
     // document. It was `amountDue` here, `vendorStatedTotal` in this state and
     // `Vendor's Stated Total` on the label until then.
     const [invoiceTotal, setInvoiceTotal] = useState("");
+    // #673 — the reason the totals differ and what `Other` is, sent while the form asks.
+    const [totalsReason, setTotalsReason] = useState("");
+    const [totalsReasonNotes, setTotalsReasonNotes] = useState("");
     // Issue #187 — what the user TYPED, which is not what the field shows.
     // The displayed `shippingFee` is derived below from this and the flag
     // underneath it, and this half is read only once that flag is true —
@@ -1167,23 +1173,27 @@ export default function InvoiceForm({ vendors, pos }) {
     // preview read low, and a reader comparing it against the vendor's document
     // then sees a disagreement the vendor did not cause — the same shape as the
     // Airtable formula missing the term, one layer up.
-    const calculatedTotal =
-        itemsTotal +
-        (parseFloat(shippingFee) || 0) +
-        (tariffEnabled ? parseFloat(tariff) || 0 : 0) +
-        (salesTaxEnabled ? parseFloat(salesTax) || 0 : 0);
-    // Issue #254 — THE JUDGMENT IS `lib/variance.js`'s, AND WHAT IS SHARED IS THE
-    // TOLERANCE RATHER THAN THE INPUTS. This read `> 0.01` (#57) while the flag
+    //
+    // #673 — THE SUM IS `lib/invoiceTotals.js:invoiceSum`, which `createInvoiceAction` judges the
+    // save with before its first write, so what this form asks a reason for and what the action
+    // refuses without one are one figure.
+    const calculatedTotal = invoiceSum({
+        itemsSubtotal: itemsTotal,
+        shippingFee: parseFloat(shippingFee),
+        tariff: tariffEnabled ? parseFloat(tariff) : 0,
+        salesTax: salesTaxEnabled ? parseFloat(salesTax) : 0,
+    });
+    // Issue #254 — THE JUDGMENT IS `lib/variance.js`'s, AND WHAT IS SHARED WITH THE
+    // STORED FLAG IS THE TOLERANCE RATHER THAN THE INPUTS. This read `> 0.01` (#57) while the flag
     // stored on the saved record needed five dollars or one percent (#15), so an
     // invoice could be warned about here and then carry no mark at all — which
     // reads as the discrepancy having been resolved.
     //
-    // THE SUM STAYS THIS FORM'S OWN and has to: there is no rollup in a browser,
-    // and the backend's figure is Airtable's `Calculated Total` re-read after the
-    // items are linked. The two cannot always see the same number, so passing
-    // this form's own two figures to the shared predicate is the whole of what
-    // one rule can mean here — `calculatedTotal` above is the same binding the
-    // label renders, so the warning and the preview cannot come apart.
+    // THE STORED FIGURE IS NOT THIS ONE: there is no rollup in a browser, and the
+    // flag is set off Airtable's `Calculated Total` re-read after the items are
+    // linked. What this form shares with the action is the sum of what was typed
+    // (`invoiceSum`, #673) and the tolerance — `calculatedTotal` above is the same
+    // binding the label renders, so the warning and the preview cannot come apart.
     // #623 — the comparison is made only once a figure is typed, and then it has one
     // of two answers: Totals differ, or Totals agree.
     const totalsCompared = invoiceTotal !== "" && !Number.isNaN(parseFloat(invoiceTotal));
@@ -2012,13 +2022,25 @@ export default function InvoiceForm({ vendors, pos }) {
                     form draws it: `Totals agree` where the warning would stand, once
                     an Invoice Total is typed. Neutral, because nothing is asked of
                     the reader; a stored invoice whose totals agree carries no mark. */}
+                {/* #673 — AND WHILE THEY DIFFER, WHY: the figures corrected, which takes
+                    this away, or a reason chosen, which the save writes with the invoice. */}
                 {totalsMismatch ? (
-                    <p className="mt-1 text-xs text-amber-700">
-                        {VARIANCE_COPY.totalsBeforeSaving(
-                            (parseFloat(invoiceTotal) || 0).toFixed(2),
-                            calculatedTotal.toFixed(2)
-                        )}
-                    </p>
+                    <>
+                        <p className="mt-1 text-xs text-amber-700">
+                            {VARIANCE_COPY.totalsBeforeSaving(
+                                (parseFloat(invoiceTotal) || 0).toFixed(2),
+                                calculatedTotal.toFixed(2)
+                            )}
+                        </p>
+                        <TotalsReason
+                            state={state}
+                            reason={totalsReason}
+                            onReason={setTotalsReason}
+                            notes={totalsReasonNotes}
+                            onNotes={setTotalsReasonNotes}
+                            fieldClass={fieldClass}
+                        />
+                    </>
                 ) : (
                     totalsCompared && (
                         <p className="mt-1 text-xs text-zinc-500">{VARIANCE_COPY.totalsAgree}</p>
@@ -2034,7 +2056,8 @@ export default function InvoiceForm({ vendors, pos }) {
         <>
         <div className={FORM_COLUMNS}>
         <form onSubmit={handleSubmit} className={`mt-6 space-y-8 ${FORM_COLUMN}`}>
-            {state?.error && (
+            {/* #673 — a refusal for want of a reason is drawn beside the reason instead. */}
+            {state?.error && !refusesTotalsReason(state) && (
                 <p className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
                     {state.error}
                 </p>

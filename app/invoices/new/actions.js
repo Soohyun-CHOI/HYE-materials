@@ -19,6 +19,7 @@ import { RETROACTIVE_COPY } from "@/lib/retroactiveRequest";
 import { CANONICAL_UNITS } from "@/lib/units";
 import { itemLabel } from "@/lib/materialIdentity";
 import { getSpreadOrderedItems } from "@/lib/invoiceSpread.server";
+import { TOTALS_REASON_FIELDS, invoiceSum, totalsReasonRefusal, totalsReasonWrite } from "@/lib/invoiceTotals";
 import {
     ITEM_PRECISION_COPY,
     checkTotalsDiffer,
@@ -40,6 +41,11 @@ export const createInvoiceAction = withAdminAction(
     () => ({ error: "Not authorized." }),
     createInvoiceHandler
 );
+
+/** `totalsReasonWrite`'s answer as `createInvoice` takes it: a reason carries who chose it. */
+function reasonWritten(write, userId) {
+    return write ? { ...write, byUserId: userId } : write;
+}
 
 async function createInvoiceHandler(prevState, formData) {
     // LABELED IN #231, AND THE SCOPE WRAPS THE WHOLE BODY RATHER THAN A CALL TO IT.
@@ -73,6 +79,9 @@ async function createInvoiceHandler(prevState, formData) {
         const jobId = formData.get("jobId") || "";
         const invoiceFileUrl = formData.get("invoiceFileUrl");
         const invoiceFileFilename = formData.get("invoiceFileFilename");
+        // #673 — why the totals differ, where they do: present once the form asked.
+        const totalsReason = String(formData.get(TOTALS_REASON_FIELDS.reason) || "");
+        const totalsReasonNotes = String(formData.get(TOTALS_REASON_FIELDS.notes) || "");
 
         if (!vendorId) return { error: "Select a Vendor." };
         if (!issueDate) return { error: "Issue Date is required." };
@@ -181,6 +190,26 @@ async function createInvoiceHandler(prevState, formData) {
                 }
             }
         }
+
+        // #673 — THE TOTALS, JUDGED ON WHAT WAS TYPED BEFORE ANYTHING IS READ: every item's
+        // quantity at its unit price — a split divides a quantity and never changes it — and the
+        // header's three terms, the sum the form showed (`lib/invoiceTotals.js`). Where it differs
+        // from the Invoice Total the save needs the figures corrected or a reason for them, and
+        // the refusal names the control for the form to take focus to (#522). `Totals Differ` is
+        // still set after the items are linked, off Airtable's own `Calculated Total`.
+        const calculatedTotal = invoiceSum({
+            itemsSubtotal: items.reduce((sum, item) => sum + parseFloat(item.qty) * parseFloat(item.unitPrice), 0),
+            shippingFee: parseFloat(shippingFee),
+            tariff: tariff ? parseFloat(tariff) : 0,
+            salesTax: salesTax ? parseFloat(salesTax) : 0,
+        });
+        const reasonRefusal = totalsReasonRefusal({
+            invoiceTotal: parseFloat(invoiceTotal),
+            calculatedTotal,
+            reason: totalsReason,
+            notes: totalsReasonNotes,
+        });
+        if (reasonRefusal) return reasonRefusal;
 
         // Issue #138 — the inverse of the withdraw predicate's no-linked-invoice
         // condition, and the reason that condition can be trusted: a withdrawn
@@ -314,6 +343,17 @@ async function createInvoiceHandler(prevState, formData) {
                 // nothing extra to undo: this is one field of one record.
                 recordedByUserId: user.id,
                 jobId: invoiceJobId,
+                // #673 — the reason the totals differ, by the person entering it, in the same
+                // create: an invoice never stands with a difference nobody explained.
+                totalsReason: reasonWritten(
+                    totalsReasonWrite({
+                        invoiceTotal: parseFloat(invoiceTotal),
+                        calculatedTotal,
+                        reason: totalsReason,
+                        notes: totalsReasonNotes,
+                    }),
+                    user.id
+                ),
             });
 
             // #660 — AN INVOICE ITEM PER SHARE, every share of one written item holding its place

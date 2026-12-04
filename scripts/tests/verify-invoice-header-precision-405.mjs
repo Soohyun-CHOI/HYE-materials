@@ -366,7 +366,13 @@ try {
             const { text } = await postAction(cookie, editUrl, editFields, editBody({ [key]: "1.005" }));
             ok(`a sub-cent ${field} is refused on the edit path`, text.includes(HEADER_PRECISION_COPY[key]));
         }
-        const { text } = await postAction(cookie, editUrl, editFields, editBody({ shippingFee: "12.34", salesTax: "0.07" }));
+        // #673 — with the Invoice Total they add up to, or the save asks why the two differ.
+        const { text } = await postAction(
+            cookie,
+            editUrl,
+            editFields,
+            editBody({ shippingFee: "12.34", salesTax: "0.07", invoiceTotal: "20.52" })
+        );
         ok("  and whole-cent figures save", !text.includes("has to be a whole number of cents"));
         const after = await getInvoiceById(invoiceId);
         ok(
@@ -404,7 +410,7 @@ try {
             cookie,
             editUrl,
             editFields,
-            editBody({ vendorId: otherVendor.id, shippingFee: "12.34", salesTax: "0.07", tariff: "1.005" })
+            editBody({ vendorId: otherVendor.id, shippingFee: "12.34", salesTax: "0.07", tariff: "1.005", invoiceTotal: "20.52" })
         );
         ok("the vendor-only edit is refused", text.includes(HEADER_PRECISION_COPY.tariff), HEADER_PRECISION_COPY.tariff);
         ok(
@@ -419,12 +425,13 @@ try {
         );
 
         // Correcting the named box is what lets the vendor change land, which is what
-        // makes the refusal an instruction rather than a dead end.
+        // makes the refusal an instruction rather than a dead end. The Invoice Total
+        // is the one the corrected Tariff adds up to (#673).
         const { text: second } = await postAction(
             cookie,
             editUrl,
             editFields,
-            editBody({ vendorId: otherVendor.id, shippingFee: "12.34", salesTax: "0.07", tariff: "1.01" })
+            editBody({ vendorId: otherVendor.id, shippingFee: "12.34", salesTax: "0.07", tariff: "1.01", invoiceTotal: "21.53" })
         );
         ok("  correcting Tariff lets the same edit through", !second.includes("has to be a whole number of cents"));
         const repaired = await getInvoiceById(invoiceId);

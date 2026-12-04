@@ -76,11 +76,27 @@ the quantity and price as typed, and the section foot shows
 `Items Subtotal (preview):`. Labeled `preview` because the stored values are
 formulas that will be recomputed on save.
 
+**evidence — the totals, under the subtotal:** `Calculated total:`, the subtotal
+with the money row's three terms — the sum the save is judged with, an item kept as
+it is counted at what it holds — then `Totals agree` in gray, or the new-invoice
+form's warning, `VARIANCE_COPY.totalsBeforeSaving`, with its `Reason for the
+difference` select under it. **It is the new-invoice form's question, asked again**:
+a save with the totals differing needs the figures corrected or a reason, refused in
+the same words beside the same controls.
+
 **action — a submit button, and a `Cancel` beside it.** The cancel is a link back
 to the invoice rather than a button: nothing is staged here, so there is nothing
 for it to discard.
 
 ## What it carries only sometimes
+
+**When the invoice was saved with a reason and the difference it was given for still
+stands:** the select shows that reason, and `Other`'s box what was typed. A save that
+keeps both writes nothing to them, so who explained the totals and when stay as they
+were — correcting a due date does not make the editor the one who explained them.
+**When an edit moves the difference**, the select is back at `Choose a reason` and the
+save asks again; **when it makes the totals agree**, the select goes and the save takes
+the reason off the invoice.
 
 **When an item carries a variance flag:** the `⚠ Price variance` or
 `⚠ Quantity variance` badge beside its order's part in the split, or both, the same
@@ -103,9 +119,8 @@ figures the save read. What the reader changed stays.
 **When an Admin has accepted one:** `Price variance · Accepted` in green — a quantity
 variance is not accepted since #672 — and under it
 `Changing the figures it was accepted on reopens it.` — because this screen is where that
-happens: a save that moves the item's unit price, or the totals the totals difference was
-accepted on, opens the variance again on the invoice's page, and one that leaves no
-variance clears it. A save that moves neither leaves it accepted.
+happens: a save that moves the item's unit price opens the variance again on the
+invoice's page, and one that leaves no variance clears it. A save that moves neither leaves it accepted.
 
 **The `Invoice File` section (#672)**, under the header fields: the line
 `If the vendor sent a corrected invoice, attach it here and update the figures below. It
@@ -156,28 +171,28 @@ off-cent `Tariff` — which only a hand edit in Airtable can now produce — sto
 edit that only changed the vendor.
 
 **These four controls also carry `step="0.01"`, and a design must not read that
-as the rule being enforced in the browser.** They are rendered with
-`defaultValue` and carry no `min`, so the step base is the value the record
-loaded with, and the constraint asks whether a figure is a whole number of cents
-away from THAT — not away from zero. On an invoice storing a clean `0` a typed
-`1.005` is refused, which looks right by luck. **On an invoice storing `1.005`
-— the one case this rule exists for — the browser accepts `1.005` and refuses
-`1.01`, `1.00` and `12.34`**, so it admits the bad figure and blocks every
-repair, with a native message that names no field. Measured on both screens; the
-new-invoice form binds the same four to React state, which keeps the step base
-on the current value, so nothing is ever refused there.
+as the rule being enforced in the browser.** They carry no `min`, so the step
+base is the `value` attribute, and since #673 they are bound to React state —
+the totals question reads them as they are typed — which keeps that attribute on
+the current figure. So the constraint asks whether a figure is a whole number of
+cents away from itself, and **`1.005`, `2.005`, `1.01` and `12.34` all pass**:
+measured on this screen, as on the new-invoice form, which binds the same four
+the same way. Before #673 they were rendered with `defaultValue`, the base was
+the stored figure, and on an invoice storing `1.005` the browser refused every
+whole-cent repair; that obstruction is gone, and the constraint now refuses
+nothing at all.
 
-So **the app's sentence is the only correct refusal on this screen**, not a
-backstop behind a working control, and a design should treat the browser's
-message as noise to be removed rather than as a first line. Keeping every one of
+So **the app's sentence is the only refusal on this screen**, not a backstop
+behind a working control, and a design should not draw the control as though the
+browser enforced anything. Keeping every one of
 these controls visible still matters — the app's sentence names a figure, and
 hiding the optional terms behind a disclosure would name a box the reader cannot
 see.
 
-**Editing `Invoice Total` recomputes the variance flags** that the invoice detail and
-the invoice list then render. So this screen is where the red `⚠ Totals differ`
-box on the detail gets resolved — a design that hides the relationship between the
-two makes the flag look unfixable.
+**Editing `Invoice Total` re-asks the totals question**, and this screen is where the
+line under the invoice detail's total is given, changed or taken away. A design that
+hides the relationship between the figures and the reason makes the reason read as a
+note rather than as a reading of them.
 
 **The items here are the invoice detail's items, and an order's part of a split is a
 share of one.** Both screens show the vendor's items in the order written; the stored rows

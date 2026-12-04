@@ -32,6 +32,7 @@ import {
 } from "@/lib/invoiceSpread";
 import { itemLabel } from "@/lib/materialIdentity";
 import { getSpreadOrderedItems } from "@/lib/invoiceSpread.server";
+import { TOTALS_REASON_FIELDS, invoiceSum, totalsReasonRefusal, totalsReasonWrite } from "@/lib/invoiceTotals";
 import { destroyInvoiceVarianceLogEntries } from "@/lib/airtable/invoiceVarianceLog";
 import {
     ACCEPTANCE_COPY,
@@ -129,6 +130,9 @@ async function updateInvoiceHandler(prevState, formData) {
         const items = JSON.parse(formData.get("itemsJson") || "[]");
         // #674 — present only where the form drew the field, on an invoice charging no order.
         const jobId = formData.has("jobId") ? formData.get("jobId") || "" : null;
+        // #673 — why the totals differ, where they do: present once the form asked.
+        const totalsReason = String(formData.get(TOTALS_REASON_FIELDS.reason) || "");
+        const totalsReasonNotes = String(formData.get(TOTALS_REASON_FIELDS.notes) || "");
 
         // #672 — THE VENDOR'S CORRECTED INVOICE, where the form uploaded one to replace the file:
         // saved in the same press as the figures it corrects, so the file and what was typed from
@@ -151,10 +155,10 @@ async function updateInvoiceHandler(prevState, formData) {
         // refused on an edit that only changed the vendor. That is deliberate and it
         // is why the sentence names the figure — the control holding the bad value is
         // on this screen, filled in, a few rows above the button. The controls' own
-        // `step="0.01"` does NOT do this job and on this record it does the opposite:
-        // with no `min` the browser's step base is the value the record loaded with,
-        // so an invoice storing `1.005` has a control that accepts `1.005` and rejects
-        // every whole-cent repair of it (measured; this screen's brief carries it).
+        // `step="0.01"` does NOT do this job: with no `min` the browser's step base is
+        // the `value` attribute, which these controls — bound to state since #673, as
+        // the new-invoice form's are — keep on the typed figure, so the constraint
+        // refuses nothing, `1.005` included (measured; this screen's brief carries it).
         // The alternative, checking only what changed, would need a before-and-after
         // this action does not have and would let a save write the header while
         // leaving a term of the total off the cent.
@@ -352,6 +356,29 @@ async function updateInvoiceHandler(prevState, formData) {
             plans.push({ item, position, plan, number });
         }
 
+        // #673 — THE TOTALS, JUDGED WITH THE SUM THIS SAVE WILL LEAVE, BEFORE ITS FIRST WRITE: each
+        // item's quantity once its writes land, at the unit price the save gives every share of it;
+        // an item the form did not send, as it stands; and the header's three terms. Where that
+        // differs from the Invoice Total the save needs the figures corrected or a reason
+        // (`lib/invoiceTotals.js`). A reason the invoice holds is kept — who chose it and when
+        // with it — while the reason, its notes and the difference are as they were; totals that
+        // agree empty all four fields.
+        const planByKey = new Map(plans.map((planned) => [planned.position.key, planned]));
+        const calculatedTotal = invoiceSum({
+            itemsSubtotal: positionList.reduce((sum, position) => {
+                const planned = planByKey.get(position.key);
+                if (!planned) return sum + position.shares.reduce((s, share) => s + share.qty * (share.unitPrice || 0), 0);
+                return sum + (planned.typed ? planned.typed.qty : planned.plan.total) * parseFloat(planned.item.unitPrice);
+            }, 0),
+            shippingFee: parseFloat(shippingFee),
+            tariff: tariff ? parseFloat(tariff) : 0,
+            salesTax: salesTax ? parseFloat(salesTax) : 0,
+        });
+        const totals = { invoiceTotal: parseFloat(invoiceTotal), calculatedTotal, reason: totalsReason, notes: totalsReasonNotes };
+        const reasonRefusal = totalsReasonRefusal(totals);
+        if (reasonRefusal) return reasonRefusal;
+        const reasonWrite = totalsReasonWrite({ ...totals, stored: invoice });
+
         let replacedFile = null;
         try {
             await updateInvoice(invoice.id, {
@@ -366,6 +393,7 @@ async function updateInvoiceHandler(prevState, formData) {
                 // it is copied rather than improved on one of the two terms.
                 salesTax: salesTax ? parseFloat(salesTax) : null,
                 ...jobWrite,
+                totalsReason: reasonWrite ? { ...reasonWrite, byUserId: user.id } : reasonWrite,
             });
             // #672 — the corrected invoice's file, with the header it was typed from.
             if (invoiceFileUrl) {
@@ -554,7 +582,8 @@ async function acceptVarianceHandler(prevState, formData) {
         const itemRecordIds = formData.getAll("invoiceItemId").filter(Boolean);
         const reason = String(formData.get("reason") || "").trim();
 
-        // #672 — a price variance or the totals: a quantity variance is not accepted.
+        // #672 — a price variance: a quantity variance is not accepted, and since #673 neither
+        // are the totals, whose reason is given as the invoice is entered.
         if (!isAcceptableKind(kind)) return { error: ACCEPTANCE_COPY.refusals.failed };
         // The reason's own refusal says so, and its form puts the caret back in the box (#522).
         if (!reason) return { error: ACCEPTANCE_COPY.refusals.reason, refused: "reason" };

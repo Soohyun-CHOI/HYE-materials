@@ -268,9 +268,9 @@ export default function POListClient({ rows, options, initialFilters, initialPag
                                             and the badge is null on a chip it cannot
                                             compose with, so this renders what it was
                                             given rather than deciding when lateness
-                                            applies. The red span is the one
-                                            `⚠ Totals differ` already wears at its
-                                            three sites; it is not a chip and must not
+                                            applies. The red span is the one the
+                                            overdue badge wears on `/invoices`; it is
+                                            not a chip and must not
                                             look like one, since a chip is a value
                                             from a closed set and this composes with
                                             any of them. */}

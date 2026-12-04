@@ -112,6 +112,7 @@ import {
 } from "../../lib/airtable/invoiceItems.js";
 import { getInvoicedQtyForPOItem } from "../../lib/airtable/poItems.js";
 import { checkPriceVariance, checkQuantityVariance, checkTotalsDiffer } from "../../lib/variance.js";
+import { totalsReasonRefusal, totalsReasonWrite } from "../../lib/invoiceTotals.js";
 import { getJobByRecordId } from "../../lib/airtable/jobs.js";
 import { getAllVendors, createVendor } from "../../lib/airtable/vendors.js";
 import { getActiveUsers } from "../../lib/airtable/users.js";
@@ -455,6 +456,10 @@ async function waitForIngest(invoiceRecordId, submittedUrl) {
  * invoiced quantity against the ordered quantity, then the header total against the
  * calculated one, read back fresh so the rollup has caught up. A hand-set flag would
  * be this seed asserting what the app decides.
+ *
+ * A TOTALS DIFFERENCE TAKES ITS REASON (#673), `{ reason, notes }`, refused without one
+ * by the same judgment `createInvoiceAction` refuses with, and written as entered by
+ * the requester the seed records everything else as.
  */
 async function invoice({
     scenarioName,
@@ -468,6 +473,7 @@ async function invoice({
     paid = false,
     withFile = true,
     vendorInvoiceCode = null,
+    totalsReason = null,
 }) {
     // THE VENDOR'S OWN NUMBER, WHICH IS ON TWO SCREENS. `Vendor Invoice #` renders on
     // the invoice detail and in grey on the order's invoice list, so `DEMO26-VAR_TOTAL`
@@ -494,6 +500,15 @@ async function invoice({
     // mutant as the Airtable formula's, one layer out.
     const computed =
         rows.reduce((t, r) => t + r.qty * r.unitPrice, 0) + shippingFee + (tariff || 0) + (salesTax || 0);
+    const totals = {
+        invoiceTotal: invoiceTotal ?? computed,
+        calculatedTotal: computed,
+        reason: totalsReason?.reason ?? "",
+        notes: totalsReason?.notes ?? "",
+    };
+    const refused = totalsReasonRefusal(totals);
+    if (refused) throw new Error(`${scenarioName}: ${refused.error}`);
+    const reasonWrite = totalsReasonWrite(totals);
     const invoice = await createInvoice({
         vendorId: vendor.id,
         vendorInvoiceCode: code,
@@ -504,6 +519,7 @@ async function invoice({
         ...(tariff !== null ? { tariff } : {}),
         ...(salesTax !== null ? { salesTax } : {}),
         file,
+        totalsReason: reasonWrite ? { ...reasonWrite, byUserId: requester.id } : undefined,
     });
 
     // #660 — each its own item on the vendor's invoice, numbered as createInvoiceAction numbers them.
@@ -1072,12 +1088,12 @@ await scenario("VAR_PRICE", "an item at a price the order did not agree", async 
     ids.varPricePo = order.po.poId;
 });
 
-// --- VAR_TOTAL — the stated total disagrees with its own arithmetic, and paid
+// --- VAR_TOTAL — the stated total disagrees with the figures, settled, and paid
 //
-// BOTH FACTS ON ONE ROW ON PURPOSE. The invoice list stacks the red badge UNDER the
-// payment word rather than beside it, and that stacking is only visible on an invoice
-// that is both paid and flagged.
-await scenario("VAR_TOTAL", "stated total ≠ computed total, and already paid", async () => {
+// PAID ON PURPOSE. A totals difference entered with its reason leaves nothing open
+// (#673), so this invoice is paid like any other while its price variance still
+// stands on the item.
+await scenario("VAR_TOTAL", "stated total ≠ computed total, with its reason, and paid", async () => {
     const order = await makeOrder({
         scenarioName: "VAR_TOTAL",
         notes: "Cable tray for the east wall.",
@@ -1087,13 +1103,11 @@ await scenario("VAR_TOTAL", "stated total ≠ computed total, and already paid",
     });
     const inv = await invoice({
         scenarioName: "VAR_TOTAL",
-        // BOTH VARIANCE KINDS ON ONE INVOICE, WHICH IS WHAT MAKES THE ORDER'S OWN PAGE
-        // DEMONSTRABLE. `/pos/[poId]` is the one screen in the app that can show the
-        // pair at once — `⚠ Totals differ` on the invoice's row and `⚠ Price
-        // variance` on the item beneath it — and it is the whole reason #179 made
-        // them two different words. A first pass gave this invoice only the header
-        // variance, so no order anywhere carried both and the distinction had nothing
-        // to stand on. 39 against the 33 the order agreed is the item-level half.
+        // BOTH KINDS OF DIFFERENCE ON ONE INVOICE, with their two remedies: the
+        // header's, settled as the invoice was entered and stated under its Invoice
+        // Total on the detail (#673), and the item's price variance against the order,
+        // left for the site or the vendor (#672). 39 against the 33 the order agreed is
+        // the item-level half.
         rows: [
             {
                 po: order.po,
@@ -1104,9 +1118,10 @@ await scenario("VAR_TOTAL", "stated total ≠ computed total, and already paid",
             },
         ],
         shippingFee: 150,
-        // 40 x 39 + 150 = 1710. The vendor's document says 1620, so the header
-        // disagrees as well — two different facts with two different remedies.
+        // 40 x 39 + 150 = 1710. The vendor's document says 1620, $90 less — a
+        // discount the item does not carry, which is the reason entered with it.
         invoiceTotal: 1620,
+        totalsReason: { reason: "Discount or credit" },
         issueDate: "2026-08-09",
         paid: true,
     });
@@ -1752,7 +1767,7 @@ async function printGuide() {
     row("live: record 3 against", get("MISMATCH_START", "pos"), " → ", get("MISMATCH_START", "invoices"), " shows 3 of 10 delivered");
     row("never meet: no shared ordered item", get("HAND_ATTACH", "deliveries"), " and ", get("HAND_ATTACH", "invoices"));
     row("Price variance", get("VAR_PRICE", "invoices"), " on ", get("VAR_PRICE", "pos"));
-    row("Totals differ, and paid", get("VAR_TOTAL", "invoices"));
+    row("Totals differ, with its reason, and paid", get("VAR_TOTAL", "invoices"));
     row("per-order breakdown", get("MULTI_ORDER", "invoices"));
     row("correction: raise it here", get("OVER", "invoices"), " (delivery ", get("OVER", "deliveries"), ")");
     row("excess against no order", get("UNATTRIB", "deliveries"));

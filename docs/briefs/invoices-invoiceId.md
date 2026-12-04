@@ -52,9 +52,9 @@ unaware the app records this at all, which is the opposite of what it is for.
 
 **evidence — `Invoice total`.** The figure everything else on the screen judges,
 and the one number a reader must be able to find without reading anything else.
-It is the vendor's claim, never recomputed by the app. Its name is what tells it
-from the `Calculated Total` under the items, since this document carries two
-totals; `Amount due` is said on no screen, being the same figure. The app currently
+It is the vendor's claim, never recomputed by the app, and the totals footer under
+the items ends on it again; `Amount due` is said on no screen, being the same
+figure. The app currently
 gives it the largest type on the page and a bordered block of its own.
 
 **verdict — the delivery chip.** One word beside the `Delivery` heading, from
@@ -89,14 +89,15 @@ oldest order; and on every item — its own row, or the rows under it — when s
 has none on the oldest. **An item no order stands behind carries `No PO` beside its
 name (#674)**, and a row under a spread item for a part no order covers yet carries
 the same mark. Under the table, a totals footer: Items Subtotal, Shipping
-Fee, and `Calculated Total` in bold.
+Fee, and `Invoice Total` in bold — the vendor's figure, and no sum of the rows
+beside it.
 
 **Both this section and the one above it are conditional on the invoice having
 items, which is new in #330 and is the one state where this screen changes
 shape.** An invoice whose rows were removed in Airtable renders the sentence
 `This invoice has no items. Every invoice is entered with at least one.` where
-the table would be — no column heads, no totals footer, and no red header-variance
-box, since that box is a reading of a total there is nothing to compute. The
+the table would be — no column heads, no totals footer, and no line on why the
+totals differ, since that line is a reading of a sum there is nothing to compute. The
 orders section is not drawn at all: it derives from the items, so it would be a
 heading over nothing. `Invoice total` at the top is untouched, and it is what makes
 the state legible — a vendor's claim with nothing behind it.
@@ -129,7 +130,7 @@ not say what stands in its place, nothing does — no empty box, no placeholder,
 no reserved space.
 
 **When the reader is an Admin:** an `Edit` link beside the heading, an `Accept` control
-beside each price variance and totals difference nobody has accepted, `Ask site` and
+beside each price variance nobody has accepted, `Ask site` and
 `Raise with vendor` beside a variance waiting on neither (#672), an `Edit payment`
 control in the `Payment` section, and a delete button at the foot of the page behind a
 top border. For everyone else none of them exists, and no disabled control marks where
@@ -286,7 +287,7 @@ warning** — a wait the next delivery ends by itself, beside variances somebody
 decide about. Moving the date of a payment already recorded asks nothing.
 
 **When a tariff was entered:** one extra row in the totals footer, between
-Shipping Fee and Calculated Total.
+Shipping Fee and Invoice Total.
 
 **When a sales tax was entered:** one extra row in the same place, and **after
 the tariff row** when both are there. That order is the vendor's document's own —
@@ -325,37 +326,39 @@ deliberately — the reader here to catch a wrong item is not the reader who rec
 payment, and naming payment as a deadline
 discloses nothing about this vendor.
 
-**When the invoice's own total does not match its computed total** — past half a
-cent, which is the same rule the new-invoice form warns by (#254), so the two say
-the same thing about the same invoice: a red box under the items table, carrying
-`⚠ Totals differ` and both figures. This is a
-different fact from the badges above and the two can be on one invoice at once.
-Red states a discrepancy; amber asks a person to look. That split is the page's
-own and both colors appear on it.
+**When the invoice was saved with its Invoice Total differing from what its figures
+add up to:** one line under the items table, in gray —
+`The figures above add up to {sum}, {gap} more than the Invoice Total.` (or
+`less`), and under it `Explained by {name} · {day} — {reason}`, the reason being
+the word chosen or, for `Other`, what was typed. It is not a mark and asks nothing:
+whoever entered or edited the invoice settled the difference before the save, and the
+line reports what they decided, for every reader who reaches the invoice. The
+difference is past half a cent, the rule both invoice forms warn by. An invoice saved
+before the reason was asked, with its totals differing, carries no line until an edit
+gives it one. This is a different fact from the badges above and the two can be on one
+invoice at once.
 
 **When an Admin presses `Accept` beside a variance:** a `Reason` box opens where the
-mark is — under the item's badges, or inside the totals box — with `Accept` and
+mark is, under the item's badges, with `Accept` and
 `Cancel` under it, and the control that opened it goes while it is open. Not a dialog,
 for `Edit payment`'s reason. **A reason is required**, and a blank one is refused inside
 that form in the app's own words (`Reason is required.`) rather than by the browser, with
-the caret back in the box. Each of the two is accepted on its own — a price variance,
-the totals — and an item spread over two orders is accepted per order, on that order's
-row. **A quantity variance is not accepted (#672)**: material billed beyond its order is
-settled by a retroactive request the site raises, or by a corrected invoice from the
-vendor, and has no `Accept`.
+the caret back in the box. A price variance is accepted on its own, and an item spread
+over two orders is accepted per order, on that order's row. **A quantity variance is not
+accepted (#672)**: material billed beyond its order is settled by a retroactive request
+the site raises, or by a corrected invoice from the vendor, and has no `Accept`.
 
 **When a variance has been accepted:** its badge reads as accepted and stops being red —
-`Price variance · Accepted`, `Totals differ · Accepted`, in green, the kind's word first
-as on the open badge and no `⚠` — and the totals box turns green with the same comparison
-after those words. Under it, for every reader who reaches
+`Price variance · Accepted`, in green, the kind's word first as on the open badge and no
+`⚠`. Under it, for every reader who reaches
 the invoice, who accepted it, the day and why: `Accepted by {name} · {day} — {reason}`.
 **What the office decided about an invoice is a fact of the invoice**, of the grade
 payment is, so the line is not behind the control; only `Accept` is the Admin's.
 
 **When an edit moves what an accepted variance was accepted on:** it is open again — red,
 `Accept` beside it for an Admin — with `Reopened · {day} — the figures it was accepted
-on changed.` under it. What it was accepted on is the two figures it compares: a price
-variance's unit price and the order's, the totals' Invoice Total and Calculated Total. An
+on changed.` under it. What it was accepted on is the two figures it compares: the item's
+unit price and the order's. An
 edit that moves neither — a Due Date, the vendor's number — leaves it accepted, and one that leaves no variance at
 all simply takes the mark away. Awaiting delivery is not a variance and is never
 accepted: a delivery recorded makes the invoice `Matched` by itself.
@@ -445,12 +448,11 @@ this axis, the two screens describe one invoice two ways.
 
 **`⚠ Price variance` and `⚠ Quantity variance` are one word for one flag each at
 both places they are shown** — here, and on the purchase order detail's list of
-invoices charging that order. `⚠ Totals differ` is the invoice's own, and the
-purchase order detail is the one screen in the app that shows all three at once. They change together or not at all.
+invoices charging that order. They change together or not at all. `⚠ Totals differ`
+is the two invoice forms' alone, said while the figures are typed.
 
-**The accepted badges are one set too**, on this page, the edit screen, the purchase
-order detail and — for the totals — the invoice list, each the open badge's word followed
-by `· Accepted`. Who accepted it and why is stated on this page alone; the others mark it.
+**The accepted badge is one word too**, on this page, the edit screen and the purchase
+order detail, the open badge's word followed by `· Accepted`. Who accepted it and why is stated on this page alone; the others mark it.
 **The waits are this page's alone (#672)**: `Waiting on site`, `Waiting on vendor` and the
 lines under them are drawn nowhere else, while the strip above `/prs` lists an asked item
 as it lists every invoice waiting for a request.
@@ -462,7 +464,7 @@ charges under the invoice the same way, so a reader crossing between the two
 meets one grammar rather than two.
 
 **The variances are against the order and each qualifier is its own.** `Price` and
-`Quantity` say what each compares, and the totals pair says `Totals`. `Delivery
+`Quantity` say what each compares. `Delivery
 variance` stood beside them until #640: it compared this invoice with the one delivery
 it named, and with that link gone a shortfall is a wait, not a variance.
 

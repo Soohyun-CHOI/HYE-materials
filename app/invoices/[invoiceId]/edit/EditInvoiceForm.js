@@ -5,7 +5,7 @@ import Link from "next/link";
 import { upload } from "@vercel/blob/client";
 import { refuseOversizeUpload } from "@/lib/uploadLimit";
 import { updateInvoiceAction } from "../actions";
-import { ACCEPTANCE_COPY, ITEM_VARIANCE_KINDS, VARIANCE_COPY } from "@/lib/variance";
+import { ACCEPTANCE_COPY, ITEM_VARIANCE_KINDS, VARIANCE_COPY, checkTotalsDiffer } from "@/lib/variance";
 import {
     INVOICE_SPREAD_COPY,
     NOT_ON_PO_KEY,
@@ -16,6 +16,9 @@ import {
     spreadWarnings,
 } from "@/lib/invoiceSpread";
 import InvoiceItemSplit from "../../InvoiceItemSplit";
+// #673 — why the totals differ, asked under them while they do, as on the entry form.
+import TotalsReason from "../../TotalsReason";
+import { invoiceSum, refusesTotalsReason, storedReasonHolds } from "@/lib/invoiceTotals";
 import { RETROACTIVE_COPY } from "@/lib/retroactiveRequest";
 import { CANONICAL_UNITS } from "@/lib/units";
 
@@ -53,6 +56,11 @@ const fieldClass =
 // new figures in the fields, saved together in one press (`updateInvoiceAction`), so the file
 // and what was typed from it never stand apart. The upload is the entry form's — its size guard,
 // its route, its words — and a save waits for it; a save with no new file keeps the one on file.
+//
+// #673 — AND THE TOTALS, ASKED AS THE ENTRY FORM ASKS THEM. The four figures of the sum are
+// state, so the calculated total under the items follows them, and while it differs from the
+// Invoice Total the reason is asked under it. The stored reason is shown while the difference it
+// was given for stands; one the figures change is asked again, unless the reader has chosen.
 const splitParts = (split) => Object.entries(split || {}).map(([orderedItemId, qty]) => ({ orderedItemId, qty }));
 
 // The saved shares the split shows and changes: those on an ordered item the item may be on.
@@ -68,6 +76,14 @@ const NOT_ON_PO_ENTRY = { key: NOT_ON_PO_KEY, qty: 0 };
 
 export default function EditInvoiceForm({ invoice, positions, orderedItems, vendors, jobs }) {
     const [state, formAction, pending] = useActionState(updateInvoiceAction, null);
+    // #673 — the four figures the calculated total is summed from, as typed.
+    const [invoiceTotal, setInvoiceTotal] = useState(String(invoice.invoiceTotal ?? ""));
+    const [shippingFee, setShippingFee] = useState(String(invoice.shippingFee ?? 0));
+    const [tariff, setTariff] = useState(String(invoice.tariff ?? ""));
+    const [salesTax, setSalesTax] = useState(String(invoice.salesTax ?? ""));
+    // The reason and what `Other` is, once the reader has touched them; null until then.
+    const [pickedReason, setPickedReason] = useState(null);
+    const [typedNotes, setTypedNotes] = useState(null);
     // #672 — the corrected invoice, as the entry form holds its file: idle, uploading, done, error.
     const [newFile, setNewFile] = useState({ status: "idle" });
     async function acceptFile(file) {
@@ -163,14 +179,30 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
         );
     }
 
-    const itemsSubtotal = items.reduce(
-        (sum, it, i) => sum + (parseFloat(quantityOf(positions[i], it)) || 0) * (parseFloat(it.unitPrice) || 0),
-        0
-    );
+    // #673 — and a share a hand edit left on no order the item may be on, which the save keeps
+    // and Airtable's `Items Subtotal` counts, so the sum here is the one the action judges.
+    const itemsSubtotal = items.reduce((sum, it, i) => {
+        const p = positions[i];
+        const kept = p.notOnPO ? 0 : keptAsIs(p).reduce((qty, s) => qty + (s.qty || 0), 0);
+        return sum + ((parseFloat(quantityOf(p, it)) || 0) + kept) * (parseFloat(it.unitPrice) || 0);
+    }, 0);
+    // #673 — the entry form's comparison, over the same sum the action judges the save with.
+    const calculatedTotal = invoiceSum({
+        itemsSubtotal,
+        shippingFee: parseFloat(shippingFee),
+        tariff: parseFloat(tariff),
+        salesTax: parseFloat(salesTax),
+    });
+    const totalsCompared = invoiceTotal !== "" && !Number.isNaN(parseFloat(invoiceTotal));
+    const totalsMismatch = totalsCompared && checkTotalsDiffer(parseFloat(invoiceTotal), calculatedTotal);
+    const reasonHolds = storedReasonHolds(invoice, parseFloat(invoiceTotal), calculatedTotal);
+    const totalsReason = pickedReason ?? (reasonHolds ? invoice.totalsReason : "");
+    const totalsReasonNotes = typedNotes ?? (reasonHolds ? invoice.totalsReasonNotes : "");
 
     return (
         <form onSubmit={handleSubmit} className="mt-6 space-y-8">
-            {state?.error && (
+            {/* #673 — a refusal for want of a reason is drawn beside the reason instead. */}
+            {state?.error && !refusesTotalsReason(state) && (
                 <p className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
                     {state.error}
                 </p>
@@ -248,7 +280,8 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
                         step="0.01"
                         id="invoiceTotal"
                         name="invoiceTotal"
-                        defaultValue={invoice.invoiceTotal ?? ""}
+                        value={invoiceTotal}
+                        onChange={(e) => setInvoiceTotal(e.target.value)}
                         required
                         className={fieldClass}
                     />
@@ -277,7 +310,8 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
                             step="0.01"
                             id="shippingFee"
                             name="shippingFee"
-                            defaultValue={invoice.shippingFee ?? 0}
+                            value={shippingFee}
+                            onChange={(e) => setShippingFee(e.target.value)}
                             className={fieldClass}
                         />
                     </div>
@@ -290,7 +324,8 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
                             step="0.01"
                             id="tariff"
                             name="tariff"
-                            defaultValue={invoice.tariff ?? ""}
+                            value={tariff}
+                            onChange={(e) => setTariff(e.target.value)}
                             placeholder="Leave blank if none"
                             className={fieldClass}
                         />
@@ -304,7 +339,8 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
                             step="0.01"
                             id="salesTax"
                             name="salesTax"
-                            defaultValue={invoice.salesTax ?? ""}
+                            value={salesTax}
+                            onChange={(e) => setSalesTax(e.target.value)}
                             placeholder="Leave blank if none"
                             className={fieldClass}
                         />
@@ -570,6 +606,26 @@ export default function EditInvoiceForm({ invoice, positions, orderedItems, vend
                 <p className="mt-2 text-sm font-medium">
                     Items Subtotal (preview): {itemsSubtotal.toFixed(2)}
                 </p>
+                {/* #673 — the entry form's three lines under its totals, in its words: the sum,
+                    then Totals differ with the reason asked under it, or Totals agree. */}
+                <p className="mt-2 text-xs text-zinc-500">Calculated total: {calculatedTotal.toFixed(2)}</p>
+                {totalsMismatch ? (
+                    <>
+                        <p className="mt-1 text-xs text-amber-700">
+                            {VARIANCE_COPY.totalsBeforeSaving(parseFloat(invoiceTotal).toFixed(2), calculatedTotal.toFixed(2))}
+                        </p>
+                        <TotalsReason
+                            state={state}
+                            reason={totalsReason}
+                            onReason={setPickedReason}
+                            notes={totalsReasonNotes}
+                            onNotes={setTypedNotes}
+                            fieldClass={fieldClass}
+                        />
+                    </>
+                ) : (
+                    totalsCompared && <p className="mt-1 text-xs text-zinc-500">{VARIANCE_COPY.totalsAgree}</p>
+                )}
             </div>
 
             <input type="hidden" name="invoiceId" value={invoice.invoiceId} />

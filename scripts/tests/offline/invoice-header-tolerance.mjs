@@ -432,11 +432,11 @@ export function run({ check, assert, log }) {
         /Invoice Total/.test(beforeSaving) && !/Calculated Total\b/.test(beforeSaving)
     );
     // The tense is the distinction #179 kept it out of the stored pair for: this
-    // one addresses the person still typing.
-    assert("  it addresses the moment before there is a record", /before submitting/.test(beforeSaving));
+    // one addresses the person still typing. Since #673 it says what the save needs,
+    // since a stored invoice carries no sentence about a difference of its own.
     assert(
-        "  which the stored sentence deliberately does not",
-        !/before submitting/.test(VARIANCE_COPY.totalsDetail("$1.00", "$2.00"))
+        "  it addresses the moment before there is a record",
+        /Correct the figures, or choose a reason/.test(beforeSaving)
     );
     // `Mismatch` was the delivery axis's on these same screens (#232), and the form's
     // sentence names no variance kind since #623 either.

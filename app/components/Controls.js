@@ -116,7 +116,8 @@ export function useFormBusy() {
  *
  * A `textarea` is one of them (#672): the `Reason` box an invoice's `Accept` and `Decline` open
  * is one, marked by its own form, which hands the form over once the action's refusal of a
- * blank reason has rendered.
+ * blank reason has rendered. So is a native `select` (#673): the reason a totals difference is
+ * saved with, on both invoice forms. No screen on the assets axis draws one inside a field box.
  */
 export function useRefusalFocus() {
     const formRef = useRef(null);
@@ -125,7 +126,7 @@ export function useRefusalFocus() {
         const form = formRef.current;
         if (asked === 0 || !form) return;
         for (const field of form.querySelectorAll("[data-refused]")) {
-            const target = [...field.querySelectorAll("input, textarea, button, [tabindex]")].find(
+            const target = [...field.querySelectorAll("input, textarea, select, button, [tabindex]")].find(
                 (element) => element.tabIndex >= 0 && element.type !== "hidden" && element.getClientRects().length > 0
             );
             if (target) {
