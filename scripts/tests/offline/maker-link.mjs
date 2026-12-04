@@ -4,13 +4,13 @@
 // WHAT THIS IS DEFENDING. `Materials."Maker"` and `Asset Categories."Maker"` are links since #714,
 // and a link read the way the text was read — `record.get("Maker")` — is an array of record ids,
 // which a screen prints as `recXXXXXXXXXXXXXX` or compares as nothing. So the name is read through
-// the lookup `Maker Name` by one function, `lib/maker.js:makerNameOf`, which also reads a catalog
-// row still typed on a base not yet given the link; and a writer names the maker's row through
+// the lookup `Maker Name` by one function, `lib/maker.js:makerNameOf`, and by nothing else since
+// both bases hold the link; and a writer names the maker's row through
 // `lib/airtable/makers.js:findOrMakeMaker`, under the maker's own lock, which it takes before any
 // lock of its own, since two locks are never nested (CLAUDE.md).
 //
 //   1. `makerNameOf` on every shape a record takes: the lookup's one value, none or several read
-//      as none, a typed string read as typed, and a link with no lookup never read as its ids.
+//      as none, and neither a string under `Maker` nor a link with no lookup read as the maker.
 //   2. Nothing under `lib/` and `app/` but `lib/maker.js` reads `Maker Name` off a record —
 //      `lib/airtable/makers.js` reading a `Makers` row's own primary aside.
 //   3. `findOrMakeMaker` reads, makes and reads again inside the maker's lock; the three writers
@@ -79,8 +79,7 @@ export function run({ check, assert, log }) {
     check("  the lookup's one value", makerNameOf({ [MAKER_NAME_FIELD]: ["Kitz"], [MAKER_FIELD]: ["recA"] }), "Kitz");
     check("  no maker linked reads as none", makerNameOf({ [MAKER_NAME_FIELD]: [], [MAKER_FIELD]: [] }), "");
     check("  two makers linked by hand read as none", makerNameOf({ [MAKER_NAME_FIELD]: ["Kitz", "Nibco"] }), "");
-    check("  a catalog row still typed reads its text", makerNameOf({ [MAKER_FIELD]: "Makita" }), "Makita");
-    check("  a link with no lookup is never its record ids", makerNameOf({ [MAKER_FIELD]: ["recA"] }), "");
+    check("  a string under Maker is no maker, the typed text being Maker (typed)", makerNameOf({ [MAKER_FIELD]: "Makita" }), "");    check("  a link with no lookup is never its record ids", makerNameOf({ [MAKER_FIELD]: ["recA"] }), "");
     check("  no fields at all read as none", makerNameOf(undefined), "");
 
     log("");

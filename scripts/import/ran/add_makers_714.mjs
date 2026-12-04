@@ -27,9 +27,9 @@
 // the run until this was read as made since. Such a row is held to one maker read by its name; a row
 // typing a maker, to the maker its text names.
 //
-// ONE MAKER IS ONE ROW, UNDER `textMatchKey`, AND THE SPELLING IS DECIDED BEFORE ANYTHING IS WRITTEN.
-// A maker's spelling is the text the rows type, normalized; three were decided by Soo on 2026-12-03
-// (`SPELLINGS`): `Dewalt` is `DeWalt`, `Milwake` is `Milwaukee`, and `HY-LOK` is `Hy-Lok`, the
+// ONE MAKER IS ONE ROW, UNDER ITS SPELLING'S `textMatchKey`, AND THE SPELLING IS DECIDED BEFORE ANYTHING
+// IS WRITTEN. A maker's spelling is the text the rows type, normalized; three were decided by Soo on
+// 2026-12-03 (`SPELLINGS`): `Dewalt` is `DeWalt`, `Milwake` is `Milwaukee`, and `HY-LOK` is `Hy-Lok`, the
 // materials catalog's (#722) — the catalog's spelling is the standard where it names the maker, and
 // it names these three of the base's makers: `AGRU`, `Hy-Lok` and `Swagelok`, the first and last
 // spelled alike already. Two rows typing one maker two ways that no decision covers stop the run,
@@ -38,11 +38,16 @@
 //
 // `Asset Categories` WAITS FOR THE DEPLOYMENT ON THE LIVE BASE, SO IT TAKES A FLAG. Main reads
 // `Maker` as text on every Equipment & Tools screen, and a link reads as record ids there; so the
-// catalog's half runs on the live base once the production deployment holding #714 is ready, and the
-// code that deployment runs reads either shape (`lib/maker.js:makerNameOf`). Without
+// catalog's half ran on the live base once the production deployment holding #714 was ready, its
+// code reading either shape until then. Its writers wrote the link alone, though, so a catalog save
+// naming a maker between that deployment and this run made the maker and wrote nothing to its row —
+// the live base's stray `Dewalt`, respelled by hand (`docs/notes/tools.md`). Without
 // `--asset-categories` a run says that half is due and touches nothing of it. `Materials` takes no
 // flag: the live base holds no material, and the materials screens are closed on production
 // (`lib/openScreens.js`), so nothing deployed writes or reads one.
+//
+// ONCE `Maker (typed)` IS DELETED BY HAND, A RUN STOPS AT STEP 1, holding neither shape it reads,
+// and writes nothing: its work is done, and `classify_asset_categories_514.mjs` reads the catalog.
 //
 // THE TEST DEPLOYMENT RUNS MAIN ON THE TEST BASE, so from this run until the merge `test.hyeusa.com`
 // reads a material's and a catalog row's maker as record ids and refuses to write one: a delivery with
@@ -214,6 +219,15 @@ function spellingOf(typed) {
 }
 
 /**
+ * The key a typed maker is found under: its spelling's, so a decision joining two words — `Milwake`
+ * to `Milwaukee` — files both under one maker. Keyed by the typed text, the live base's `Milwake` and
+ * `Milwaukee` were two makers of one name, which the live dry run of 2026-12-04 showed before a write.
+ */
+function makerKeyOf(typed) {
+    return textMatchKey(spellingOf(typed));
+}
+
+/**
  * The makers a table's rows type, by key: the spelling each is written in, and the spellings typed.
  * Two spellings under one key that no decision covers are returned as `clashes`.
  */
@@ -222,12 +236,13 @@ function makersTyped(rows, typedName) {
     for (const row of rows) {
         const typed = normalizeItemText(row.fields[typedName]);
         if (!typed) continue;
-        const key = textMatchKey(typed);
+        const key = makerKeyOf(typed);
         const entry = byKey.get(key) ?? { spelling: spellingOf(typed), typed: new Set() };
         entry.typed.add(typed);
         byKey.set(key, entry);
     }
-    const clashes = [...byKey.entries()].filter(([key, entry]) => entry.typed.size > 1 && !SPELLINGS[key]).map(([, entry]) => [...entry.typed]);
+    const undecided = (entry) => [...entry.typed].filter((t) => !SPELLINGS[textMatchKey(t)]);
+    const clashes = [...byKey.values()].filter((entry) => undecided(entry).length > 1).map((entry) => [...entry.typed]);
     return { byKey, clashes };
 }
 
@@ -406,7 +421,7 @@ async function main() {
         const wrong = [];
         for (const row of rows) {
             const typed = typedName === TYPED ? row.fields[TYPED] : row.fields[MAKER_FIELD];
-            const key = textMatchKey(typeof typed === "string" ? typed : "");
+            const key = makerKeyOf(typeof typed === "string" ? typed : "");
             const linked = typedName === TYPED ? row.fields[MAKER_FIELD] ?? [] : [];
             // A row typing nothing that links a maker was made since the switch — by a writer or by the
             // materials catalog's load (#722) — and holds only that it links one.
