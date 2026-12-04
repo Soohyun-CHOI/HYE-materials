@@ -249,6 +249,11 @@ const CARRIED = [
         param: "from",
         note: "#385 — the PR ID of the request that sent the reader here, which puts a line and a way back on the screen. Written by the request form's `Save draft and add an address`, which saves the draft BEFORE navigating so the id names a record that exists. JUDGED BY NOTHING, and that is the point rather than an omission: it is an identifier and not an address, so the way back is /prs/new?draft=<it>, which this app builds — and that screen resolves the id against the READER'S OWN drafts, so a forged one matches nothing and the form opens empty. There is no destination here for lib/loginDestination.js's predicate to judge",
     },
+    {
+        route: "/admin/jobs/divisions",
+        param: "job",
+        note: "#730 — the Job CODE whose divisions the page opens on, a code and not a record id for `/addresses/new`'s reason. Written by the page's own picker, a plain GET form, so a reload or a copied link opens the same job. A code no open job holds opens none and says so under the picker; a closed job's divisions are kept as they stand, so it is not offered",
+    },
     // `/tools/new?toolName=` and `?quantity=` stood here from #449 to #456, the tool and
     // the count the registration form opened on. The form is a dialog over the page that
     // opens it now, handed both by its opener, so neither is in any address.

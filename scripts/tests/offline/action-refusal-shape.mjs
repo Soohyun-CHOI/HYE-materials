@@ -224,6 +224,29 @@ const ACTIONS = {
         binding: "useActionState",
         why: "LinkOrderDialog.js binds it and says its error over the dialog's actions",
     },
+    // A JOB'S DIVISIONS (#730), the office's: each of the page's three forms binds its action and
+    // says the refusal under itself.
+    saveDivisionLevelNamesAction: {
+        text: "COPY.notAuthorized",
+        file: "app/admin/jobs/divisions/actions.js",
+        shape: "return",
+        binding: "useActionState",
+        why: "DivisionForms.js binds it and says its error under the level names",
+    },
+    addDivisionAction: {
+        text: "COPY.notAuthorized",
+        file: "app/admin/jobs/divisions/actions.js",
+        shape: "return",
+        binding: "useActionState",
+        why: "DivisionForms.js binds it and says its error under the new division's field",
+    },
+    changeDivisionAction: {
+        text: "COPY.notAuthorized",
+        file: "app/admin/jobs/divisions/actions.js",
+        shape: "return",
+        binding: "useActionState",
+        why: "DivisionForms.js binds it and says its error under the division's row",
+    },
 };
 
 /** Bindings that can observe a return. The third, `form-action`, cannot. */
